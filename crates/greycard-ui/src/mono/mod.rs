@@ -26,6 +26,7 @@ use crate::{App, Mono, MonoCurve, MonoLook, MonoPanel, MonoPoint, MonoRow, Share
 
 #[cfg(mono_usb)]
 pub(crate) mod camera;
+mod card;
 mod chart;
 pub(crate) mod picture;
 mod profile;
@@ -1165,9 +1166,9 @@ fn save_look(app: &App, name: &str) {
     look_done(app, note);
 }
 
-/// Whether the camera window may open by itself now: nothing is over the
-/// window, no import or export is under way, and the setting is on.
-#[cfg(mono_usb)]
+/// Whether the camera window, or the import sheet for a card, may open by
+/// itself now: nothing is over the window, no import or export is under
+/// way, and the setting is on.
 pub(crate) fn popup(st: &State, app: &App) -> bool {
     let mono = app.global::<Mono>();
     let quiet = st.window.batch || st.launch.owned || !only();
@@ -1223,6 +1224,7 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, _worker: &Rc<Worker>) {
         }
     }
     picture::install(app);
+    card::install(app);
     #[cfg(mono_usb)]
     camera::install(app, state);
     recipes::install(app, state);
@@ -1295,14 +1297,14 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, _worker: &Rc<Worker>) {
         let on = app.global::<Mono>().get_start_mode();
         crate::settings::Settings::change(|s| s.shared.mono_start_mode = on);
     });
+    mono.set_camera_popup(crate::settings::Settings::load().mono_camera_popup);
+    with!(on_camera_popup_changed, |app| {
+        let on = app.global::<Mono>().get_camera_popup();
+        crate::settings::Settings::change(|s| s.mono_camera_popup = on);
+    });
     #[cfg(mono_usb)]
     {
         mono.set_camera_built(true);
-        mono.set_camera_popup(crate::settings::Settings::load().mono_camera_popup);
-        with!(on_camera_popup_changed, |app| {
-            let on = app.global::<Mono>().get_camera_popup();
-            crate::settings::Settings::change(|s| s.mono_camera_popup = on);
-        });
         let (weak, shared) = (app.as_weak(), state.clone());
         mono.on_camera_asked(move || {
             if let Some(app) = weak.upgrade() {

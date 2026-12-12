@@ -1081,3 +1081,29 @@ fn long_choices_are_lists() {
         "None", "Yellow", "Orange", "Red", "Green", "Blue"
     ]));
 }
+
+/// A card in the reader at the start is not offered; one put in after is,
+/// once; one taken out and put back is offered again; a drive with no
+/// `DCIM` never is.
+#[test]
+fn a_card_is_offered_once_each_time_it_is_put_in() {
+    use std::path::PathBuf;
+    let p = PathBuf::from;
+    let dcim = |v: &PathBuf| (v != &p("/Volumes/Data")).then(|| v.join("DCIM"));
+    let mut seen = std::collections::HashMap::new();
+    assert_eq!(
+        super::card::arrived(&mut seen, vec![p("/Volumes/A")], dcim).len(),
+        1
+    );
+    let now = || vec![p("/Volumes/A"), p("/Volumes/GR"), p("/Volumes/Data")];
+    assert_eq!(
+        super::card::arrived(&mut seen, now(), dcim),
+        vec![p("/Volumes/GR/DCIM")]
+    );
+    assert!(super::card::arrived(&mut seen, now(), dcim).is_empty());
+    super::card::arrived(&mut seen, vec![p("/Volumes/A")], dcim);
+    assert_eq!(
+        super::card::arrived(&mut seen, now(), dcim),
+        vec![p("/Volumes/GR/DCIM")]
+    );
+}

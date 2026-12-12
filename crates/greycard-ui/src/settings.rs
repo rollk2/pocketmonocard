@@ -160,9 +160,10 @@ pub struct Settings {
     /// The folds open inside the mono panels. Written as one changes.
     #[cfg(feature = "mono")]
     pub mono_open: Vec<String>,
-    /// Whether the camera window opens as a camera is connected; its tiles'
-    /// size, none the default; and its order ("newest", "oldest", "name",
-    /// empty the default). Each written as it changes.
+    /// Whether the camera window opens as a camera is connected, and the
+    /// import sheet as a card is put in; the camera window's tiles' size,
+    /// none the default; and its order ("newest", "oldest", "name", empty the
+    /// default). Each written as it changes.
     #[cfg(feature = "mono")]
     #[serde(default = "on", deserialize_with = "bool_on_leniently")]
     pub mono_camera_popup: bool,

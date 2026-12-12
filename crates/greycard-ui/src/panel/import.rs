@@ -66,6 +66,12 @@ pub(crate) struct Sheet {
     pub(crate) place: Option<PathBuf>,
     pub(crate) place_read: Option<Held>,
     pub(crate) place_generation: u64,
+    /// How many of the source's frames are imported already, once
+    /// counted against the destination and the library; the count the
+    /// window last asked for, and its job, stopped when another is asked.
+    pub(crate) before: Option<usize>,
+    pub(crate) before_generation: u64,
+    pub(crate) before_job: Option<Arc<Job>>,
     /// The camera on the cable, in Monocard.
     #[cfg(mono_usb)]
     pub(crate) usb: crate::mono::usb::Sheet,
@@ -150,6 +156,16 @@ pub(crate) fn place_note(held: &Held) -> String {
 
 /// The note's tail for folders that could not be read; nothing for
 /// none.
+/// [`note_text`] with what the count of frames imported before found.
+fn note_with_before(scan: &Scan, before: usize) -> String {
+    let mut s = note_text(scan);
+    if before > 0 {
+        s.push_str(&tr!("; {n} imported before, not copied again"
+            | "; {n} imported before, not copied again" % before));
+    }
+    s
+}
+
 fn unreadable_words(n: usize) -> String {
     match n {
         0 => String::new(),
@@ -185,6 +201,7 @@ pub(crate) fn options(st: &State, app: &App, source: PathBuf) -> Option<Options>
         verify: app.get_import_verify(),
         placement: st.window.write_sidecars.then_some(st.window.placement),
         profiles: st.develop.profiles.clone(),
+        delete: app.get_import_delete(),
     })
 }
 
@@ -218,6 +235,7 @@ pub(crate) fn preview(
         placement: None,
         profiles: Vec::new(),
         verify: false,
+        delete: false,
     };
     match import::relative(&opts, &item.file, first) {
         Err(e) => (tr!("Not a pattern: {e}", e = e), false),
@@ -272,7 +290,12 @@ pub(crate) fn show(st: &State, app: &App) {
         return;
     }
     let count = st.import.scan.as_ref().map_or(0, |s| s.items.len());
-    app.set_import_count(count as i32);
+    let before = st.import.before.unwrap_or(0).min(count);
+    app.set_import_count((count - before) as i32);
+    app.set_import_before(before as i32);
+    // Nothing new still runs when the card is to be emptied of what is
+    // imported already.
+    let work = count > before || (before > 0 && app.get_import_delete());
     let (text, ready) = preview(
         st.import.source.as_deref(),
         st.import.destination.as_deref(),
@@ -284,7 +307,60 @@ pub(crate) fn show(st: &State, app: &App) {
     app.set_import_preview(text.into());
     let folders = st.import.destination_there == Some(true)
         && (st.import.backup.is_none() || st.import.backup_there == Some(true));
-    app.set_import_ready(ready && folders && count > 0 && st.import.job.is_none());
+    app.set_import_ready(ready && folders && work && st.import.job.is_none());
+}
+
+/// Count the source's frames imported already, on a thread; the answer
+/// is heard by [`counted_before`] unless another count was asked since.
+/// Asked once the source is read and each time the folders change.
+fn count_before(st: &mut State, app: &App) {
+    st.import.before_generation += 1;
+    st.import.before = None;
+    if let Some(job) = st.import.before_job.take() {
+        job.cancel();
+    }
+    let generation = st.import.before_generation;
+    let (Some(source), Some(scan)) = (st.import.source.clone(), st.import.scan.clone()) else {
+        return;
+    };
+    if st.import.destination_there != Some(true) || scan.items.is_empty() {
+        return;
+    }
+    let Some(opts) = options(st, app, source) else {
+        return;
+    };
+    let job = Arc::new(Job::default());
+    st.import.before_job = Some(job.clone());
+    let weak = app.as_weak();
+    std::thread::spawn(move || {
+        let started = std::time::Instant::now();
+        let before = import::imported_before(&opts, &scan, &job);
+        if job.is_canceled() {
+            return;
+        }
+        tracing::info!(
+            "import: {before} of {} imported before, counted in {:.2} s",
+            import::frames(scan.items.len()),
+            started.elapsed().as_secs_f64()
+        );
+        let _ = weak.upgrade_in_event_loop(move |app| {
+            if let Some(state) = STATE.with(|s| s.borrow().clone()) {
+                counted_before(&mut state.borrow_mut(), &app, generation, before);
+            }
+        });
+    });
+}
+
+fn counted_before(st: &mut State, app: &App, generation: u64, before: usize) {
+    if generation != st.import.before_generation {
+        return;
+    }
+    st.import.before_job = None;
+    st.import.before = Some(before);
+    if let Some(scan) = &st.import.scan {
+        app.set_import_note(note_with_before(scan, before).into());
+    }
+    show(st, app);
 }
 
 /// Look at whether the destination and the backup are there, and on
@@ -335,6 +411,7 @@ pub(crate) fn folders_looked(st: &mut State, app: &App, generation: u64, looked:
     if st.import.same_drive {
         tracing::warn!("import: the backup is on the same drive as the destination");
     }
+    count_before(st, app);
     show(st, app);
 }
 
@@ -346,6 +423,7 @@ fn read_source(st: &mut State, app: &App, source: PathBuf) {
     st.import.source = Some(source.clone());
     st.import.scan = None;
     st.import.first = None;
+    count_before(st, app);
     app.set_import_note(tr!("reading {}...", source.display()).into());
     show(st, app);
     let weak = app.as_weak();
@@ -467,6 +545,7 @@ pub(crate) fn scanned(
             st.import.first = None;
         }
     }
+    count_before(st, app);
     show(st, app);
 }
 
@@ -599,6 +678,9 @@ pub(crate) fn found(
 
 /// Start the import the sheet describes, on a thread; the sheet goes.
 pub(crate) fn start(st: &mut State, app: &App) {
+    if let Some(job) = st.import.before_job.take() {
+        job.cancel();
+    }
     let source = st.import.source.clone();
     let (Some(opts), Some(scan)) = (
         source.and_then(|s| options(st, app, s)),
@@ -1071,6 +1153,7 @@ mod tests {
             placement: None,
             profiles: Vec::new(),
             verify: false,
+            delete: false,
         }
     }
 

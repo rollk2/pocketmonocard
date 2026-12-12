@@ -694,7 +694,7 @@ export component SettingsSheet inherits Rectangle {
                                 checked <=> root.wheel-resizes;
                                 toggled => { root.wheel-resizes-changed(); }
                             }
-                            if Mono.camera-offered: Toggle {
+                            if Mono.only: Toggle {
                                 label: Mono.camera-popup-label;
                                 checked <=> Mono.camera-popup;
                                 toggled => { Mono.camera-popup-changed(); }
@@ -1010,7 +1010,7 @@ export component SettingsSheet inherits Rectangle {
                                 checked <=> root.lens-on-new;
                                 toggled => { root.lens-on-new-changed(); }
                             }
-                            if Mono.on: Toggle {
+                            if Mono.only: Toggle {
                                 label: Mono.start-mode-label;
                                 checked <=> Mono.start-mode;
                                 toggled => { Mono.start-mode-changed(); }
@@ -1021,7 +1021,7 @@ export component SettingsSheet inherits Rectangle {
                                 color: Theme.text-muted;
                                 wrap: word-wrap;
                             }
-                            if Mono.on: Toggle {
+                            if Mono.only: Toggle {
                                 label: Mono.hide-color-label;
                                 checked <=> Mono.hide-color;
                                 toggled => { Mono.hide-color-changed(); }

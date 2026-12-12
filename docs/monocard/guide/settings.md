@@ -26,7 +26,7 @@ The Settings sheet has seven pages. Click **Settings...** at the bottom of the l
 | **Show the filter bar** | Shows the [filter bar](library.md#the-filter-bar) |
 | **Cell size** | The size of the pictures in the grid, from 96 to 512 |
 | **Resize with the wheel** | Lets the wheel change the size of the pictures |
-| **Open the camera window when a camera is connected** | See [The camera window](import.md#the-camera-window) |
+| **Open the import when a card or a camera is connected** | See [Import](import.md) |
 | **Edits go** | **Beside the raw**, or to a **Hidden folder** named `.monocard` |
 | **Move the open frames' sidecars** | Moves the edits of the photos on screen to that place now. Other edits move when you save them next |
 | **Write XMP sidecars** | Also writes `.xmp` files for other programs. Flags are not in them |

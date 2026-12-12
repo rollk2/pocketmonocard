@@ -50,7 +50,7 @@ fn the_menu_offers_the_camera_where_its_import_is_compiled() {
 }
 
 #[test]
-fn the_popup_setting_is_on_the_library_page_where_it_is_compiled() {
+fn the_popup_setting_is_on_the_library_page() {
     let (one, dir) = looks_of("mono-camera-popup");
     let (app, _state) = open();
     let mono = app.global::<Mono>();
@@ -60,12 +60,12 @@ fn the_popup_setting_is_on_the_library_page_where_it_is_compiled() {
     app.invoke_settings_asked();
     settle(&app);
     let label = mono.get_camera_popup_label();
-    assert_eq!(count_labeled(&app, &label), usize::from(cfg!(mono_usb)));
-    if cfg!(mono_usb) {
-        click_switch(&app, &label);
-        assert!(!mono.get_camera_popup());
-        assert!(!crate::settings::Settings::load().mono_camera_popup);
-    }
+    // A card opens the import in every build, so the setting is offered
+    // where the camera window is not compiled too.
+    assert_eq!(count_labeled(&app, &label), 1);
+    click_switch(&app, &label);
+    assert!(!mono.get_camera_popup());
+    assert!(!crate::settings::Settings::load().mono_camera_popup);
     looks_done(&dir);
     drop(one);
 }

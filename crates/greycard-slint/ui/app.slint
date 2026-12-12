@@ -2797,6 +2797,10 @@ export component App inherits Window {
     in property <bool> import-ready: false;
     /// Compare a frame already there with the card byte for byte.
     in-out property <bool> import-verify: false;
+    /// Delete each frame from the card once its copy is verified; and
+    /// how many of the card's frames are imported already.
+    in-out property <bool> import-delete: false;
+    in property <int> import-before: 0;
     /// An import is copying, a frame at a time; Stop (or Escape)
     /// finishes the frame in hand and stops.
     in property <bool> import-running: false;
@@ -2821,6 +2825,7 @@ export component App inherits Window {
     in property <string> import-place: "";
     in property <string> import-place-note: "";
     changed import-mode => { root.import-pattern-changed(); }
+    changed import-delete => { root.import-pattern-changed(); }
     // The Lightroom catalog import: a catalog chosen, its roots and
     // its set asked, the dry run's summary shown with the rest under
     // Details, then written on a thread of its own, its progress under
@@ -7043,6 +7048,8 @@ export component App inherits Window {
         import-count: root.import-count;
         import-ready: root.import-ready;
         import-verify <=> root.import-verify;
+        import-delete <=> root.import-delete;
+        import-before: root.import-before;
         import-mode <=> root.import-mode;
         import-place: root.import-place;
         import-place-note: root.import-place-note;

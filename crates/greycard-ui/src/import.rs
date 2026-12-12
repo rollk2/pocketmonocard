@@ -3,8 +3,11 @@
 //! the whole file, then copied again to a backup folder if one is
 //! asked for, and given a preset.
 //!
-//! Nothing here is written on the card or deleted from it, and no
-//! destination or backup on the card is taken (see [`card_root`]). A
+//! Nothing here is written on the card, and nothing is deleted from it
+//! unless [`Options::delete`] asks: then a frame and its companions go
+//! only once their copies, and their backups, read back with the card's
+//! bytes. No destination or backup on the card is taken (see
+//! [`card_root`]). A
 //! file is written under a temporary name of its own in its own
 //! destination folder and given its name only once its copy reads back
 //! the same as the card's bytes did, by a rename that never replaces a
@@ -58,6 +61,9 @@ pub struct Options {
     /// The camera profiles the profile folder holds, for the preset's
     /// fit check: a profile made for another body is left off (§162).
     pub profiles: Vec<greycard_edit::camera::Entry>,
+    /// Delete each frame and its companions from the card once its copy
+    /// (and its backup) is known to hold every byte of it (§750).
+    pub delete: bool,
 }
 
 /// A frame on the card and the files that go with it: a raw's XMP
@@ -465,6 +471,10 @@ pub struct Report {
     pub profile_left_off: usize,
     /// Frames whose edit came from the Lightroom XMP beside them.
     pub lightroom: usize,
+    /// Files deleted from the card, companions included; and files that
+    /// were to go but the card refused.
+    pub deleted: usize,
+    pub not_deleted: usize,
     /// The stop was asked for before the last frame.
     pub canceled: bool,
     /// The file that stopped the import, and why.
@@ -542,6 +552,15 @@ impl Report {
         if self.lightroom > 0 {
             s.push_str(&tr!(", {} with a Lightroom edit", self.lightroom));
         }
+        if self.deleted > 0 {
+            s.push_str(&tr!(", {} files deleted from the card", self.deleted));
+        }
+        if self.not_deleted > 0 {
+            s.push_str(&tr!(
+                ", {} files could not be deleted from the card",
+                self.not_deleted
+            ));
+        }
         if self.renamed > 0 {
             s.push_str(&tr!(
                 ", {} renamed with -1 (the name was another file's)",
@@ -592,7 +611,7 @@ pub fn log_report(opts: &Options, scan: &Scan, report: &Report) {
         "import: {} to {}: {} of {} imported ({} files, {} bytes in {:.2} s, {:.1} MB/s), \
          {} backed up{}, {} already there, {} renamed, {} companions not copied, \
          {} given {}, profile left off {}, {} with a Lightroom edit, {} left on the card, \
-         {} folders unread{}{}",
+         {} deleted from the card, {} not deleted, {} folders unread{}{}",
         opts.source.display(),
         opts.destination.display(),
         report.frames,
@@ -616,6 +635,8 @@ pub fn log_report(opts: &Options, scan: &Scan, report: &Report) {
         report.profile_left_off,
         report.lightroom,
         scan.left.len(),
+        report.deleted,
+        report.not_deleted,
         report.unreadable,
         if report.canceled { "; stopped" } else { "" },
         report
@@ -624,7 +645,8 @@ pub fn log_report(opts: &Options, scan: &Scan, report: &Report) {
             .map(|(f, why)| format!("; failed on {}: {why}", f.display()))
             .unwrap_or_default(),
     );
-    if !report.whole() || report.renamed > 0 || report.companions_left > 0 {
+    if !report.whole() || report.renamed > 0 || report.companions_left > 0 || report.not_deleted > 0
+    {
         tracing::warn!("{line}");
     } else {
         tracing::info!("{line}");
@@ -1519,6 +1541,97 @@ fn key(p: &Path) -> String {
     p.to_string_lossy().to_lowercase()
 }
 
+/// `opts` with its folders as the file system has them: a library row's
+/// path is canonical, and every comparison after this is with those.
+fn resolved(opts: &Options) -> Options {
+    let mut opts = opts.clone();
+    opts.destination = resolve(&opts.destination);
+    opts.backup = opts.backup.as_deref().map(resolve);
+    opts
+}
+
+impl<'a> Run<'a> {
+    /// What is under the destination, and the library, read for `opts`
+    /// (already [`resolved`]).
+    fn new(opts: &'a Options) -> Self {
+        let looked = std::time::Instant::now();
+        let mut existing = Existing::under(&opts.destination);
+        existing.verify = opts.verify;
+        tracing::info!(
+            "import: {} files under {} looked over in {:.2} s",
+            existing.files(),
+            opts.destination.display(),
+            looked.elapsed().as_secs_f64()
+        );
+        let library = opts
+            .library
+            .as_deref()
+            .filter(|p| p.exists())
+            .and_then(|p| {
+                greycard_library::Library::open_read_only(p)
+                    .map_err(|e| tracing::warn!("import: the library at {}: {e}", p.display()))
+                    .ok()
+            });
+        Run {
+            opts,
+            card: card_root(&opts.source),
+            existing,
+            library,
+            given: HashSet::new(),
+            swept: HashSet::new(),
+        }
+    }
+
+    /// Where the card file is imported already: the same bytes under the
+    /// destination, under any name, or a copy the library knows of
+    /// elsewhere.
+    fn imported_as(&mut self, card: &mut CardFile<'_>) -> Result<Option<PathBuf>> {
+        match self.existing.holds(card)? {
+            Some(p) => Ok(Some(p)),
+            None => self.in_library(card),
+        }
+    }
+}
+
+/// How many of `scan`'s frames are imported already, judged as [`run`]
+/// judges them: these are the frames a run would not copy again. A frame
+/// that cannot be read counts as new. Stops counting at a cancel.
+pub fn imported_before(opts: &Options, scan: &Scan, job: &Job) -> usize {
+    let opts = resolved(opts);
+    let mut run = Run::new(&opts);
+    let mut n = 0;
+    for item in &scan.items {
+        if job.is_canceled() {
+            break;
+        }
+        let Ok(meta) = std::fs::metadata(&item.file) else {
+            continue;
+        };
+        let mut card = CardFile::new(&item.file, meta.len());
+        if matches!(run.imported_as(&mut card), Ok(Some(_))) {
+            n += 1;
+        }
+    }
+    n
+}
+
+/// Delete `files` from the card, each counted in `report`; one the card
+/// refuses is said in the log and left.
+fn delete_from_card(files: &[&Path], report: &mut Report) {
+    for file in files {
+        match std::fs::remove_file(file) {
+            Ok(()) => {
+                tracing::info!("import: deleted {} from the card", file.display());
+                report.deleted += 1;
+            }
+            Err(e) => {
+                tracing::warn!("import: {} not deleted from the card: {e}", file.display());
+                report.not_deleted += 1;
+            }
+        }
+    }
+}
+
 impl Run<'_> {
     /// [`land`], the folder swept of stale temporaries first.
     fn land(&mut self, from: &Path, to: &Path, want: Option<&str>) -> Result<(String, u64)> {
@@ -1591,37 +1704,8 @@ pub fn run(
         unreadable: scan.unreadable,
         ..Report::default()
     };
-    // Compared as the file system has them from here on: a library
-    // row's path is canonical.
-    let mut opts = opts.clone();
-    opts.destination = resolve(&opts.destination);
-    opts.backup = opts.backup.as_deref().map(resolve);
-    let looked = std::time::Instant::now();
-    let mut existing = Existing::under(&opts.destination);
-    existing.verify = opts.verify;
-    tracing::info!(
-        "import: {} files under {} looked over in {:.2} s",
-        existing.files(),
-        opts.destination.display(),
-        looked.elapsed().as_secs_f64()
-    );
-    let library = opts
-        .library
-        .as_deref()
-        .filter(|p| p.exists())
-        .and_then(|p| {
-            greycard_library::Library::open_read_only(p)
-                .map_err(|e| tracing::warn!("import: the library at {}: {e}", p.display()))
-                .ok()
-        });
-    let mut run = Run {
-        opts: &opts,
-        card: card_root(&opts.source),
-        existing,
-        library,
-        given: HashSet::new(),
-        swept: HashSet::new(),
-    };
+    let opts = resolved(opts);
+    let mut run = Run::new(&opts);
     for (i, item) in scan.items.iter().enumerate() {
         if job.is_canceled() {
             report.canceled = true;
@@ -1649,11 +1733,12 @@ fn import_one(run: &mut Run<'_>, item: &Item, seq: usize, report: &mut Report) -
         .len();
     let mut card = CardFile::new(&item.file, size);
 
-    // Imported before: the same bytes under the destination, under any
-    // name, or a copy the library knows of elsewhere.
-    let there = match run.existing.holds(&mut card)? {
-        Some(p) => Some(p),
-        None => run.in_library(&mut card)?,
+    let there = run.imported_as(&mut card)?;
+    // A frame imported before is deleted only once every byte of its copy
+    // is known to be the card's: the check that found it read the head
+    // and the tail alone, unless Verify was on.
+    let whole_match = |card: &mut CardFile<'_>, there: &Path| -> Result<bool> {
+        Ok(opts.verify || hash_whole(there).ok() == Some(card.whole()?))
     };
     let (frame, hash, new) = match there {
         Some(there) => {
@@ -1665,7 +1750,11 @@ fn import_one(run: &mut Run<'_>, item: &Item, seq: usize, report: &mut Report) -
             report.already += 1;
             if !there.starts_with(&opts.destination) {
                 // Somewhere this import does not write: its JPEG, its
-                // XMP and its backup are that copy's business.
+                // XMP and its backup are that copy's business, and they
+                // stay on the card.
+                if opts.delete && whole_match(&mut card, &there)? {
+                    delete_from_card(&[&item.file], report);
+                }
                 return Ok(());
             }
             run.given.insert(key(&there));
@@ -1703,11 +1792,21 @@ fn import_one(run: &mut Run<'_>, item: &Item, seq: usize, report: &mut Report) -
     // What the backup takes: the frame, and each companion that is
     // there now with the card's bytes.
     let mut copies = vec![(frame.clone(), hash)];
+    // What may go from the card once the backup is done: the frame, and
+    // each companion whose copy holds every byte of it.
+    let frame_whole = new || !opts.delete || whole_match(&mut card, &frame)?;
+    let mut to_delete: Vec<&Path> = Vec::new();
+    if frame_whole {
+        to_delete.push(&item.file);
+    }
 
     for companion in &item.companions {
         let c_to = frame.with_file_name(companion_name(&item.file, &frame, companion));
         if std::fs::symlink_metadata(&c_to).is_ok() {
             if same_bytes(companion, &c_to, opts.verify).unwrap_or(false) {
+                if !opts.delete || same_bytes(companion, &c_to, true).unwrap_or(false) {
+                    to_delete.push(companion);
+                }
                 copies.push((c_to, None));
             } else {
                 tracing::warn!(
@@ -1730,10 +1829,16 @@ fn import_one(run: &mut Run<'_>, item: &Item, seq: usize, report: &mut Report) -
         report.files += 1;
         report.bytes += b;
         copies.push((c_to, Some(h)));
+        to_delete.push(companion);
     }
 
     if let Some(backup) = &opts.backup {
         back_up(run, backup, &copies, reserve, report)?;
+    }
+    // A companion left on the card for a name taken keeps its frame
+    // there too, so the two still meet on the next import.
+    if opts.delete && frame_whole && to_delete.len() == 1 + item.companions.len() {
+        delete_from_card(&to_delete, report);
     }
 
     if !new {

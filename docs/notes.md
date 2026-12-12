@@ -761,3 +761,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§747. The crop modes in the Aspect list](notes/747-the-crop-modes-in-the-aspect-list.md) (2026-11-28)
 - [§748. Dot Gain 20% out, and the grey profile's name](notes/748-dot-gain-out-and-the-grey-profiles-name.md) (2026-11-29)
 - [§749. A held pan, and the Original curve](notes/749-a-held-pan-and-the-original-curve.md) (2026-11-29)
+- [§750. A card opens the import, counts what is imported, and can delete](notes/750-a-card-opens-the-import-counts-and-deletes.md) (2026-12-13)

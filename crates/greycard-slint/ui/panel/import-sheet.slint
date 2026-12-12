@@ -65,6 +65,10 @@ export component ImportSheet inherits Rectangle {
     /// patterns that make names.
     in property <bool> import-ready;
     in-out property <bool> import-verify;
+    /// Delete from the card once verified; and the frames imported
+    /// already, which `import-count` leaves out.
+    in-out property <bool> import-delete;
+    in property <int> import-before;
     /// "Copy" or "Add in place".
     in-out property <string> import-mode;
     /// Add in place's folder, and what it holds.
@@ -135,7 +139,9 @@ export component ImportSheet inherits Rectangle {
                         }
                         Text {
                             text: root.import-mode == "Copy"
-                                ? @tr("Copies are verified; the card is untouched.")
+                                ? (root.import-delete
+                                    ? @tr("Copies are verified, then the frames are deleted from the card.")
+                                    : @tr("Copies are verified; the card is untouched."))
                                 : @tr("Adds a folder and its subfolders to the library where it is; nothing is copied.");
                             wrap: word-wrap;
                                 height: self.preferred-height;
@@ -271,6 +277,17 @@ export component ImportSheet inherits Rectangle {
                                 font-size: Theme.font-xs;
                                 color: Theme.text-muted;
                             }
+                            Toggle {
+                                label: @tr("Delete from the card after import");
+                                checked <=> root.import-delete;
+                            }
+                            Text {
+                                text: @tr("A frame, its JPEG and its XMP are deleted only when their copies, and their backups, hold every byte of them. Frames imported before are deleted too. Videos and other files stay.");
+                                wrap: word-wrap;
+                                height: self.preferred-height;
+                                font-size: Theme.font-xs;
+                                color: Theme.text-muted;
+                            }
                         }
                     }
                 }
@@ -285,9 +302,11 @@ export component ImportSheet inherits Rectangle {
                     }
                     PanelButton {
                         // Add in place copies nothing, and says so.
-                        text: root.import-mode == "Copy"
-                            ? @tr("Import {n} frame" | "Import {n} frames" % root.import-count)
-                            : @tr("Add {n} frame" | "Add {n} frames" % root.import-count);
+                        text: root.import-mode != "Copy"
+                            ? @tr("Add {n} frame" | "Add {n} frames" % root.import-count)
+                            : root.import-count == 0 && root.import-delete && root.import-before > 0
+                            ? @tr("Delete {n} frame from the card" | "Delete {n} frames from the card" % root.import-before)
+                            : @tr("Import {n} frame" | "Import {n} frames" % root.import-count);
                         icon: @image-url("../icons/camera.svg");
                         primary: true;
                         enabled: root.import-ready;

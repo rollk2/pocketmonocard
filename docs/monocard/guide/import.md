@@ -1,13 +1,13 @@
 # Import
 
-Monocard copies photos from a memory card, from a folder, or from a Ricoh GR IV Monochrome on a USB cable. It writes nothing on the card or the camera, and it deletes nothing there. On a Mac, use Cmd where this guide says Ctrl.
+Monocard copies photos from a memory card, from a folder, or from a Ricoh GR IV Monochrome on a USB cable. It writes nothing on the card or the camera. It deletes photos from a card only when you turn on **Delete from the card after import**. On a Mac, use Cmd where this guide says Ctrl.
 
 ## Import from a card or folder
 
-1. In the grid, click **Import...** in the left pane and choose **From a card or folder...**, or press **Ctrl+Shift+I**.
+1. Put the card in the reader. The Import sheet opens. Or, in the grid, click **Import...** in the left pane and choose **From a card or folder...**, or press **Ctrl+Shift+I**.
 2. Check **From**. Monocard fills it in when it finds a card. To choose another folder, click **Choose...**.
 3. Set the other rows.
-4. Click the import button, for example **Import 214 frames**.
+4. Click the import button, for example **Import 64 frames**. The number counts only the photos that are not imported yet.
 
 | Row | What it does |
 | --- | --- |
@@ -17,6 +17,7 @@ Monocard copies photos from a memory card, from a folder, or from a Ricoh GR IV 
 | **Preset** | A preset to apply to each imported photo |
 | **Backup** | A second folder that gets a copy of every file. **Clear** takes it off |
 | **Verify against the card** | Compares photos already in **To** with the card, byte for byte |
+| **Delete from the card after import** | Deletes each photo from the card after its copy is checked. Off each time the sheet opens |
 
 ![The Import sheet](images/import.webp "The Import sheet")
 
@@ -47,7 +48,25 @@ A `/` in **Folders** makes a folder in a folder, such as `{yyyy}/{date}`.
 
 Each copy is read back and compared with what was read from the card. If a file fails, the import stops and names it. Run the import again to continue.
 
-A photo that you imported before is not copied again. A file is never written over: a new file with a name that is taken gets `-1` after it.
+A photo that you imported before is not copied again. Monocard looks for it in **To** and in the library. The line below **From** says how many photos are imported already, for example "255 frames; 191 imported before, not copied again". A file is never written over: a new file with a name that is taken gets `-1` after it.
+
+### Open the sheet when a card is put in
+
+The sheet opens by itself when you put a card in the reader. It does not open over another sheet or a menu, or during an import or an export. A card that is in the reader when Monocard starts does not open it. To keep it closed, turn off **Open the import when a card or a camera is connected** in [Settings](settings.md#library).
+
+### Delete from the card after import
+
+Turn on **Delete from the card after import** to empty the card as you import.
+
+- A photo, its JPEG, and its XMP are deleted only after their copies, and their backups, are checked.
+- A photo that you imported before is compared with its copy byte for byte first. If they differ, the photo stays on the card.
+- If the JPEG or the XMP of a photo was not copied, because its name was taken, the photo stays on the card with it.
+- Videos and other files stay on the card.
+- The files are deleted, not moved to the trash. This cannot be undone.
+
+When all the photos on the card are imported already, the button says, for example, **Delete 191 frames from the card**.
+
+The camera window cannot delete photos. The camera refuses it over the cable.
 
 To stop an import, click **Stop import** in the left pane. The photo in hand is finished first.
 
@@ -78,7 +97,7 @@ Monocard can import from a Ricoh GR IV Monochrome on a USB cable, on a Mac, on L
 | Double-click, or **Return** | Shows a larger picture. The arrow keys go to the next one |
 | **Esc** | Closes the larger picture, then clears the selection, then closes the window |
 
-The window opens by itself one time for each connection, but not over a sheet or a menu, or during an import or an export. To open it yourself, click **Import...** and choose **From the camera...**. To keep it closed, turn off **Open the camera window when a camera is connected** in [Settings](settings.md#library).
+The window opens by itself one time for each connection, but not over a sheet or a menu, or during an import or an export. To open it yourself, click **Import...** and choose **From the camera...**. To keep it closed, turn off **Open the import when a card or a camera is connected** in [Settings](settings.md#library).
 
 ### What is imported from the camera
 

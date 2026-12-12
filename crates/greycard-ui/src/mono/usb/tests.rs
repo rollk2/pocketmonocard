@@ -141,6 +141,7 @@ fn options(source: &Path, destination: &Path) -> Options {
         verify: false,
         placement: None,
         profiles: Vec::new(),
+        delete: false,
     }
 }
 

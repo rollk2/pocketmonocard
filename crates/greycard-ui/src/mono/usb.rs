@@ -1187,9 +1187,11 @@ pub(crate) fn import(st: &mut State, app: &App, keys: &[u64]) {
     let Some(opts) = sheet::options(st, app, copy.source.clone()) else {
         return;
     };
-    // The window does not offer it: it would compare with the copy.
+    // The window offers neither: Verify would compare with the copy, and
+    // the camera refuses a delete over the cable.
     let opts = Options {
         verify: false,
+        delete: false,
         ..opts
     };
     let in_temp = |f: &Frame| f.photos().map(|p| copy.temp.0.join(&p.path)).collect();

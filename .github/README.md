@@ -65,6 +65,8 @@ Windows versions are for 64-bit Intel and AMD. They are new and have had little 
 - **Import from the camera** by USB, on macOS, Linux, and Windows. The window opens when
   the camera is connected, shows its photos by day, and imports the ones you choose. It
   deletes nothing on the camera.
+- **Import from a card.** The sheet opens when a card is put in, copies only the photos not
+  imported yet, and can delete them from the card once each copy is checked.
 - **Grey output.** Grey JPEG, JPEG XL, Ultra HDR, 16-bit grey TIFF, and a proof on matte,
   baryta, or newsprint. The file has color only where the print is toned.
 - **Your files stay yours.** Edits are in a `.mcd` file beside each photo. Monocard and

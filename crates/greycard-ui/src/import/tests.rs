@@ -27,6 +27,7 @@ fn options(card: &Path, dest: &Path) -> Options {
         placement: Some(Placement::Folder),
         profiles: Vec::new(),
         verify: false,
+        delete: false,
     }
 }
 
@@ -1211,4 +1212,54 @@ fn a_name_from_file_data_stays_inside_the_destination() {
     f.camera = "../x".into();
     let rel = relative(&o, Path::new("/card/IMG_0001.CR3"), &f).unwrap();
     assert_eq!(rel, Path::new("_._x/2026-01-01 .._x/_._x-IMG_0001.CR3"));
+}
+
+/// Delete after import: a frame and its companions go from the card once
+/// copied and backed up, a frame imported before goes too, and a video
+/// stays. The count before the run says what a run will not copy.
+#[test]
+fn delete_takes_what_is_copied_and_imported_before_and_leaves_the_rest() {
+    let root = dir("delete");
+    let card = root.join("card/DCIM/100RICOH");
+    let dest = root.join("photos");
+    write(&card.join("R0001.DNG"), b"raw one");
+    write(&card.join("R0001.JPG"), b"jpeg one");
+    write(&card.join("R0002.DNG"), b"raw two");
+    write(&card.join("R0003.MOV"), b"video");
+    write(&dest.join("old/R0002.DNG"), b"raw two");
+    let mut o = options(&root.join("card/DCIM"), &dest);
+    o.backup = Some(root.join("backup"));
+    o.delete = true;
+    let scan = scan(&o.source).unwrap();
+    assert_eq!(imported_before(&o, &scan, &Job::default()), 1);
+    let r = go(&o);
+    assert!(r.whole(), "{r:?}");
+    assert_eq!(
+        (r.frames, r.already, r.deleted, r.not_deleted),
+        (1, 1, 3, 0)
+    );
+    assert_eq!(all(&root.join("card")), vec![card.join("R0003.MOV")]);
+    assert_eq!(std::fs::read(dest.join("R0001.JPG")).unwrap(), b"jpeg one");
+    assert_eq!(
+        std::fs::read(root.join("backup/R0001.DNG")).unwrap(),
+        b"raw one"
+    );
+}
+
+/// A frame whose copy differs from the card past its head and tail is
+/// taken for imported, but is not deleted: the delete reads every byte.
+#[test]
+fn delete_keeps_a_frame_whose_copy_differs_in_the_middle() {
+    let root = dir("delete-middle");
+    let card = root.join("card/DCIM");
+    let dest = root.join("photos");
+    let mut body = vec![7u8; 300 * 1024];
+    write(&card.join("R0001.DNG"), &body);
+    body[150 * 1024] = 8;
+    write(&dest.join("R0001.DNG"), &body);
+    let mut o = options(&card, &dest);
+    o.delete = true;
+    let r = go(&o);
+    assert_eq!((r.already, r.deleted), (1, 0));
+    assert!(card.join("R0001.DNG").is_file());
 }

@@ -1952,6 +1952,10 @@ msgstr ""
 msgid "Copies are verified; the card is untouched."
 msgstr ""
 
+#: crates/greycard-slint/ui/panel/import-sheet.slint:143
+msgid "Copies are verified, then the frames are deleted from the card."
+msgstr ""
+
 #: crates/greycard-slint/ui/panel/import-sheet.slint:139
 msgid ""
 "Adds a folder and its subfolders to the library where it is; nothing is "
@@ -2006,6 +2010,23 @@ msgstr ""
 #: crates/greycard-slint/ui/panel/import-sheet.slint:268
 msgid "Verify compares every byte (slower)."
 msgstr ""
+
+#: crates/greycard-slint/ui/panel/import-sheet.slint:281
+msgid "Delete from the card after import"
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/import-sheet.slint:285
+msgid ""
+"A frame, its JPEG and its XMP are deleted only when their copies, and their "
+"backups, hold every byte of them. Frames imported before are deleted too. "
+"Videos and other files stay."
+msgstr ""
+
+#: crates/greycard-slint/ui/panel/import-sheet.slint:308
+msgid "Delete {n} frame from the card"
+msgid_plural "Delete {n} frames from the card"
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/greycard-slint/ui/panel/import-sheet.slint:289
 msgid "Import {n} frame"
@@ -3571,6 +3592,14 @@ msgstr ""
 
 #: crates/greycard-ui/src/import.rs:527
 msgid ", {} with a Lightroom edit"
+msgstr ""
+
+#: crates/greycard-ui/src/import.rs:556
+msgid ", {} files deleted from the card"
+msgstr ""
+
+#: crates/greycard-ui/src/import.rs:560
+msgid ", {} files could not be deleted from the card"
 msgstr ""
 
 #: crates/greycard-ui/src/import.rs:531
@@ -6264,6 +6293,12 @@ msgstr ""
 #: crates/greycard-ui/src/panel/import.rs:117
 msgid "; {} left on the card (videos, and files the editor does not open)"
 msgstr ""
+
+#: crates/greycard-ui/src/panel/import.rs:163
+msgid "; {n} imported before, not copied again"
+msgid_plural "; {n} imported before, not copied again"
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/greycard-ui/src/panel/import.rs:128
 msgid "no subfolders"
