@@ -495,6 +495,8 @@ pub(crate) fn show(st: &mut State, app: &App) {
     view.new_only = kept.mono_camera_new_only;
     view.size = kept.mono_camera_tile.unwrap_or(grid::USUAL);
     view.sort = Sort::named(&kept.mono_camera_sort);
+    // Off each time, as in the sheet (§750).
+    app.set_import_delete(false);
     let window = app.global::<CameraView>();
     window.set_tile_least(grid::LEAST);
     window.set_tile_most(grid::MOST);

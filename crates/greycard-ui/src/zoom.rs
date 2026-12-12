@@ -106,16 +106,21 @@ pub fn effective(asked: f32, cell: (u32, u32), image: (u32, u32)) -> f32 {
 ///
 /// The pan stops at the frame's edge rather than run the picture off
 /// the view, and where the whole frame is in view its place is the
-/// middle. A center already away from where it may be, as a zoom
-/// about a point near the edge can leave it, is never pulled back in
-/// a jump: the pan only stops it going further out.
+/// middle (§751).
 pub fn held_pan(center: f32, by: f32, shown: f32, frame: f32) -> f32 {
-    let (low, high) = if shown >= frame {
-        (frame / 2.0, frame / 2.0)
+    held(center - by, shown, frame)
+}
+
+/// One axis of the view's center, held to the frame: no further out
+/// than its edge, and the middle where the whole frame is in view. A
+/// zoom ends with it, so a zoom out about a point near the edge comes
+/// back to the middle.
+pub fn held(center: f32, shown: f32, frame: f32) -> f32 {
+    if shown >= frame {
+        frame / 2.0
     } else {
-        (shown / 2.0, frame - shown / 2.0)
-    };
-    (center - by).clamp(center.min(low), center.max(high))
+        center.clamp(shown / 2.0, frame - shown / 2.0)
+    }
 }
 
 /// Whether a point of a `view` (physical pixels from its top left)
@@ -159,14 +164,13 @@ mod tests {
         // The whole frame in view: nowhere to go.
         assert_eq!(held_pan(3000.0, 100.0, 6000.0, 6000.0), 3000.0);
         assert_eq!(held_pan(3000.0, 100.0, 9000.0, 6000.0), 3000.0);
-        // Off the middle there, a pan may take it back, not further.
-        assert_eq!(held_pan(3400.0, 100.0, 9000.0, 6000.0), 3300.0);
-        assert_eq!(held_pan(3400.0, 500.0, 9000.0, 6000.0), 3000.0);
-        assert_eq!(held_pan(3400.0, -100.0, 9000.0, 6000.0), 3400.0);
-        // Dragged out past the edge: back in is free, further out is
-        // held where it is, and nothing jumps.
-        assert_eq!(held_pan(200.0, 100.0, 1000.0, 6000.0), 200.0);
-        assert_eq!(held_pan(200.0, -100.0, 1000.0, 6000.0), 300.0);
+        // Off the middle there, it goes back to the middle.
+        assert_eq!(held_pan(3400.0, 100.0, 9000.0, 6000.0), 3000.0);
+        assert_eq!(held(3400.0, 9000.0, 6000.0), 3000.0);
+        // Past the edge, it comes back to the edge.
+        assert_eq!(held(200.0, 1000.0, 6000.0), 500.0);
+        assert_eq!(held(5900.0, 1000.0, 6000.0), 5500.0);
+        assert_eq!(held(3000.0, 1000.0, 6000.0), 3000.0);
     }
 
     #[test]

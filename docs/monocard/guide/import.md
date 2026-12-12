@@ -4,7 +4,7 @@ Monocard copies photos from a memory card, from a folder, or from a Ricoh GR IV 
 
 ## Import from a card or folder
 
-1. Put the card in the reader. The Import sheet opens. Or, in the grid, click **Import...** in the left pane and choose **From a card or folder...**, or press **Ctrl+Shift+I**.
+1. Put the card in the reader. The [camera window](#the-camera-window) opens with the card's photos: choose them there, or close it to use the sheet. Or, in the grid, click **Import...** in the left pane and choose **From a card or folder...**, or press **Ctrl+Shift+I**.
 2. Check **From**. Monocard fills it in when it finds a card. To choose another folder, click **Choose...**.
 3. Set the other rows.
 4. Click the import button, for example **Import 64 frames**. The number counts only the photos that are not imported yet.
@@ -50,9 +50,9 @@ Each copy is read back and compared with what was read from the card. If a file 
 
 A photo that you imported before is not copied again. Monocard looks for it in **To** and in the library. The line below **From** says how many photos are imported already, for example "255 frames; 191 imported before, not copied again". A file is never written over: a new file with a name that is taken gets `-1` after it.
 
-### Open the sheet when a card is put in
+### A card opens the camera window
 
-The sheet opens by itself when you put a card in the reader. It does not open over another sheet or a menu, or during an import or an export. A card that is in the reader when Monocard starts does not open it. To keep it closed, turn off **Open the import when a card or a camera is connected** in [Settings](settings.md#library).
+The camera window opens by itself when you put a card in the reader. It shows the card's photos, and marks the ones that are imported already. It does not open over another sheet or a menu, or during an import or an export. A card that is in the reader when Monocard starts does not open it. When you take the card out, the window shows that it is gone. To keep it closed, turn off **Open the import when a card or a camera is connected** in [Settings](settings.md#library).
 
 ### Delete from the card after import
 
@@ -66,7 +66,7 @@ Turn on **Delete from the card after import** to empty the card as you import.
 
 When all the photos on the card are imported already, the button says, for example, **Delete 191 frames from the card**.
 
-The camera window cannot delete photos. The camera refuses it over the cable.
+The camera window has the same switch for a card. For a camera on the cable, it cannot delete photos: the camera refuses it over the cable.
 
 To stop an import, click **Stop import** in the left pane. The photo in hand is finished first.
 
@@ -76,7 +76,7 @@ To add a folder to your library without a copy, choose **Add in place** at the t
 
 ## The camera window
 
-Monocard can import from a Ricoh GR IV Monochrome on a USB cable, on a Mac, on Linux, and on Windows. Other cameras are not offered. This import has had little testing, and none with a camera on Linux or Windows.
+The camera window shows the photos of a card in a reader, or of a Ricoh GR IV Monochrome on a USB cable, on a Mac, on Linux, and on Windows. Other cameras on a cable are not offered. Photos from a card are imported from the card itself; photos from a camera go through a temporary folder. This import has had little testing, and none with a camera on Linux or Windows.
 
 1. Connect the camera with a USB cable and turn it on. The camera window opens.
 2. Wait for the list. It can grow for some seconds. If photos are missing, click **Read again**.

@@ -762,3 +762,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§748. Dot Gain 20% out, and the grey profile's name](notes/748-dot-gain-out-and-the-grey-profiles-name.md) (2026-11-29)
 - [§749. A held pan, and the Original curve](notes/749-a-held-pan-and-the-original-curve.md) (2026-11-29)
 - [§750. A card opens the import, counts what is imported, and can delete](notes/750-a-card-opens-the-import-counts-and-deletes.md) (2026-12-13)
+- [§751. A card in the camera window, and a zoom held to fit](notes/751-a-card-in-the-camera-window-and-a-zoom-held-to-fit.md) (2026-12-13)

@@ -120,7 +120,7 @@ fn stem_of(p: &Path) -> String {
 /// bind mount, a Windows junction) is walked once, by its canonical
 /// path. A folder under `dir` that cannot be read is passed over and
 /// counted, the count returned; `dir` itself not read is the error.
-fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<usize> {
+pub fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<usize> {
     let mut seen = HashSet::new();
     let mut unreadable = 0;
     walk_from(dir, out, &mut seen, &mut unreadable)?;

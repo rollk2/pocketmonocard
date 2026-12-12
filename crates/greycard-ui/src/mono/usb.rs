@@ -28,6 +28,7 @@ use crate::naming::{Day, Fields};
 use crate::panel::import as sheet;
 use crate::{App, STATE, State};
 
+mod disk;
 pub(crate) mod event;
 #[cfg(target_os = "macos")]
 mod icc;
@@ -103,6 +104,11 @@ pub(crate) trait Camera: Send + Sync {
     fn read(&self, file: &File, at: u64, length: u64, job: &Job) -> Result<Vec<u8>, Fault>;
     /// `file` into `folder`, under its own name.
     fn download(&self, file: &File, folder: &Path, job: &Job) -> Result<(), Fault>;
+    /// Where a card in a reader is mounted: its files are imported from
+    /// there, with no temporary copy. None for a camera on the cable.
+    fn on_disk(&self) -> Option<&Path> {
+        None
+    }
 }
 
 /// The list is read every `every` until it stood still for [`STILL`]
@@ -939,9 +945,34 @@ pub(crate) fn watch(st: &State, _app: &App) {
     }
 }
 
+/// A card with a `DCIM` folder is put in, mounted at `root`: it is the
+/// window's camera (§751). Not while a run reads the camera there is.
+pub(crate) fn card_in(st: &mut State, app: &App, root: PathBuf) {
+    if st.import.usb.copying.is_some() {
+        return;
+    }
+    if st.import.usb.camera.is_some() {
+        lost(st, app);
+    }
+    found(st, app, Arc::new(disk::Card::new(root)));
+}
+
+/// The card mounted at `root` is taken out.
+pub(crate) fn card_out(st: &mut State, app: &App, root: &Path) {
+    let usb = &st.import.usb;
+    if usb.camera.as_ref().and_then(|c| c.on_disk()) == Some(root) {
+        lost(st, app);
+    }
+}
+
 /// A camera was found.
 fn found(st: &mut State, app: &App, camera: Arc<dyn Camera>) {
     let name = camera.name();
+    {
+        use slint::ComponentHandle;
+        app.global::<crate::CameraView>()
+            .set_card(camera.on_disk().is_some());
+    }
     tracing::info!("import: {name} is connected");
     st.import.usb.camera = Some(camera);
     heard(st, app, Event::Connected(name));
@@ -1176,6 +1207,9 @@ pub(crate) fn import(st: &mut State, app: &App, keys: &[u64]) {
     if frames.is_empty() {
         return;
     }
+    if let Some(root) = camera.on_disk() {
+        return import_card(st, app, root.to_path_buf(), keys, frames);
+    }
     let copy = match Copy::new(camera, frames, &std::env::temp_dir()) {
         Ok(copy) => copy,
         Err(e) => {
@@ -1207,6 +1241,36 @@ pub(crate) fn import(st: &mut State, app: &App, keys: &[u64]) {
         return;
     }
     // The camera is the run's until it ends.
+    let usb = &mut st.import.usb;
+    usb.stop_reading();
+    usb.stop_pictures();
+    usb.copying = Some(copying);
+    Later::of(usb).say(Event::Running(true));
+}
+
+/// Import a card's frames from the card itself, with the sheet's
+/// options, Verify and Delete among them.
+fn import_card(st: &mut State, app: &App, root: PathBuf, keys: Vec<u64>, frames: Vec<Frame>) {
+    let Some(opts) = sheet::options(st, app, root.join(top(&frames))) else {
+        return;
+    };
+    let on_card = |f: &Frame| -> Vec<PathBuf> { f.photos().map(|p| root.join(&p.path)).collect() };
+    let photos: Vec<Vec<PathBuf>> = frames.iter().map(on_card).collect();
+    let good: HashSet<PathBuf> = photos.iter().flatten().cloned().collect();
+    let landed = Landed::default();
+    let copying = Copying {
+        frames: std::iter::zip(keys, photos).collect(),
+        landed: landed.clone(),
+    };
+    sheet::launch(st, app, opts, frames.len(), move |opts, job, says| {
+        let started = Instant::now();
+        let mut report = import_copy(opts, &good, &landed, job, says);
+        report.seconds = started.elapsed().as_secs_f64();
+        report
+    });
+    if st.import.job.is_none() {
+        return;
+    }
     let usb = &mut st.import.usb;
     usb.stop_reading();
     usb.stop_pictures();

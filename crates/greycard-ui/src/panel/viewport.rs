@@ -1365,13 +1365,36 @@ pub(crate) fn zoom_label(zoom: f32) -> slint::SharedString {
 /// the compare view gives, the mat on one frame alone, and the size
 /// of the picture on the GPU.
 pub(crate) fn effective_zoom(st: &State, vw: u32, vh: u32) -> f32 {
+    if st.develop.zoom > 0.0 {
+        st.develop.zoom
+    } else {
+        fit_zoom(st, vw, vh)
+    }
+}
+
+/// The zoom a fit gives now, whatever zoom the state holds.
+fn fit_zoom(st: &State, vw: u32, vh: u32) -> f32 {
     let cell = view_cell(st, vw, vh);
     let cell = if st.develop.mat && compared(st) <= 1 {
         zoom::matted(cell)
     } else {
         cell
     };
-    zoom::effective(st.develop.zoom, cell, st.develop.image_size)
+    zoom::effective(0.0, cell, st.develop.image_size)
+}
+
+/// The view's center held to the frame at the zoom in force (§751).
+fn hold_center(st: &mut State, vw: u32, vh: u32) {
+    let at = effective_zoom(st, vw, vh);
+    let (cw, ch) = view_cell(st, vw, vh);
+    let (fw, fh) = (
+        st.develop.image_size.0 as f32,
+        st.develop.image_size.1 as f32,
+    );
+    st.develop.center = (
+        zoom::held(st.develop.center.0, cw as f32 / at, fw),
+        zoom::held(st.develop.center.1, ch as f32 / at, fh),
+    );
 }
 
 /// How many frames the compare view is showing, 1 for none.
@@ -2039,7 +2062,18 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
                 app.get_view_height().max(1) as u32,
             );
             let old = effective_zoom(&st, vw, vh);
-            let new = (old * factor).clamp(0.02, 16.0);
+            let new = (old * factor).min(16.0);
+            // Fit is as far out as the zoom goes, with the picture in
+            // the middle (§751).
+            if new <= fit_zoom(&st, vw, vh) * 1.0001 {
+                st.develop.zoom = 0.0;
+                st.develop.zoom_free = false;
+                st.develop.zoom_back = None;
+                let (iw, ih) = st.develop.image_size;
+                st.develop.center = (iw as f32 / 2.0, ih as f32 / 2.0);
+                app.window().request_redraw();
+                return;
+            }
             // The image pixel under the cursor stays under the cursor,
             // in the compare view the one in the tile it is over: as
             // many tiles as the frame drew.
@@ -2055,6 +2089,7 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
             st.develop.zoom = new;
             st.develop.zoom_free = true;
             st.develop.zoom_back = None;
+            hold_center(&mut st, vw, vh);
             app.window().request_redraw();
         });
     }

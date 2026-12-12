@@ -3,7 +3,7 @@
 
 import { ComboBox, LineEdit } from "std-widgets.slint";
 import { Theme } from "../../greycard-slint/ui/theme.slint";
-import { PanelButton, ScrollPane, SizeSlider } from "../../greycard-slint/ui/controls.slint";
+import { PanelButton, ScrollPane, SizeSlider, Toggle } from "../../greycard-slint/ui/controls.slint";
 
 // A frame on the camera, and where its tile is.
 export struct CameraCell {
@@ -41,6 +41,9 @@ export global CameraView {
 
     /// The camera's name, empty for none, and what is said of its list.
     in-out property <string> camera;
+    /// The camera is a card in a reader: it is imported from directly, and
+    /// can be deleted from.
+    in-out property <bool> card: false;
     in-out property <string> summary;
     /// Of the camera's files that are not tiles; empty for none.
     in-out property <string> left-out;
@@ -291,6 +294,8 @@ export component CameraWindow inherits Rectangle {
     in-out property <string> name;
     in property <[string]> presets;
     in-out property <string> preset;
+    /// A card's frames are deleted from it after import.
+    in-out property <bool> delete;
     /// Ask for the folder: "destination" or "backup".
     callback choose(string);
     callback backup-cleared();
@@ -699,11 +704,21 @@ export component CameraWindow inherits Rectangle {
                                     text: root.folders-note;
                                     color: Theme.warn-yellow;
                                 }
-                                Words {
+                                if CameraView.card: Toggle {
+                                    label: "Delete from the card after import";
+                                    checked <=> root.delete;
+                                }
+                                if CameraView.card: Words {
+                                    width: options.inner;
+                                    text: root.delete
+                                        ? "A frame, its JPEG and its XMP are deleted only when their copies, and their backups, hold every byte of them. Videos and other files stay."
+                                        : "Copies are verified; the card is untouched.";
+                                }
+                                if !CameraView.card: Words {
                                     width: options.inner;
                                     text: "Photos are copied to a temporary folder, then imported from it. Nothing on the camera is changed.";
                                 }
-                                Words {
+                                if !CameraView.card: Words {
                                     width: options.inner;
                                     text: "The import is checked against the temporary copy, not against the camera. Each temporary copy must have the size that the camera gives.";
                                 }
