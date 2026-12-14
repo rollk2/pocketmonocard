@@ -763,3 +763,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§749. A held pan, and the Original curve](notes/749-a-held-pan-and-the-original-curve.md) (2026-11-29)
 - [§750. A card opens the import, counts what is imported, and can delete](notes/750-a-card-opens-the-import-counts-and-deletes.md) (2026-12-13)
 - [§751. A card in the camera window, and a zoom held to fit](notes/751-a-card-in-the-camera-window-and-a-zoom-held-to-fit.md) (2026-12-13)
+- [§752. The engine on an Android phone](notes/752-the-engine-on-an-android-phone.md) (2026-12-14)
