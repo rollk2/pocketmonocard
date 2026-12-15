@@ -17,6 +17,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -31,7 +33,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -76,6 +78,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import io.github.rollk2.pocketmonocard.engine.RowInfo
 import io.github.rollk2.pocketmonocard.engine.Value
+import io.github.rollk2.pocketmonocard.engine.ViewPoint
 import io.github.rollk2.pocketmonocard.engine.curveLine
 import io.github.rollk2.pocketmonocard.engine.curveMove
 import io.github.rollk2.pocketmonocard.engine.curvePress
@@ -177,7 +180,14 @@ fun Editor(model: EditorModel) {
             if (state.info != null) GpuView(model)
             when {
                 loupe != null && state.loupeOn -> LoupePicture(loupe, onFit = model::fit)
-                state.onView -> ViewGestures(state.viewSize, state.zoomed, model)
+                state.onView -> ViewGestures(
+                    state.viewSize,
+                    state.zoomed,
+                    model,
+                    handles = state.maskIndex?.takeIf { state.masksTab }?.let { i ->
+                        state.masks.getOrNull(i)?.let { i to it.handles }
+                    },
+                )
                 state.picture != null -> Box(Modifier.fillMaxSize().background(Color.Black)) {
                     ZoomablePicture(state.picture!!, onLoupe = model::loupeAt)
                 }
@@ -247,9 +257,11 @@ private fun ZoomablePicture(bitmap: android.graphics.Bitmap, onLoupe: (Float, Fl
 @Composable
 private fun Tools(state: EditorState, model: EditorModel) {
     var tab by remember { mutableIntStateOf(0) }
-    val tabs = tabsOf(state)
-    if (tabs.isEmpty()) return
-    val (_, rows) = tabs[tab.coerceIn(0, tabs.size - 1)]
+    val tabs = tabsOf(state) + ("MASKS" to emptyList())
+    if (tabs.size < 2) return
+    val (title, rows) = tabs[tab.coerceIn(0, tabs.size - 1)]
+    val onMasks = title == "MASKS"
+    LaunchedEffect(onMasks) { model.masksTab(onMasks) }
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         SecondaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
             tabs.forEachIndexed { i, (title, _) ->
@@ -259,11 +271,13 @@ private fun Tools(state: EditorState, model: EditorModel) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .heightIn(max = 260.dp)
+                // One height whatever the tab: a picture that changed size
+                // with the tab would move under the masks' handles (§766).
+                .height(260.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 4.dp),
         ) {
-            rows.forEach { row -> Control(row, model) }
+            if (onMasks) MasksPanel(state, model) else rows.forEach { row -> Control(row, model.global) }
         }
         Text(
             buildString {
@@ -305,7 +319,7 @@ private fun shown(row: RowInfo, v: Float): String =
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Control(row: RowInfo, model: EditorModel) {
+private fun Control(row: RowInfo, target: Target) {
     when (row.kind) {
         "fold", "heading" -> Text(
             row.label.uppercase(),
@@ -327,7 +341,7 @@ private fun Control(row: RowInfo, model: EditorModel) {
                     shown(row, v),
                     Modifier.clickable(enabled = row.enabled && v != row.default) {
                         v = row.default
-                        model.set(row.id, Value.Number(row.default))
+                        target.set(row.id, Value.Number(row.default))
                     },
                     color = Color.LightGray,
                     style = MaterialTheme.typography.bodySmall,
@@ -337,19 +351,19 @@ private fun Control(row: RowInfo, model: EditorModel) {
                 value = v,
                 onValueChange = {
                     v = snap(row, it)
-                    model.preview(row.id, Value.Number(v))
+                    target.preview(row.id, Value.Number(v))
                 },
-                onValueChangeFinished = { model.set(row.id, Value.Number(v)) },
+                onValueChangeFinished = { target.set(row.id, Value.Number(v)) },
                 valueRange = row.min..row.max,
                 enabled = row.enabled,
             )
         }
-        "curve" -> CurveEditor(row, model)
+        "curve" -> CurveEditor(row, target)
         "toggle" -> Row(verticalAlignment = Alignment.CenterVertically) {
             Text(row.label, Modifier.weight(1f), color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
             Switch(
                 checked = row.on,
-                onCheckedChange = { model.set(row.id, Value.Switch(it)) },
+                onCheckedChange = { target.set(row.id, Value.Switch(it)) },
                 enabled = row.enabled,
             )
         }
@@ -359,7 +373,7 @@ private fun Control(row: RowInfo, model: EditorModel) {
                 row.options.forEach { option ->
                     FilterChip(
                         selected = row.current == option,
-                        onClick = { model.set(row.id, Value.Choice(option)) },
+                        onClick = { target.set(row.id, Value.Choice(option)) },
                         label = { Text(option) },
                         enabled = row.enabled,
                     )
@@ -393,7 +407,7 @@ private fun LoupePicture(bitmap: android.graphics.Bitmap, onFit: () -> Unit) {
  *  there, and moves it; a double tap takes a point out. Monocard's own
  *  rules, from the engine (§759). Input across, output up. */
 @Composable
-private fun CurveEditor(row: RowInfo, model: EditorModel) {
+private fun CurveEditor(row: RowInfo, target: Target) {
     var points by remember(row.points) { mutableStateOf(row.points) }
     var held by remember { mutableStateOf<UInt?>(null) }
     val line = remember(points) { curveLine(points, 65u) }
@@ -412,7 +426,7 @@ private fun CurveEditor(row: RowInfo, model: EditorModel) {
                     val (x, y) = on(o, size)
                     curveRemove(points, x, y)?.let {
                         points = it
-                        model.setCurve(it)
+                        target.setCurve(it)
                     }
                 })
             }
@@ -423,22 +437,22 @@ private fun CurveEditor(row: RowInfo, model: EditorModel) {
                         val press = curvePress(points, x, y)
                         points = press.points
                         held = press.index
-                        model.previewCurve(points)
+                        target.previewCurve(points)
                     },
                     onDrag = { change, _ ->
                         change.consume()
                         val i = held ?: return@detectDragGestures
                         val (x, y) = on(change.position, size)
                         points = curveMove(points, i, x, y)
-                        model.previewCurve(points)
+                        target.previewCurve(points)
                     },
                     onDragEnd = {
                         held = null
-                        model.setCurve(points)
+                        target.setCurve(points)
                     },
                     onDragCancel = {
                         held = null
-                        model.setCurve(points)
+                        target.setCurve(points)
                     },
                 )
             },
@@ -496,10 +510,16 @@ private fun GpuView(model: EditorModel) {
  *  zoomed, and puts the loupe on the point tapped when not, the picture
  *  `size` and centred in the view. */
 @Composable
-private fun ViewGestures(size: Pair<Int, Int>, zoomed: Boolean, model: EditorModel) {
+private fun ViewGestures(
+    size: Pair<Int, Int>,
+    zoomed: Boolean,
+    model: EditorModel,
+    handles: Pair<Int, List<ViewPoint>>? = null,
+) {
     var box by remember { mutableStateOf(IntSize.Zero) }
     // Read by the pinch's detector, which is not made again as it changes.
     val zoomedNow = rememberUpdatedState(zoomed)
+    val handlesNow = rememberUpdatedState(handles)
     Box(
         Modifier
             .fillMaxSize()
@@ -543,8 +563,79 @@ private fun ViewGestures(size: Pair<Int, Int>, zoomed: Boolean, model: EditorMod
                     val focus = (centroid.x - box.width / 2f) to (centroid.y - box.height / 2f)
                     model.viewGesture(zoom, focus, pan.x to pan.y)
                 }
+            }
+            // A mask's handle, nearest the content so it sees a touch
+            // first: a touch near a handle drags it (§766); any other is
+            // left to the pinch and the taps.
+            // Keyed by the mask alone: its handles move with every preview
+            // of a drag, and a key that changed would start the detector
+            // again under the finger, the drag lost.
+            .pointerInput(handles?.first) {
+                val mask = handles?.first ?: return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val points = handlesNow.value?.second ?: return@awaitEachGesture
+                    val near = points.withIndex()
+                        .minByOrNull { (_, p) -> (p.x - down.position.x).pow2() + (p.y - down.position.y).pow2() }
+                        ?.takeIf { (_, p) -> (p.x - down.position.x).pow2() + (p.y - down.position.y).pow2() < 70f * 70f }
+                        ?: return@awaitEachGesture
+                    down.consume()
+                    var at = down.position
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        at = change.position
+                        change.consume()
+                        model.dragMask(mask, near.index, at.x, at.y, record = false)
+                    }
+                    model.dragMask(mask, near.index, at.x, at.y, record = true)
+                }
             },
-    )
+    ) {
+        handles?.second?.let { points ->
+            Canvas(Modifier.fillMaxSize()) {
+                points.forEachIndexed { i, p ->
+                    val c = Offset(p.x, p.y)
+                    drawCircle(Color.Black.copy(alpha = 0.5f), radius = if (i == 0) 26f else 20f, center = c)
+                    drawCircle(Color.White, radius = if (i == 0) 22f else 16f, center = c, style = Stroke(width = 4f))
+                }
+            }
+        }
+    }
+}
+
+private fun Float.pow2() = this * this
+
+/** The masks: one chip a mask, new gradients, and the chosen mask's own
+ *  controls, Monocard's (§766). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MasksPanel(state: EditorState, model: EditorModel) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        state.masks.forEach { m ->
+            FilterChip(
+                selected = state.maskIndex == m.index.toInt(),
+                onClick = { model.chooseMask(m.index.toInt().takeIf { it != state.maskIndex }) },
+                label = { Text(m.name) },
+            )
+        }
+        TextButton(onClick = { model.addMask("Linear") }) { Text("+ Linear") }
+        TextButton(onClick = { model.addMask("Radial") }) { Text("+ Radial") }
+    }
+    val index = state.maskIndex ?: run {
+        Text(
+            if (state.masks.isEmpty()) "No mask yet. A gradient darkens a sky or lights a face."
+            else "Choose a mask to move its handles and set it.",
+            Modifier.padding(vertical = 8.dp),
+            color = Color.Gray,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        return
+    }
+    TextButton(onClick = { model.deleteMask(index) }) { Text("Delete mask", color = Color(0xFFE57373)) }
+    val target = remember(index) { model.maskTarget(index) }
+    state.maskRows.forEach { row -> Control(row, target) }
 }
 
 /** The message under the picture or over the gallery, with Undo after a

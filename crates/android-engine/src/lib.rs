@@ -17,7 +17,7 @@ use std::time::Instant;
 use greycard_core::RawFrame;
 use greycard_core::WorkingImage;
 use greycard_core::decode::RawMetadata;
-use greycard_edit::{Edit, Sidecar};
+use greycard_edit::{Adjustment, Edit, Sidecar};
 use greycard_engine::finish::{self, FinishInput};
 use greycard_engine::mono;
 use greycard_engine::stages::{Facts, Purpose, Steps, stages};
@@ -31,12 +31,14 @@ pub mod controls;
 pub mod curve;
 pub mod gallery;
 pub mod loupe;
+pub mod masks;
 pub mod panels;
 pub mod view;
 
 pub use controls::Controls;
 pub use curve::{CurvePoint, CurvePress};
 pub use loupe::Point;
+pub use masks::{MaskInfo, ViewPoint};
 pub use panels::{PanelInfo, RowInfo, Value};
 
 uniffi::setup_scaffolding!();
@@ -150,6 +152,11 @@ struct Session {
     reduced: Option<(Steps, greycard_engine::reduced::Developed)>,
     /// Where the loupe is, while it is on.
     loupe: Option<Point>,
+    /// The mask the app edits, drawn hatched on the GPU view (§766).
+    show_mask: Option<usize>,
+    /// A mask moved and not yet recorded (a handle under a finger), whose
+    /// handles the app draws until the release.
+    moving: Option<Edit>,
     /// The loupe's last develop: its region, its steps, and what it made.
     loupe_developed: Option<(greycard_core::raw::Rect, Steps, FinishInput)>,
     /// The loupe's region as the walk reads it, and what its walks kept.
@@ -192,6 +199,12 @@ impl Session {
     /// on, else the reduced develop's (§758).
     fn quick(&mut self) -> Result<Picture> {
         let edit = self.edit().clone();
+        self.quick_of(&edit)
+    }
+
+    /// [`Self::quick`] of `edit` rather than the current edit.
+    fn quick_of(&mut self, edit: &Edit) -> Result<Picture> {
+        let edit = edit.clone();
         if self.loupe.is_some() || self.kept_for(&edit) {
             self.shown(&edit)
         } else {
@@ -271,6 +284,44 @@ impl Session {
             mono: Some(Box::new(mono)),
             ..self.edit().clone()
         })
+    }
+
+    /// The developed picture's height over its width: the masks' units
+    /// run 0 to 1 across and 0 to this down (§766).
+    fn aspect(&self) -> f32 {
+        let plane = self
+            .developed
+            .as_ref()
+            .and_then(|(_, d)| d.mono.as_ref())
+            .or_else(|| self.reduced.as_ref().and_then(|(_, r)| r.mono.as_ref()));
+        if let Some(m) = plane {
+            return m.base.height as f32 / m.base.width as f32;
+        }
+        let area = loupe::area(&self.frame);
+        let (w, h) = (area.width as f32, area.height as f32);
+        let turned = matches!(
+            self.frame.orientation,
+            greycard_core::raw::Orientation::Rotate90
+                | greycard_core::raw::Orientation::Rotate270
+                | greycard_core::raw::Orientation::Transpose
+                | greycard_core::raw::Orientation::Transverse
+        );
+        if turned { w / h } else { h / w }
+    }
+
+    /// The edit with mask `index` as `f` leaves it.
+    fn with_mask(
+        &self,
+        index: u32,
+        f: impl FnOnce(&Adjustment) -> Option<Adjustment>,
+    ) -> Result<Edit> {
+        let mut edit = self.edit().clone();
+        let a = edit
+            .adjustments
+            .get_mut(index as usize)
+            .ok_or_else(|| EngineError::Failed(format!("no mask {index}")))?;
+        *a = f(a).ok_or_else(|| EngineError::Failed(format!("mask {index} does not take that")))?;
+        Ok(edit)
     }
 
     /// The steps the current edit's full develop walks.
@@ -533,6 +584,8 @@ impl Engine {
             developed: None,
             reduced: None,
             loupe: None,
+            show_mask: None,
+            moving: None,
             loupe_developed: None,
             loupe_input: None,
         };
@@ -705,6 +758,178 @@ impl Engine {
         })
     }
 
+    /// The edit's masks (§766), their handles on the GPU view where it is
+    /// up and has drawn the frame.
+    pub fn masks(&self) -> Result<Vec<MaskInfo>> {
+        self.with(|s| {
+            let gpu = self.gpu.lock().unwrap_or_else(|p| p.into_inner());
+            let map = gpu
+                .as_ref()
+                .and_then(|g| g.map().cloned())
+                .filter(|m| m.exact);
+            let edit = s.moving.clone().unwrap_or_else(|| s.edit().clone());
+            Ok(edit
+                .adjustments
+                .iter()
+                .enumerate()
+                .map(|(i, a)| MaskInfo {
+                    index: i as u32,
+                    name: a.name.clone(),
+                    kind: masks::shape(a).map_or("", |sh| sh.name()).to_string(),
+                    handles: match (&map, masks::shape(a)) {
+                        (Some(m), Some(sh)) => sh
+                            .handles()
+                            .into_iter()
+                            .map(|(u, v)| {
+                                let (x, y) = m.to_view(u, v);
+                                ViewPoint { x, y }
+                            })
+                            .collect(),
+                        _ => Vec::new(),
+                    },
+                })
+                .collect())
+        })
+    }
+
+    /// A new mask of `kind` (`Linear` or `Radial`), recorded as a step; its
+    /// index.
+    pub fn add_mask(&self, kind: String) -> Result<u32> {
+        self.with(|s| {
+            if s.edit().adjustments.len() >= greycard_edit::MAX_MASKS {
+                return Err(EngineError::Failed("the most masks a frame takes".into()));
+            }
+            let a = masks::new_mask(s.edit(), &kind, s.aspect())
+                .ok_or_else(|| EngineError::Failed(format!("no mask of kind {kind}")))?;
+            let label = format!("{} added", a.name);
+            let mut edit = s.edit().clone();
+            edit.adjustments.push(a);
+            let index = edit.adjustments.len() as u32 - 1;
+            if s.sidecar.record_as(edit, Some(label)) {
+                s.save()?;
+            }
+            s.generation = self.background.supersede(Some(s.steps_now()));
+            s.show_mask = Some(index as usize);
+            Ok(index)
+        })
+    }
+
+    /// Mask `index` taken out, recorded as a step.
+    pub fn delete_mask(&self, index: u32) -> Result<Picture> {
+        self.with(|s| {
+            let mut edit = s.edit().clone();
+            if (index as usize) >= edit.adjustments.len() {
+                return Err(EngineError::Failed(format!("no mask {index}")));
+            }
+            let a = edit.adjustments.remove(index as usize);
+            if s.sidecar
+                .record_as(edit, Some(format!("{} removed", a.name)))
+            {
+                s.save()?;
+            }
+            s.show_mask = None;
+            s.generation = self.background.supersede(Some(s.steps_now()));
+            self.quick_on(s)
+        })
+    }
+
+    /// The mask the app edits, hatched on the GPU view; none for none.
+    pub fn show_mask(&self, index: Option<u32>) -> Result<Picture> {
+        self.with(|s| {
+            s.show_mask = index.map(|i| i as usize);
+            self.quick_on(s)
+        })
+    }
+
+    /// Handle `handle` of mask `index`'s shape moved to `(x, y)`, pixels of
+    /// the GPU view; recorded where `record`, shown alone otherwise (a
+    /// finger still moving).
+    pub fn drag_mask(
+        &self,
+        index: u32,
+        handle: u32,
+        x: f32,
+        y: f32,
+        record: bool,
+    ) -> Result<Picture> {
+        self.with(|s| {
+            let map = self
+                .gpu
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .as_ref()
+                .and_then(|g| g.map().cloned())
+                .filter(|m| m.exact)
+                .ok_or_else(|| {
+                    EngineError::Failed("no full develop on the view to drag on".into())
+                })?;
+            let p = map.to_source(x, y);
+            let edit = s.with_mask(index, |a| masks::dragged(a, handle as usize, p))?;
+            self.mask_step(s, edit, record, |a| format!("{} moved", a.name))
+        })
+    }
+
+    /// Mask `index`'s adjustment controls.
+    pub fn mask_rows(&self, index: u32) -> Result<Vec<RowInfo>> {
+        self.with(|s| {
+            let a = s
+                .edit()
+                .adjustments
+                .get(index as usize)
+                .ok_or_else(|| EngineError::Failed(format!("no mask {index}")))?;
+            Ok(masks::rows(&a.mono.as_deref().cloned().unwrap_or_default()))
+        })
+    }
+
+    /// Control `id` of mask `index` at `value`; recorded where `record`.
+    pub fn set_mask_value(
+        &self,
+        index: u32,
+        id: String,
+        value: Value,
+        record: bool,
+    ) -> Result<Picture> {
+        self.with(|s| {
+            let before = s.edit().adjustments.get(index as usize).cloned();
+            let edit = s.with_mask(index, |a| {
+                let local =
+                    masks::applied(&a.mono.as_deref().cloned().unwrap_or_default(), &id, &value)?;
+                Some(Adjustment {
+                    mono: Some(Box::new(local)),
+                    ..a.clone()
+                })
+            })?;
+            self.mask_step(s, edit, record, |a| {
+                let old = before
+                    .as_ref()
+                    .and_then(|b| b.mono.as_deref().cloned())
+                    .unwrap_or_default();
+                let new = a.mono.as_deref().cloned().unwrap_or_default();
+                masks::describe(a, &old, &new).unwrap_or_else(|| a.name.clone())
+            })
+        })
+    }
+
+    /// Mask `index`'s curve through `points`; recorded where `record`.
+    pub fn set_mask_curve(
+        &self,
+        index: u32,
+        points: Vec<CurvePoint>,
+        record: bool,
+    ) -> Result<Picture> {
+        self.with(|s| {
+            let edit = s.with_mask(index, |a| {
+                let local =
+                    masks::with_curve(&a.mono.as_deref().cloned().unwrap_or_default(), &points)?;
+                Some(Adjustment {
+                    mono: Some(Box::new(local)),
+                    ..a.clone()
+                })
+            })?;
+            self.mask_step(s, edit, record, |a| format!("{}: curve", a.name))
+        })
+    }
+
     /// The develop's panels, in pipeline order.
     pub fn panels(&self) -> Vec<PanelInfo> {
         panels::panels()
@@ -865,15 +1090,22 @@ impl Engine {
         // The full develop where it serves the edit, else the reduced
         // one, made where it is not kept (§764).
         let exact = s.kept_for(edit);
+        let show_mask = s.show_mask;
         let drawn = if exact {
             let (_, made) = s.developed.as_ref()?;
-            g.draw(made.mono.as_ref()?, edit, made.camera)
+            g.draw(made.mono.as_ref()?, edit, made.camera, show_mask, true)
         } else {
             let reduced = match s.reduced(edit) {
                 Ok(reduced) => reduced,
                 Err(e) => return Some(Err(e)),
             };
-            g.draw(reduced.mono.as_ref()?, edit, reduced.camera)
+            g.draw(
+                reduced.mono.as_ref()?,
+                edit,
+                reduced.camera,
+                show_mask,
+                false,
+            )
         };
         let zoomed = g.zoomed();
         Some(drawn.map(|(seconds, width, height)| Picture {
@@ -886,6 +1118,37 @@ impl Engine {
             on_view: true,
             zoomed,
         }))
+    }
+
+    /// `edit`, a mask changed in it: shown, or recorded under `words` of
+    /// the mask changed and shown.
+    fn mask_step(
+        &self,
+        s: &mut Session,
+        edit: Edit,
+        record: bool,
+        words: impl FnOnce(&Adjustment) -> String,
+    ) -> Result<Picture> {
+        if !record {
+            let shown = self.gpu_or(s, &edit, Session::quick_of);
+            s.moving = Some(edit);
+            return shown;
+        }
+        s.moving = None;
+        let changed = s
+            .edit()
+            .adjustments
+            .iter()
+            .zip(&edit.adjustments)
+            .find(|(a, b)| a != b)
+            .map(|(_, b)| words(b));
+        if edit != *s.edit() {
+            if s.sidecar.record_as(edit, changed) {
+                s.save()?;
+            }
+            s.generation = self.background.supersede(Some(s.steps_now()));
+        }
+        self.quick_on(s)
     }
 
     /// `edit` on the GPU view where it can be, else as `cpu` makes it.

@@ -17,6 +17,7 @@ import io.github.rollk2.pocketmonocard.engine.CurvePoint
 import io.github.rollk2.pocketmonocard.engine.Dirs
 import io.github.rollk2.pocketmonocard.engine.Engine
 import io.github.rollk2.pocketmonocard.engine.FrameInfo
+import io.github.rollk2.pocketmonocard.engine.MaskInfo
 import io.github.rollk2.pocketmonocard.engine.PanelInfo
 import io.github.rollk2.pocketmonocard.engine.Picture
 import io.github.rollk2.pocketmonocard.engine.Point
@@ -73,6 +74,12 @@ data class EditorState(
     val viewSize: Pair<Int, Int> = 0 to 0,
     /** The GPU view zoomed past the fitted picture (§763). */
     val zoomed: Boolean = false,
+    /** The MASKS tab on show, the edit's masks, the one chosen and its
+     *  controls (§766). */
+    val masksTab: Boolean = false,
+    val masks: List<MaskInfo> = emptyList(),
+    val maskIndex: Int? = null,
+    val maskRows: List<RowInfo> = emptyList(),
 )
 
 /** A control moved (`record` false) or let go (`record` true): a value
@@ -82,7 +89,19 @@ private data class Move(
     val value: Value?,
     val record: Boolean,
     val points: List<CurvePoint>? = null,
+    /** The mask the move is on (§766), none for the global edit. */
+    val mask: Int? = null,
+    /** A mask's handle dragged: its number and where on the view. */
+    val drag: Triple<Int, Float, Float>? = null,
 )
+
+/** Where a control's moves go: the global edit, or a mask's (§766). */
+interface Target {
+    fun preview(id: String, value: Value)
+    fun set(id: String, value: Value)
+    fun previewCurve(points: List<CurvePoint>)
+    fun setCurve(points: List<CurvePoint>)
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class EditorModel(app: Application) : AndroidViewModel(app) {
@@ -113,7 +132,10 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
                             engine.viewGesture(p.scale, p.focus.first, p.focus.second, p.pan.first, p.pan.second)
                         }.getOrNull()
                     }
-                    if (drawn != null) show(drawn, null, null)
+                    if (drawn != null) {
+                        show(drawn, null, null)
+                        if (_state.value.masksTab) withContext(engineThread) { runCatching { masksNow() } }
+                    }
                 }
             }
             for (first in moves) {
@@ -138,7 +160,21 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
         val result = withContext(engineThread) {
             runCatching {
                 val points = move.points
-                if (move.record) {
+                val mask = move.mask
+                if (mask != null) {
+                    val i = mask.toUInt()
+                    if (!move.record) previews++
+                    val p = when {
+                        move.drag != null -> {
+                            val (h, x, y) = move.drag
+                            engine.dragMask(i, h.toUInt(), x, y, move.record)
+                        }
+                        points != null -> engine.setMaskCurve(i, points, move.record)
+                        else -> engine.setMaskValue(i, move.id, move.value!!, move.record)
+                    }
+                    masksNow()
+                    Triple(p, if (move.record) engine.info() else null, null)
+                } else if (move.record) {
                     val p = if (points != null) engine.setCurve(points) else engine.setValue(move.id, move.value!!)
                     Triple(p, engine.info(), rowsNow())
                 } else {
@@ -155,6 +191,107 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
             },
             { e -> _state.update { it.copy(message = e.message) } },
         )
+    }
+
+    /** The masks and the chosen one's controls read again, on the
+     *  engine's thread, into the state. */
+    private fun masksNow() {
+        val masks = engine.masks()
+        val index = _state.value.maskIndex?.takeIf { it < masks.size }
+        val rows = index?.let { engine.maskRows(it.toUInt()) } ?: emptyList()
+        _state.update { it.copy(masks = masks, maskIndex = index, maskRows = rows) }
+    }
+
+    /** The global edit's controls. */
+    val global = object : Target {
+        override fun preview(id: String, value: Value) = this@EditorModel.preview(id, value)
+        override fun set(id: String, value: Value) = this@EditorModel.set(id, value)
+        override fun previewCurve(points: List<CurvePoint>) = this@EditorModel.previewCurve(points)
+        override fun setCurve(points: List<CurvePoint>) = this@EditorModel.setCurve(points)
+    }
+
+    /** Mask `index`'s controls. */
+    fun maskTarget(index: Int) = object : Target {
+        override fun preview(id: String, value: Value) { moves.trySend(Move(id, value, false, mask = index)) }
+        override fun set(id: String, value: Value) { moves.trySend(Move(id, value, true, mask = index)) }
+        override fun previewCurve(points: List<CurvePoint>) {
+            moves.trySend(Move("mask.curve", null, false, points = points, mask = index))
+        }
+        override fun setCurve(points: List<CurvePoint>) {
+            moves.trySend(Move("mask.curve", null, true, points = points, mask = index))
+        }
+    }
+
+    /** A handle of mask `index` dragged to `(x, y)` on the view; recorded
+     *  when the finger lifts. */
+    fun dragMask(index: Int, handle: Int, x: Float, y: Float, record: Boolean) {
+        moves.trySend(Move("drag", null, record, mask = index, drag = Triple(handle, x, y)))
+    }
+
+    /** The MASKS tab shown or left: the chosen mask hatched on the view
+     *  while it is. */
+    fun masksTab(on: Boolean) {
+        _state.update { it.copy(masksTab = on) }
+        viewModelScope.launch {
+            val p = withContext(engineThread) {
+                runCatching {
+                    masksNow()
+                    val index = _state.value.maskIndex
+                    engine.showMask(if (on && index != null) index.toUInt() else null)
+                }.getOrNull()
+            }
+            if (p != null) show(p, null, null)
+        }
+    }
+
+    fun chooseMask(index: Int?) {
+        _state.update { it.copy(maskIndex = index) }
+        viewModelScope.launch {
+            val p = withContext(engineThread) {
+                runCatching {
+                    masksNow()
+                    engine.showMask(index?.toUInt())
+                }.getOrNull()
+            }
+            if (p != null) show(p, null, null)
+        }
+    }
+
+    fun addMask(kind: String) {
+        viewModelScope.launch {
+            val p = withContext(engineThread) {
+                runCatching {
+                    val index = engine.addMask(kind).toInt()
+                    _state.update { it.copy(maskIndex = index) }
+                    masksNow()
+                    engine.quickPicture() to engine.info()
+                }
+            }
+            p.fold(
+                { (picture, info) ->
+                    show(picture, info, null)
+                    if (!picture.exact) full()
+                },
+                { e -> _state.update { it.copy(message = e.message) } },
+            )
+        }
+    }
+
+    fun deleteMask(index: Int) {
+        viewModelScope.launch {
+            val p = withContext(engineThread) {
+                runCatching {
+                    val picture = engine.deleteMask(index.toUInt())
+                    _state.update { it.copy(maskIndex = null) }
+                    masksNow()
+                    picture to engine.info()
+                }
+            }
+            p.getOrNull()?.let { (picture, info) ->
+                show(picture, info, null)
+                if (!picture.exact) full()
+            }
+        }
     }
 
     private fun rowsNow(): Map<String, List<RowInfo>> =
@@ -404,7 +541,7 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
             val drawn = withContext(engineThread) {
                 runCatching {
                     engine.resizeView(width.toUInt(), height.toUInt())
-                    engine.drawView()
+                    engine.drawView().also { if (it && _state.value.masksTab) masksNow() }
                 }
             }
             if (drawn.getOrNull() == true) redrawn()
@@ -480,6 +617,9 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
                     it?.let { (p, info, rows) ->
                         show(p, info, rows)
                         if (!p.exact) then?.invoke()
+                        if (_state.value.masksTab) {
+                            viewModelScope.launch { withContext(engineThread) { runCatching { masksNow() } } }
+                        }
                     } ?: _state.update { s -> s.copy(busy = null) }
                 },
                 { e -> _state.update { it.copy(busy = null, message = e.message) } },
@@ -514,6 +654,11 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun show(p: Picture, info: FrameInfo?, rows: Map<String, List<RowInfo>>?) {
+        // A draw on the view may have placed the frame anew (a resize, a
+        // zoom, an undo): the masks' handles read again after it.
+        if (p.onView && _state.value.masksTab) {
+            viewModelScope.launch { withContext(engineThread) { runCatching { masksNow() } } }
+        }
         if (p.onView) {
             _state.update {
                 it.copy(

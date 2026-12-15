@@ -198,6 +198,48 @@ pub struct Gpu {
     /// The last draw's fitted zoom and frame size, which a gesture moves
     /// from.
     last: Option<(f32, (f32, f32))>,
+    /// The last draw's mapping between the view and the masks' units.
+    map: Option<Map>,
+}
+
+/// How a draw placed the frame on the view: what a point of the view is
+/// in the masks' units (source pixels over the source's width, §766),
+/// and back, as the desktop's viewport maps them.
+#[derive(Clone)]
+pub struct Map {
+    /// Drawn from the full develop: a map of the reduced one's picture
+    /// does not agree with the masks' units, so the app's handles are
+    /// placed from a full one's alone (§766).
+    pub exact: bool,
+    view: (f32, f32),
+    zoom: f32,
+    source: (f32, f32),
+    geometry: greycard_edit::geometry::Geometry,
+    origin: (f32, f32),
+    center: (f32, f32),
+}
+
+impl Map {
+    /// A point in the masks' units on the view, in its pixels.
+    pub fn to_view(&self, u: f32, v: f32) -> (f32, f32) {
+        let (sw, sh) = self.source;
+        let r = self.geometry.to_plane((u * sw, v * sw), sw, sh);
+        (
+            (r.0 - self.origin.0 - self.center.0) * self.zoom + self.view.0 / 2.0,
+            (r.1 - self.origin.1 - self.center.1) * self.zoom + self.view.1 / 2.0,
+        )
+    }
+
+    /// A point of the view, in its pixels, in the masks' units.
+    pub fn to_source(&self, x: f32, y: f32) -> (f32, f32) {
+        let (sw, sh) = self.source;
+        let r = (
+            (x - self.view.0 / 2.0) / self.zoom + self.center.0 + self.origin.0,
+            (y - self.view.1 / 2.0) / self.zoom + self.center.1 + self.origin.1,
+        );
+        let at = self.geometry.to_source(r, sw, sh);
+        (at.0 / sw, at.1 / sw)
+    }
 }
 
 /// The most a view shows of a frame's pixel: four view pixels.
@@ -212,7 +254,13 @@ impl Gpu {
             zoom: 1.0,
             center: None,
             last: None,
+            map: None,
         }
+    }
+
+    /// The last draw's mapping of the view, none before a first draw.
+    pub fn map(&self) -> Option<&Map> {
+        self.map.as_ref()
     }
 
     /// Whether the view shows more than the fitted picture.
@@ -258,6 +306,8 @@ impl Gpu {
         frame: &mono_core::MonoFrame,
         edit: &greycard_edit::Edit,
         camera: Option<greycard_edit::geometry::Crop>,
+        show_mask: Option<usize>,
+        exact: bool,
     ) -> Result<(f64, u32, u32), EngineError> {
         use greycard_viewport::render::View as Look;
         let started = std::time::Instant::now();
@@ -273,6 +323,26 @@ impl Gpu {
         let zoom = fit * self.zoom;
         let center = self.held(zoom, shown.size);
         self.center = (self.zoom > 1.0).then_some(center);
+        self.map = Some(Map {
+            exact,
+            view: (vw as f32, vh as f32),
+            zoom,
+            source: (w, h),
+            geometry: g.clone(),
+            origin: shown.origin,
+            center,
+        });
+        // The masks, one a local in the edit's order as `MonoView::of`
+        // reads them; a brush painted from its strokes, no learned one.
+        let locals = edit
+            .adjustments
+            .iter()
+            .take(greycard_render::finish::MAX_LOCALS)
+            .map(|a| {
+                let rasters = greycard_render::finish::rasterize(&a.mask, h / w, |_| None);
+                greycard_render::finish::Local::of(a, rasters, None)
+            })
+            .collect();
         let look = Look {
             zoom,
             pixel: 1.0,
@@ -284,6 +354,8 @@ impl Gpu {
             frame_origin: shown.origin,
             frame_size: shown.size,
             canvas: [0.0, 0.0, 0.0],
+            locals,
+            show_mask,
             ..Look::with_look(edit)
         };
         let (drawn, _) = self.renderer.render(vw, vh, &look);
@@ -355,4 +427,37 @@ pub fn held(want: (f32, f32), zoom: f32, size: (f32, f32), view: (f32, f32)) -> 
         }
     };
     (axis(want.0, size.0, view.0), axis(want.1, size.1, view.1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_point_of_the_view_goes_to_the_masks_units_and_back() {
+        // A 6000 by 4000 frame, no crop or turn, a sixth of it on a 1000
+        // by 1000 view, its middle there.
+        let map = Map {
+            exact: true,
+            view: (1000.0, 1000.0),
+            zoom: 1.0 / 6.0,
+            source: (6000.0, 4000.0),
+            geometry: greycard_edit::geometry::Geometry::default(),
+            origin: (0.0, 0.0),
+            center: (3000.0, 2000.0),
+        };
+        let (u, v) = map.to_source(500.0, 500.0);
+        assert!(
+            (u - 0.5).abs() < 1e-4 && (v - 2.0 / 6.0).abs() < 1e-4,
+            "{u} {v}"
+        );
+        for (x, y) in [(10.0, 200.0), (990.0, 800.0), (500.0, 500.0)] {
+            let (u, v) = map.to_source(x, y);
+            let (bx, by) = map.to_view(u, v);
+            assert!(
+                (bx - x).abs() < 1e-2 && (by - y).abs() < 1e-2,
+                "{x},{y} came back {bx},{by}"
+            );
+        }
+    }
 }

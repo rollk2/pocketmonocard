@@ -1,5 +1,6 @@
 use super::*;
 use greycard_core::testing::remove_dir_retry;
+use mono_core::MonoLocal;
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("android-engine-{name}-{}", std::process::id()));
@@ -338,6 +339,35 @@ fn a_pinch_keeps_the_point_under_the_fingers_and_the_picture_on_the_view() {
     );
 }
 
+#[test]
+fn a_new_gradient_is_monocards_and_its_handles_move_it() {
+    let edit = Edit::default();
+    let linear = masks::new_mask(&edit, "Linear", 2.0 / 3.0).unwrap();
+    assert!(
+        linear.mono.is_some(),
+        "a mask does nothing on mono without its adjustment"
+    );
+    assert_eq!(linear.id, edit.next_id());
+    assert_eq!(masks::shape(&linear).unwrap().handles().len(), 3);
+    let radial = masks::new_mask(&edit, "Radial", 2.0 / 3.0).unwrap();
+    assert_eq!(masks::shape(&radial).unwrap().handles().len(), 5);
+    assert!(masks::new_mask(&edit, "Brush", 1.0).is_none());
+    let moved = masks::dragged(&radial, 0, (0.3, 0.2)).unwrap();
+    assert_eq!(masks::shape(&moved).unwrap().handles()[0], (0.3, 0.2));
+}
+
+#[test]
+fn a_masks_controls_are_monocards_and_set_by_id() {
+    let local = MonoLocal::default();
+    let rows = masks::rows(&local);
+    let exposure = rows.iter().find(|r| r.id == "mask.exposure").unwrap();
+    assert_eq!((exposure.min, exposure.max), (-4.0, 4.0));
+    assert!(rows.iter().any(|r| r.kind == "curve"));
+    let darker = masks::applied(&local, "mask.exposure", &Value::Number { value: -1.0 }).unwrap();
+    assert_eq!(darker.exposure, -1.0);
+    assert!(masks::applied(&local, "no.such", &Value::Number { value: 1.0 }).is_none());
+}
+
 /// The whole round on a real raw: `MONOCARD_DNG` names a monochrome DNG.
 #[test]
 #[ignore]
@@ -490,6 +520,39 @@ fn a_raw_opens_edits_undoes_exports_and_reopens_under_its_edit() {
     );
     let whole = engine.picture().unwrap();
     assert!(!whole.loupe && whole.exact);
+
+    // A linear gradient over the top, a stop darker: the picture darkens.
+    let plain = engine.picture().unwrap();
+    let index = engine.add_mask("Linear".into()).unwrap();
+    assert_eq!(engine.masks().unwrap().len(), 1);
+    engine
+        .set_mask_value(
+            index,
+            "mask.exposure".into(),
+            Value::Number { value: -1.0 },
+            true,
+        )
+        .unwrap();
+    let masked = engine.picture().unwrap();
+    let mean =
+        |p: &Picture| p.rgba.iter().map(|&b| b as u64).sum::<u64>() as f64 / p.rgba.len() as f64;
+    assert!(
+        mean(&masked) < mean(&plain) - 0.5,
+        "{} against {}",
+        mean(&masked),
+        mean(&plain)
+    );
+    assert!(
+        engine
+            .mask_rows(index)
+            .unwrap()
+            .iter()
+            .any(|r| r.id == "mask.exposure" && r.value == -1.0)
+    );
+    engine.delete_mask(index).unwrap();
+    assert!(engine.masks().unwrap().is_empty());
+    engine.undo().unwrap().expect("the mask back");
+    assert_eq!(engine.masks().unwrap().len(), 1);
 
     let out = dir.join("out.jpg");
     let exported = engine.export(out.to_string_lossy().into_owned()).unwrap();
