@@ -273,6 +273,40 @@ fn the_curve_row_carries_its_points_and_its_editor_is_the_desktops() {
     assert_eq!(panels::with_curve(&MonoEdit::default(), &line[..1]), None);
 }
 
+#[test]
+fn an_edit_is_known_by_its_key_and_forgotten_with_its_document() {
+    let dir = scratch("forget");
+    let sub = |n: &str| dir.join(n).to_string_lossy().into_owned();
+    let engine = Engine::new(Dirs {
+        config: sub("config"),
+        cache: sub("cache"),
+        data: sub("data"),
+        edits: sub("edits"),
+    })
+    .unwrap();
+    let key = "content://media/external/images/media/7".to_string();
+    assert!(!engine.has_edit(key.clone()));
+    let start = Edit {
+        mono: Some(Box::default()),
+        ..Edit::default()
+    };
+    let mut sidecar = Sidecar::starting_at(&start);
+    let mut brighter = MonoEdit::default();
+    brighter.basic.exposure = 1.0;
+    assert!(sidecar.record(Edit {
+        mono: Some(Box::new(brighter)),
+        ..start.clone()
+    }));
+    sidecar
+        .write_to(&sidecar_path(Path::new(&sub("edits")), &key))
+        .unwrap();
+    assert!(engine.has_edit(key.clone()));
+    engine.forget(key.clone()).unwrap();
+    assert!(!engine.has_edit(key.clone()));
+    engine.forget(key).unwrap();
+    remove_dir_retry(&dir);
+}
+
 /// The whole round on a real raw: `MONOCARD_DNG` names a monochrome DNG.
 #[test]
 #[ignore]
@@ -432,6 +466,11 @@ fn a_raw_opens_edits_undoes_exports_and_reopens_under_its_edit() {
     assert!(exported.width > PREVIEW);
 
     engine.close_frame();
+    assert_eq!(gallery::is_monochrome(raw.clone()), Some(true));
+    let thumb = gallery::thumbnail(raw.clone(), 256).unwrap();
+    // Box downscaled by a whole factor: about the size asked, not over.
+    assert!((128..=256).contains(&thumb.width.max(thumb.height)));
+    assert!(engine.has_edit("key".into()));
     let again = engine.open(raw, "key".into(), "raw.dng".into()).unwrap();
     // The last exposure recorded, the one the overtaking edit set.
     assert_eq!(again.controls.exposure, 0.3);

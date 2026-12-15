@@ -4,6 +4,7 @@ package io.github.rollk2.pocketmonocard
 
 import android.app.Application
 import android.content.ContentValues
+import android.content.IntentSender
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Environment
@@ -45,6 +46,18 @@ data class EditorState(
     val panels: List<PanelInfo> = emptyList(),
     val rows: Map<String, List<RowInfo>> = emptyMap(),
     val busy: String? = null,
+    /** The gallery on show, not the editor. */
+    val inGallery: Boolean = true,
+    val entries: List<Entry> = emptyList(),
+    /** The keys of the entries with an edit of their own. */
+    val edited: Set<String> = emptySet(),
+    val galleryLoading: Boolean = false,
+    /** The entry open in the editor, when it came from the gallery. */
+    val current: Entry? = null,
+    /** An entry whose JPEG twin asks a choice before the trash. */
+    val choosing: Entry? = null,
+    /** The system's request to move items to the trash, to launch. */
+    val trash: IntentSender? = null,
     val message: String? = null,
     val seconds: Double? = null,
 )
@@ -123,10 +136,84 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
     private fun rowsNow(): Map<String, List<RowInfo>> =
         _state.value.panels.ifEmpty { engine.panels() }.associate { it.name to engine.rows(it.name) }
 
+    /** The gallery read again from the phone's media. */
+    fun loadGallery() {
+        val app = getApplication<Application>()
+        _state.update { it.copy(galleryLoading = true) }
+        viewModelScope.launch {
+            val listed = withContext(Dispatchers.IO) {
+                runCatching {
+                    val entries = Raws.list(app)
+                    entries to entries.map { it.uri.toString() }.filter { engine.hasEdit(it) }.toSet()
+                }
+            }
+            listed.fold(
+                { (entries, edited) -> _state.update { it.copy(entries = entries, edited = edited, galleryLoading = false) } },
+                { e -> _state.update { it.copy(galleryLoading = false, message = "Cannot read the gallery: ${e.message}") } },
+            )
+        }
+    }
+
+    /** A raw picked from the files, not the gallery. */
+    fun openPicked(uri: Uri) {
+        _state.update { it.copy(current = null) }
+        open(uri)
+    }
+
+    fun openEntry(entry: Entry) {
+        _state.update { it.copy(current = entry) }
+        open(entry.uri)
+    }
+
+    fun toGallery() {
+        _state.update { it.copy(inGallery = true, edited = it.edited + listOfNotNull(it.current?.uri?.toString())) }
+        loadGallery()
+    }
+
+    /** Ask for `entry` to go to the trash: the choice of its JPEG first
+     *  where it has one, then the system's own confirmation. */
+    fun askTrash(entry: Entry) {
+        if (entry.twin != null) {
+            _state.update { it.copy(choosing = entry) }
+        } else {
+            trash(entry, withTwin = false)
+        }
+    }
+
+    fun cancelTrash() = _state.update { it.copy(choosing = null) }
+
+    fun trash(entry: Entry, withTwin: Boolean) {
+        val app = getApplication<Application>()
+        val request = runCatching { Raws.trashRequest(app, entry, withTwin) }
+        _state.update {
+            it.copy(choosing = entry, trash = request.getOrNull(), message = request.exceptionOrNull()?.message)
+        }
+    }
+
+    /** The system's answer: on a yes the entry is gone, its edit let go,
+     *  and the editor moves on to the next raw, or back to the gallery. */
+    fun trashed(done: Boolean) {
+        val entry = _state.value.choosing
+        _state.update { it.copy(trash = null, choosing = null) }
+        if (!done || entry == null) return
+        val key = entry.uri.toString()
+        viewModelScope.launch {
+            withContext(engineThread) { runCatching { engine.forget(key) } }
+            val s = _state.value
+            val at = s.entries.indexOfFirst { it.uri == entry.uri }
+            val left = s.entries.filterNot { it.uri == entry.uri }
+            _state.update { it.copy(entries = left, edited = it.edited - key, message = "${entry.name} moved to the trash") }
+            if (!s.inGallery && s.current?.uri == entry.uri) {
+                val next = left.getOrNull(at.coerceAtMost(left.size - 1))
+                if (next != null) openEntry(next) else _state.update { it.copy(inGallery = true, current = null) }
+            }
+        }
+    }
+
     fun open(uri: Uri) {
         val app = getApplication<Application>()
         val name = displayName(uri) ?: "photo.dng"
-        _state.update { it.copy(busy = "Developing $name", message = null) }
+        _state.update { it.copy(busy = "Developing $name", message = null, inGallery = false, picture = null, info = null) }
         viewModelScope.launch {
             val result = withContext(engineThread) {
                 runCatching {
@@ -149,7 +236,9 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
      *  open while the frame is; a provider that hands out no real file
      *  gets a copy in the cache. */
     private fun openUri(app: Application, uri: Uri, name: String): FrameInfo {
-        val key = uri.toString()
+        // The media item's own address keys the edit, whichever way the
+        // raw was reached (the gallery's, or the picker's document).
+        val key = runCatching { MediaStore.getMediaUri(app, uri) }.getOrNull()?.toString() ?: uri.toString()
         release()
         val fd = app.contentResolver.openFileDescriptor(uri, "r")
         if (fd != null) {

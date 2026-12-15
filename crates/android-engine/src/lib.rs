@@ -29,6 +29,7 @@ use mono_look::looks::{self, Look};
 pub mod background;
 pub mod controls;
 pub mod curve;
+pub mod gallery;
 pub mod loupe;
 pub mod panels;
 
@@ -708,6 +709,30 @@ impl Engine {
                 seconds: started.elapsed().as_secs_f64(),
             })
         })
+    }
+
+    /// Whether the document `key` names has an edit of its own here.
+    pub fn has_edit(&self, key: String) -> bool {
+        sidecar_path(&self.edits, &key).exists()
+    }
+
+    /// The edit of the document `key` names let go, once the document
+    /// is: its sidecar removed, and the frame let go too where it is the
+    /// one open. Nothing where it has none.
+    pub fn forget(&self, key: String) -> Result<()> {
+        let path = sidecar_path(&self.edits, &key);
+        {
+            let mut open = self.session();
+            if open.as_ref().is_some_and(|s| s.sidecar_path == path) {
+                *open = None;
+                drop(open);
+                self.background.supersede(None);
+            }
+        }
+        match std::fs::remove_file(&path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(failed(e)),
+            _ => Ok(()),
+        }
     }
 
     /// Let the open frame go.

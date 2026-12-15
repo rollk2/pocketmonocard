@@ -2,10 +2,15 @@
 // GPL-3.0-or-later.
 package io.github.rollk2.pocketmonocard
 
+import android.Manifest
+import android.app.Activity
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.Canvas
@@ -22,12 +27,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -42,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -60,8 +66,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import io.github.rollk2.pocketmonocard.engine.RowInfo
 import io.github.rollk2.pocketmonocard.engine.Value
 import io.github.rollk2.pocketmonocard.engine.curveLine
@@ -88,15 +96,65 @@ private val RAW_TYPES = arrayOf("image/x-adobe-dng", "image/dng", "image/x-dng",
 @Composable
 fun Editor(model: EditorModel) {
     val state by model.state.collectAsState()
+    val app = LocalContext.current.applicationContext as android.app.Application
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let(model::open)
+        uri?.let(model::openPicked)
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) model.loadGallery()
+    }
+    val trash = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        model.trashed(result.resultCode == Activity.RESULT_OK)
+    }
+    LaunchedEffect(Unit) {
+        val read = Manifest.permission.READ_MEDIA_IMAGES
+        if (ContextCompat.checkSelfPermission(app, read) == PackageManager.PERMISSION_GRANTED) {
+            model.loadGallery()
+        } else {
+            permission.launch(read)
+        }
+    }
+    LaunchedEffect(state.trash) {
+        state.trash?.let { trash.launch(IntentSenderRequest.Builder(it).build()) }
+    }
+    BackHandler(enabled = !state.inGallery) { model.toGallery() }
+    state.choosing?.takeIf { state.trash == null }?.let { entry ->
+        TrashChoice(entry, onChoose = { model.trash(entry, it) }, onCancel = model::cancelTrash)
+    }
+    if (state.inGallery) {
+        Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Pocket Monocard",
+                    Modifier.weight(1f).padding(start = 12.dp),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Color.LightGray,
+                )
+                TextButton(onClick = model::loadGallery) { Text("Refresh") }
+                TextButton(onClick = { pick.launch(RAW_TYPES) }) { Text("Files") }
+            }
+            state.message?.let {
+                Text(it, Modifier.padding(8.dp), color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+            }
+            when {
+                state.entries.isNotEmpty() ->
+                    GalleryGrid(state.entries, state.edited, app, onOpen = model::openEntry, onDelete = model::askTrash)
+                state.galleryLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+                else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("No monochrome DNG found. Files opens one from anywhere.", color = Color.Gray)
+                }
+            }
+        }
+        return
     }
     Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = { pick.launch(RAW_TYPES) }) { Text("Open") }
+            TextButton(onClick = model::toGallery) { Text("Gallery") }
             Text(
                 state.name ?: "Pocket Monocard",
                 Modifier.weight(1f),
@@ -108,6 +166,9 @@ fun Editor(model: EditorModel) {
             TextButton(onClick = model::undo, enabled = info?.canUndo == true) { Text("Undo") }
             TextButton(onClick = model::redo, enabled = info?.canRedo == true) { Text("Redo") }
             TextButton(onClick = model::export, enabled = info != null && state.busy == null) { Text("Export") }
+            state.current?.let { entry ->
+                TextButton(onClick = { model.askTrash(entry) }) { Text("Delete", color = Color(0xFFE57373)) }
+            }
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             val loupe = state.loupe
