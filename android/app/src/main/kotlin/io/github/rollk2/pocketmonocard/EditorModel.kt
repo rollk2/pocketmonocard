@@ -56,8 +56,15 @@ data class EditorState(
     val current: Entry? = null,
     /** An entry whose JPEG twin asks a choice before the trash. */
     val choosing: Entry? = null,
-    /** The system's request to move items to the trash, to launch. */
+    /** The system's request to move items to the trash, or back out of
+     *  it, to launch. */
     val trash: IntentSender? = null,
+    /** The raw going to the trash, and whether its JPEG goes too. */
+    val trashing: Pair<Entry, Boolean>? = null,
+    /** The last raw moved to the trash, which Undo brings back (§765). */
+    val undoable: Pair<Entry, Boolean>? = null,
+    /** The request on its way is a move back out of the trash. */
+    val restoring: Boolean = false,
     val message: String? = null,
     val seconds: Double? = null,
     /** The picture is on the GPU view (§762), not in `picture`; its size
@@ -203,26 +210,67 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         val request = runCatching { Raws.trashRequest(app, entry, withTwin) }
         _state.update {
-            it.copy(choosing = entry, trash = request.getOrNull(), message = request.exceptionOrNull()?.message)
+            it.copy(
+                choosing = entry,
+                trashing = entry to withTwin,
+                restoring = false,
+                trash = request.getOrNull(),
+                message = request.exceptionOrNull()?.message,
+            )
         }
     }
 
-    /** The system's answer: on a yes the entry is gone, its edit let go,
-     *  and the editor moves on to the next raw, or back to the gallery. */
+    /** The last raw moved to the trash brought back, its JPEG with it
+     *  where it went too, after Android's own confirmation. Its edit was
+     *  kept, so it comes back as it was. */
+    fun untrash() {
+        val (entry, withTwin) = _state.value.undoable ?: return
+        val app = getApplication<Application>()
+        val request = runCatching { Raws.trashRequest(app, entry, withTwin, trashed = false) }
+        _state.update {
+            it.copy(restoring = true, trash = request.getOrNull(), message = request.exceptionOrNull()?.message)
+        }
+    }
+
+    /** The previous (`by` -1) or next (`by` 1) raw of the gallery. */
+    fun step(by: Int) {
+        val s = _state.value
+        val at = s.entries.indexOfFirst { it.uri == s.current?.uri }
+        if (at < 0 || s.busy != null) return
+        s.entries.getOrNull(at + by)?.let(::openEntry)
+    }
+
+    /** The system's answer. A move to the trash allowed: the entry gone
+     *  from the gallery and the editor on to the next raw, or back to the
+     *  gallery after the last; its edit kept, so Undo brings it back as it
+     *  was (§765). A move back out allowed: the gallery read again. */
     fun trashed(done: Boolean) {
-        val entry = _state.value.choosing
-        _state.update { it.copy(trash = null, choosing = null) }
-        if (!done || entry == null) return
-        val key = entry.uri.toString()
-        viewModelScope.launch {
-            withContext(engineThread) { runCatching { engine.forget(key) } }
-            val s = _state.value
-            val at = s.entries.indexOfFirst { it.uri == entry.uri }
-            val left = s.entries.filterNot { it.uri == entry.uri }
-            _state.update { it.copy(entries = left, edited = it.edited - key, message = "${entry.name} moved to the trash") }
-            if (!s.inGallery && s.current?.uri == entry.uri) {
-                val next = left.getOrNull(at.coerceAtMost(left.size - 1))
-                if (next != null) openEntry(next) else _state.update { it.copy(inGallery = true, current = null) }
+        val s0 = _state.value
+        val trashing = s0.trashing
+        _state.update { it.copy(trash = null, choosing = null, trashing = null) }
+        if (s0.restoring) {
+            _state.update { it.copy(restoring = false) }
+            if (done) {
+                val name = s0.undoable?.first?.name
+                _state.update { it.copy(undoable = null, message = "$name brought back") }
+                loadGallery()
+            }
+            return
+        }
+        if (!done || trashing == null) return
+        val entry = trashing.first
+        val note = "${entry.name} moved to the trash"
+        val at = s0.entries.indexOfFirst { it.uri == entry.uri }
+        val left = s0.entries.filterNot { it.uri == entry.uri }
+        _state.update { it.copy(entries = left, undoable = trashing, message = note) }
+        if (!s0.inGallery && s0.current?.uri == entry.uri) {
+            val next = left.getOrNull(at.coerceAtMost(left.size - 1))
+            if (next != null) {
+                openEntry(next)
+                // The open clears the message; this one stays.
+                _state.update { it.copy(message = note, undoable = trashing) }
+            } else {
+                _state.update { it.copy(inGallery = true, current = null) }
             }
         }
     }
@@ -230,7 +278,9 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
     fun open(uri: Uri) {
         val app = getApplication<Application>()
         val name = displayName(uri) ?: "photo.dng"
-        _state.update { it.copy(busy = "Developing $name", message = null, inGallery = false, picture = null, info = null) }
+        _state.update {
+            it.copy(busy = "Developing $name", message = null, undoable = null, inGallery = false, picture = null, info = null)
+        }
         viewModelScope.launch {
             val result = withContext(engineThread) {
                 runCatching {

@@ -776,3 +776,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§762. The picture on the GPU](notes/762-the-picture-on-the-gpu.md) (2026-12-15)
 - [§763. Pinch zoom on the GPU view](notes/763-pinch-zoom-on-the-gpu-view.md) (2026-12-15)
 - [§764. The reduced develop kept, and on the GPU](notes/764-the-reduced-develop-kept-and-on-the-gpu.md) (2026-12-15)
+- [§765. From one raw to the next](notes/765-from-one-raw-to-the-next.md) (2026-12-15)

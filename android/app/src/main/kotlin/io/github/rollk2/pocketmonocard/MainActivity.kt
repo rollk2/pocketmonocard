@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -55,6 +56,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -135,9 +137,7 @@ fun Editor(model: EditorModel) {
                 TextButton(onClick = model::loadGallery) { Text("Refresh") }
                 TextButton(onClick = { pick.launch(RAW_TYPES) }) { Text("Files") }
             }
-            state.message?.let {
-                Text(it, Modifier.padding(8.dp), color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-            }
+            Note(state, model)
             when {
                 state.entries.isNotEmpty() ->
                     GalleryGrid(state.entries, state.edited, app, onOpen = model::openEntry, onDelete = model::askTrash)
@@ -183,6 +183,7 @@ fun Editor(model: EditorModel) {
                 }
                 state.busy == null -> Button(onClick = { pick.launch(RAW_TYPES) }) { Text("Open a DNG") }
             }
+            if (state.current != null && !state.loupeOn) Arrows(state, model)
             if (state.picture != null) {
                 TextButton(
                     onClick = { if (state.loupeOn) model.fit() else model.loupeAt(0.5f, 0.5f) },
@@ -197,14 +198,7 @@ fun Editor(model: EditorModel) {
                 }
             }
         }
-        state.message?.let {
-            Text(
-                it,
-                Modifier.fillMaxWidth().padding(8.dp),
-                color = Color.LightGray,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
+        Note(state, model)
         if (state.info != null) Tools(state, model)
     }
 }
@@ -504,6 +498,8 @@ private fun GpuView(model: EditorModel) {
 @Composable
 private fun ViewGestures(size: Pair<Int, Int>, zoomed: Boolean, model: EditorModel) {
     var box by remember { mutableStateOf(IntSize.Zero) }
+    // Read by the pinch's detector, which is not made again as it changes.
+    val zoomedNow = rememberUpdatedState(zoomed)
     Box(
         Modifier
             .fillMaxSize()
@@ -527,10 +523,53 @@ private fun ViewGestures(size: Pair<Int, Int>, zoomed: Boolean, model: EditorMod
                 })
             }
             .pointerInput(Unit) {
+                // Fitted, a sideways swipe goes to the next or previous
+                // raw (§765); zoomed, a drag moves the picture.
+                var swiped = 0f
+                var last = 0L
                 detectTransformGestures { centroid, pan, zoom, _ ->
+                    if (!zoomedNow.value && zoom == 1f) {
+                        val now = System.currentTimeMillis()
+                        if (now - last > 400) swiped = 0f
+                        last = now
+                        swiped += pan.x
+                        if (kotlin.math.abs(swiped) > 220f) {
+                            model.step(if (swiped < 0) 1 else -1)
+                            swiped = 0f
+                            last = now + 600
+                        }
+                        return@detectTransformGestures
+                    }
                     val focus = (centroid.x - box.width / 2f) to (centroid.y - box.height / 2f)
                     model.viewGesture(zoom, focus, pan.x to pan.y)
                 }
             },
     )
+}
+
+/** The message under the picture or over the gallery, with Undo after a
+ *  move to the trash (§765). */
+@Composable
+private fun Note(state: EditorState, model: EditorModel) {
+    val text = state.message ?: return
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f), color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+        if (state.undoable != null) TextButton(onClick = model::untrash) { Text("Undo") }
+    }
+}
+
+/** The previous and next raws of the gallery, at the picture's sides. */
+@Composable
+private fun Arrows(state: EditorState, model: EditorModel) {
+    val at = state.entries.indexOfFirst { it.uri == state.current?.uri }
+    if (at < 0) return
+    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = { model.step(-1) }, enabled = at > 0 && state.busy == null) {
+            Text("‹", style = MaterialTheme.typography.headlineMedium)
+        }
+        Spacer(Modifier.weight(1f))
+        TextButton(onClick = { model.step(1) }, enabled = at < state.entries.size - 1 && state.busy == null) {
+            Text("›", style = MaterialTheme.typography.headlineMedium)
+        }
+    }
 }

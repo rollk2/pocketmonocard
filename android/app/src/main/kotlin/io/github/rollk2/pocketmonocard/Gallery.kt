@@ -99,11 +99,11 @@ object Raws {
             .map { r -> Entry(r.uri, r.name, r.taken, jpegs[r.folder + r.name.substringBeforeLast('.').lowercase()]?.uri) }
     }
 
-    /** The items a move to the trash takes: the raw, with its JPEG when
-     *  asked. */
-    fun trashRequest(app: Application, entry: Entry, withTwin: Boolean): IntentSender {
+    /** The items a move to the trash takes, or a move back out of it
+     *  (`trashed` false): the raw, with its JPEG when asked. */
+    fun trashRequest(app: Application, entry: Entry, withTwin: Boolean, trashed: Boolean = true): IntentSender {
         val uris = listOfNotNull(entry.uri, entry.twin.takeIf { withTwin })
-        return MediaStore.createTrashRequest(app.contentResolver, uris, true).intentSender
+        return MediaStore.createTrashRequest(app.contentResolver, uris, trashed).intentSender
     }
 
     private val thumbs = object : LruCache<Uri, Bitmap>(48 * 1024 * 1024) {
