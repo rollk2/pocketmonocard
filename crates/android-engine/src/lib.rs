@@ -26,6 +26,7 @@ use greycard_render::export;
 use mono_core::MonoEdit;
 use mono_look::looks::{self, Look};
 
+pub mod background;
 pub mod controls;
 pub mod curve;
 pub mod loupe;
@@ -128,7 +129,11 @@ struct Session {
     /// develop resumes after the last step its edit leaves as it was, so
     /// a move past the denoise does not denoise again (§757).
     input: Input,
-    kept: Kept,
+    /// Shared with the full develop's worker, which walks with it (§760).
+    kept: Arc<Mutex<Kept>>,
+    /// The edit's generation: a new one at every change of the edit, so
+    /// a full develop of an older one is no longer waited on (§760).
+    generation: u64,
     sidecar: Sidecar,
     sidecar_path: PathBuf,
     /// The last develop and the steps it walked.
@@ -157,7 +162,9 @@ impl Session {
         let steps = stages(edit, &purpose, &self.facts, None);
         if self.developed.as_ref().is_none_or(|(s, _)| *s != steps) {
             self.developed = None;
-            let made = develop_kept(&self.input, edit, &mut self.kept)?;
+            let mut kept = self.kept.lock().unwrap_or_else(|p| p.into_inner());
+            let made = develop_kept(&self.input, edit, &mut kept)?;
+            drop(kept);
             self.developed = Some((steps, made));
         }
         Ok(&self.developed.as_ref().expect("developed").1)
@@ -252,6 +259,12 @@ impl Session {
             mono: Some(Box::new(mono)),
             ..self.edit().clone()
         })
+    }
+
+    /// The steps the current edit's full develop walks.
+    fn steps_now(&self) -> Steps {
+        let purpose = Purpose::Export(Box::default());
+        stages(self.edit(), &purpose, &self.facts, None)
     }
 
     /// Whether `edit` finishes from the kept develop.
@@ -355,6 +368,16 @@ impl Session {
 /// it but resuming from what `kept` holds of earlier walks of the same
 /// input, and keeping this one's points there.
 fn develop_kept(input: &Input, edit: &Edit, kept: &mut Kept) -> Result<FinishInput> {
+    develop_held(input, edit, kept, &NoHold).map_err(EngineError::Failed)
+}
+
+/// [`develop_kept`] under `hold`, which may stop the walk before a stage.
+pub(crate) fn develop_held(
+    input: &Input,
+    edit: &Edit,
+    kept: &mut Kept,
+    hold: &dyn greycard_engine::walk::Hold,
+) -> std::result::Result<FinishInput, String> {
     let facts = input.facts(0);
     let purpose = Purpose::Export(Box::default());
     let steps = stages(edit, &purpose, &facts, None);
@@ -365,9 +388,9 @@ fn develop_kept(input: &Input, edit: &Edit, kept: &mut Kept) -> Result<FinishInp
         kept,
         &mut NoModels,
         &mut None,
-        &NoHold,
+        hold,
     )
-    .map_err(|e| EngineError::Failed(format!("{e:?}")))?;
+    .map_err(|e| format!("{e:?}"))?;
     Ok(FinishInput {
         camera: facts.camera(),
         ..walked.finish_input()
@@ -389,6 +412,7 @@ pub struct Engine {
     edits: PathBuf,
     looks: Vec<Look>,
     open: Mutex<Option<Session>>,
+    background: background::Background,
 }
 
 #[uniffi::export]
@@ -414,6 +438,15 @@ impl Engine {
             edits: PathBuf::from(dirs.edits),
             looks: looks::builtin(),
             open: Mutex::new(None),
+            // The full develop's pool beside the app's: half the cores,
+            // which on the phone are its four big ones; the little ones
+            // add a second to the develop and take it from the moves
+            // shown meanwhile (§760).
+            background: background::Background::new(
+                std::thread::available_parallelism()
+                    .map_or(4, |n| n.get() / 2)
+                    .max(2),
+            ),
         }))
     }
 
@@ -451,7 +484,8 @@ impl Engine {
             name,
             facts: Input::Raw(frame.clone()).facts(0),
             input: Input::Raw(frame.clone()),
-            kept: Kept::new(),
+            kept: Arc::new(Mutex::new(Kept::new())),
+            generation: 0,
             frame,
             metadata,
             sidecar,
@@ -461,6 +495,8 @@ impl Engine {
             loupe_developed: None,
             loupe_input: None,
         };
+        let mut session = session;
+        session.generation = self.background.supersede(Some(session.steps_now()));
         let info = session.info(&self.looks);
         *self.session() = Some(session);
         Ok(info)
@@ -474,7 +510,47 @@ impl Engine {
         self.with(|s| s.quick())
     }
 
-    /// The open frame's picture under its edit.
+    /// The open frame's picture under its edit as the full develop makes
+    /// it, waiting on that develop without holding the frame (§760): the
+    /// moves meanwhile are shown as ever. None when the edit changed
+    /// before it landed, the newer edit's being then the one to ask for.
+    pub fn full_picture(&self) -> Result<Option<Picture>> {
+        let asked = self.with(|s| {
+            let edit = s.edit().clone();
+            if s.loupe.is_some() || s.kept_for(&edit) {
+                return s.shown(&edit).map(Ok);
+            }
+            let steps = s.steps_now();
+            self.background.ask(background::Job {
+                generation: s.generation,
+                input: s.input.clone(),
+                steps: steps.clone(),
+                edit,
+                kept: s.kept.clone(),
+            });
+            Ok(Err((s.generation, steps)))
+        })?;
+        let (generation, steps) = match asked {
+            Ok(picture) => return Ok(Some(picture)),
+            Err(asked) => asked,
+        };
+        let Some(done) = self.background.wait(generation, &steps) else {
+            return Ok(None);
+        };
+        let made = done.made.map_err(EngineError::Failed)?;
+        self.with(|s| {
+            // The develop serves the edit now where its steps are the
+            // edit's, whichever generation asked for it.
+            if s.steps_now() != done.steps {
+                return Ok(None);
+            }
+            s.developed = Some((done.steps, made));
+            let edit = s.edit().clone();
+            s.picture_of(&edit).map(Some)
+        })
+    }
+
+    /// The open frame's picture under its edit, developed here and now.
     pub fn picture(&self) -> Result<Picture> {
         self.with(|s| s.picture())
     }
@@ -496,8 +572,9 @@ impl Engine {
         self.with(|s| {
             if let Some(edit) = s.under(&controls, looks) {
                 s.record(edit)?;
+                s.generation = self.background.supersede(Some(s.steps_now()));
             }
-            s.picture()
+            s.quick()
         })
     }
 
@@ -557,8 +634,9 @@ impl Engine {
             let edit = s.with_curve(&points)?;
             if edit != *s.edit() {
                 s.record(edit)?;
+                s.generation = self.background.supersede(Some(s.steps_now()));
             }
-            s.picture()
+            s.quick()
         })
     }
 
@@ -569,8 +647,9 @@ impl Engine {
             let edit = s.with_value(&id, &value)?;
             if edit != *s.edit() {
                 s.record(edit)?;
+                s.generation = self.background.supersede(Some(s.steps_now()));
             }
-            s.picture()
+            s.quick()
         })
     }
 
@@ -581,7 +660,8 @@ impl Engine {
                 return Ok(None);
             }
             s.save()?;
-            s.picture().map(Some)
+            s.generation = self.background.supersede(Some(s.steps_now()));
+            s.quick().map(Some)
         })
     }
 
@@ -591,7 +671,8 @@ impl Engine {
                 return Ok(None);
             }
             s.save()?;
-            s.picture().map(Some)
+            s.generation = self.background.supersede(Some(s.steps_now()));
+            s.quick().map(Some)
         })
     }
 
@@ -631,6 +712,7 @@ impl Engine {
 
     /// Let the open frame go.
     pub fn close_frame(&self) {
+        self.background.supersede(None);
         *self.session() = None;
     }
 }

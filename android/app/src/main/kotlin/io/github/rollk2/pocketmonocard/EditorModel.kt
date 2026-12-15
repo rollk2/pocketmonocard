@@ -105,13 +105,17 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
                     val p = if (points != null) engine.setCurve(points) else engine.setValue(move.id, move.value!!)
                     Triple(p, engine.info(), rowsNow())
                 } else {
+                    previews++
                     val p = if (points != null) engine.previewCurve(points) else engine.previewValue(move.id, move.value!!)
                     Triple(p, null, null)
                 }
             }
         }
         result.fold(
-            { (p, info, rows) -> show(p, info, rows) },
+            { (p, info, rows) ->
+                show(p, info, rows)
+                if (move.record && !p.exact) full()
+            },
             { e -> _state.update { it.copy(message = e.message) } },
         )
     }
@@ -207,20 +211,31 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
      *  reduced one was shown (§758). Queued behind the engine's work in
      *  hand, as every call is. */
     private fun full() {
+        val since = previews
         viewModelScope.launch {
-            val result = withContext(engineThread) {
-                runCatching { engine.picture() to engine.info() }
+            // Off the engine's thread: the full develop runs on the
+            // engine's own worker, and the moves meanwhile go on (§760).
+            val result = withContext(Dispatchers.IO) {
+                runCatching { engine.fullPicture()?.let { it to engine.info() } }
             }
             result.fold(
-                { (p, info) -> show(p, info, null) },
+                { landed ->
+                    // None when a newer edit passed it, whose own follows;
+                    // not shown over a move made since it was asked.
+                    if (landed != null && previews == since) show(landed.first, landed.second, null)
+                },
                 { e -> _state.update { it.copy(message = e.message) } },
             )
         }
     }
 
-    fun undo() = step { engine.undo() }
+    /** How many moves were shown, so a full develop landing after one is
+     *  not put over it. */
+    @Volatile private var previews = 0
 
-    fun redo() = step { engine.redo() }
+    fun undo() = step(then = ::full) { engine.undo() }
+
+    fun redo() = step(then = ::full) { engine.redo() }
 
     private fun step(then: (() -> Unit)? = null, call: () -> Picture?) {
         viewModelScope.launch {

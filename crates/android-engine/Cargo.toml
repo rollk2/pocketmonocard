@@ -27,6 +27,7 @@ mono-ui = { path = "../mono-ui" }
 mono-tone = { path = "../mono-tone" }
 anyhow = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
+rayon = "1"
 sha2 = "0.10"
 thiserror = "2"
 uniffi = "0.33"

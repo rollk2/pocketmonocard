@@ -78,6 +78,7 @@ dependencies = [
  "mono-ui",
  "naga",
  "pollster",
+ "rayon",
  "sha2",
  "thiserror",
  "uniffi",

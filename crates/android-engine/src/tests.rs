@@ -335,11 +335,59 @@ fn a_raw_opens_edits_undoes_exports_and_reopens_under_its_edit() {
         "a move that changes the develop shows the reduced one"
     );
     assert_eq!(reduced.width.max(reduced.height), PREVIEW);
-    let full = engine.set_value("local.amount".into(), local).unwrap();
+    let recorded = engine.set_value("local.amount".into(), local).unwrap();
+    assert!(
+        !recorded.exact,
+        "a step that changes the develop shows it reduced"
+    );
+    let full = engine.full_picture().unwrap().expect("the full develop");
     assert!(full.exact);
     let undone = engine.undo().unwrap().expect("the local contrast to undo");
-    assert!(undone.exact);
+    assert!(
+        !undone.exact,
+        "the develop before it is not the kept one now"
+    );
+    engine.full_picture().unwrap().expect("the full develop");
     engine.redo().unwrap().expect("and to redo");
+
+    // A full develop waited on goes on and serves an edit moved on by
+    // the finish alone (an exposure), and is let go for one whose develop
+    // differs (the local contrast): its wait ends with none, and the
+    // newer edit's is the one that lands.
+    let wait_after = |then: &dyn Fn()| {
+        let waiting = {
+            let engine = engine.clone();
+            std::thread::spawn(move || engine.full_picture().unwrap())
+        };
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        then();
+        waiting.join().unwrap()
+    };
+    engine
+        .set_value(
+            "denoise.mode".into(),
+            Value::Choice {
+                name: "Wavelet".into(),
+            },
+        )
+        .unwrap();
+    let served = wait_after(&|| {
+        engine
+            .set_value("basic.exposure".into(), Value::Number { value: 0.3 })
+            .unwrap();
+    });
+    assert!(served.is_some_and(|p| p.exact), "the same develop serves");
+    engine
+        .set_value("local.amount".into(), Value::Number { value: 0.2 })
+        .unwrap();
+    let passed = wait_after(&|| {
+        engine
+            .set_value("local.amount".into(), Value::Number { value: 0.7 })
+            .unwrap();
+    });
+    assert!(passed.is_none(), "passed by an edit of other steps");
+    let landed = engine.full_picture().unwrap().expect("the newer edit's");
+    assert!(landed.exact);
 
     let s = vec![
         CurvePoint { x: 0.0, y: 0.0 },
@@ -363,7 +411,7 @@ fn a_raw_opens_edits_undoes_exports_and_reopens_under_its_edit() {
         (loupe::SIDE as u32, loupe::SIDE as u32)
     );
     let denoise = Value::Choice {
-        name: "Wavelet".into(),
+        name: "Profiled".into(),
     };
     let moved = engine.set_value("denoise.mode".into(), denoise).unwrap();
     assert!(
@@ -385,6 +433,7 @@ fn a_raw_opens_edits_undoes_exports_and_reopens_under_its_edit() {
 
     engine.close_frame();
     let again = engine.open(raw, "key".into(), "raw.dng".into()).unwrap();
-    assert_eq!(again.controls.exposure, info.controls.exposure + 1.0);
+    // The last exposure recorded, the one the overtaking edit set.
+    assert_eq!(again.controls.exposure, 0.3);
     remove_dir_retry(&dir);
 }

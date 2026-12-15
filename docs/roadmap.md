@@ -924,8 +924,8 @@ under its edit (§753).
       edits and the output sharpen among them (§754)
 - [ ] The mono viewport on the GPU in the app, in place of the CPU
       finish at 2048 (§753)
-- [ ] Moves made while a full develop runs (an open, Fit) waiting the
-      15 s behind it: a full develop the engine can give up (§758)
+- [ ] The profiled denoise given up part way, a flag looked at between
+      its tiles, for a walk passed by an edit of other steps (§760)
 - [ ] Color raws developed in grey through a filter, as Monocard does,
       not refused: 221 GR III DNGs on the phone (§757)
 - [ ] The loupe's denoise held to the whole frame's: the scale count
