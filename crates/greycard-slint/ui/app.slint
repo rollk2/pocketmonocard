@@ -5406,6 +5406,55 @@ export component App inherits Window {
                                 }
                             }
                         }
+                        // In the mono build the lens panel is on the Crop tab, under its
+                        // sections, and not among Develop's.
+                        if Mono.only && root.shown-tab == "Crop": mono-lens := LensSection {
+                            one-of-panel: !root.grid-open;
+                            has-reset: true;
+                            reset-live: root.section-resets.lens;
+                            reset-clicked => { root.section-reset("lens"); }
+                            lens-enabled <=> root.lens-enabled;
+                            collapsed-lens <=> root.collapsed-lens;
+                            picking <=> root.picking;
+                            pick-started(a) => { root.pick-started(a); }
+                            hue-circle: root.hue-circle;
+                            lens-profile: root.lens-profile;
+                            lens-source: root.lens-source;
+                            lens-available: root.lens-available;
+                            lens-database: root.lens-database;
+                            lens-choice-labels: root.lens-choice-labels;
+                            lens-choice-keys: root.lens-choice-keys;
+                            lens-choice <=> root.lens-choice;
+                            lens-choice-index <=> root.lens-choice-index;
+                            lens-makers: root.lens-makers;
+                            lens-maker-index <=> root.lens-maker-index;
+                            lens-filter <=> root.lens-filter;
+                            lens-rows-changed => { root.lens-rows-changed(); }
+                            lens-profile-on <=> root.lens-profile-on;
+                            lens-distortion <=> root.lens-distortion;
+                            lens-ca <=> root.lens-ca;
+                            lens-ca-measured: root.lens-ca-measured;
+                            lens-vignetting <=> root.lens-vignetting;
+                            lens-has-distortion: root.lens-has-distortion;
+                            lens-has-ca: root.lens-has-ca;
+                            lens-has-vignetting: root.lens-has-vignetting;
+                            lens-manual <=> root.lens-manual;
+                            lens-ca-red <=> root.lens-ca-red;
+                            lens-ca-blue <=> root.lens-ca-blue;
+                            lens-auto-scale <=> root.lens-auto-scale;
+                            lens-scale <=> root.lens-scale;
+                            lens-defringe <=> root.lens-defringe;
+                            lens-defringe-radius <=> root.lens-defringe-radius;
+                            lens-defringe-threshold <=> root.lens-defringe-threshold;
+                            lens-defringe-purple-center <=> root.lens-defringe-purple-center;
+                            lens-defringe-purple-width <=> root.lens-defringe-purple-width;
+                            lens-defringe-purple-amount <=> root.lens-defringe-purple-amount;
+                            lens-defringe-green-center <=> root.lens-defringe-green-center;
+                            lens-defringe-green-width <=> root.lens-defringe-green-width;
+                            lens-defringe-green-amount <=> root.lens-defringe-green-amount;
+                            fetch-lenses => { root.fetch-lenses(); }
+                            develop-changed => { root.develop-changed(); }
+                        }
                         if root.shown-tab == "Retouch": retouch-stack := SectionStack {
                             view: "retouch";
                             count: root.retouch-order.length;

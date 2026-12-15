@@ -110,12 +110,16 @@ export global Mono {
     /// What the panels say over a color frame, or with none open; empty on
     /// a monochrome one.
     in-out property <string> rest-note;
-    /// Develop's and the Masks tab's sections on a mono frame: "mask",
-    /// "mono", and "lens" while FINISH shows it.
+    /// Develop's and the Masks tab's sections on a mono frame. The lens
+    /// panel is on the Crop tab.
     in-out property <[string]> sections: ["mask", "mono"];
     in-out property <[MonoPanel]> panels;
     in-out property <[MonoPanel]> mask-panels;
+    /// The LOOK panel's tiles in three groups: none and the looks that come
+    /// with the app, the user's own, and the camera's modes. A film curve
+    /// is in none of them: the FILM panel has it.
     in-out property <[MonoLook]> looks;
+    in-out property <[MonoLook]> own-looks;
     /// The looks of the open photo's camera's modes; none on a JPEG.
     in-out property <[MonoLook]> mode-looks;
     /// The look the edit has on, while it is there, and whether it is the

@@ -133,8 +133,10 @@ pub(super) fn thumbs(
         full: Some((w as u32, h as u32)),
         ..Default::default()
     };
+    // A film curve has no tile.
+    let looks = super::looks::all().into_iter().map(|l| l.name);
     let names =
-        std::iter::once(String::new()).chain(super::looks::all().into_iter().map(|l| l.name));
+        std::iter::once(String::new()).chain(looks.filter(|n| !super::looks::is_film_curve(n)));
     names
         .take_while(|_| wanted())
         .filter_map(|name| {

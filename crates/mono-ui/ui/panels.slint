@@ -1,4 +1,4 @@
-// The mono panels: the six of a monochrome frame on the Develop tab, and
+// The mono panels: the ones of a monochrome frame on the Develop tab, and
 // a mask's own on the Masks tab, drawn from the rows of `Mono`.
 
 import { ComboBox, LineEdit } from "std-widgets.slint";
@@ -165,6 +165,15 @@ component Scales inherits Rectangle {
             double-clicked => { Mono.scale-set(i, 0); }
         }
     }
+}
+
+// The name over a group of the LOOK panel's tiles.
+component GroupTitle inherits Text {
+    height: Theme.control-height;
+    color: Theme.text-secondary;
+    font-size: Theme.font-sm;
+    font-weight: Theme.weight-medium;
+    vertical-alignment: center;
 }
 
 // Lines of words as tall as they wrap to: a bare Text this deep in the
@@ -377,19 +386,17 @@ component Rest inherits VerticalLayout {
             clicked => { Mono.pressed(root.item.id); }
         }
     }
-    if root.item.kind == "looks": Looks { looks: Mono.looks; }
-    if root.item.kind == "looks" && Mono.mode-looks.length > 0: Text {
-        height: Theme.control-height;
-        text: "Camera modes";
-        color: Theme.text-secondary;
-        font-size: Theme.font-sm;
-        font-weight: Theme.weight-medium;
-        vertical-alignment: center;
-    }
+    // The groups: the camera's modes first, then the looks that come with
+    // the app, then the user's own.
+    if root.item.kind == "looks" && Mono.mode-looks.length > 0: GroupTitle { text: "Camera modes"; }
     if root.item.kind == "looks" && Mono.mode-looks.length > 0: Looks {
         looks: Mono.mode-looks;
         marks: true;
     }
+    if root.item.kind == "looks": GroupTitle { text: "Looks"; }
+    if root.item.kind == "looks": Looks { looks: Mono.looks; }
+    if root.item.kind == "looks" && Mono.own-looks.length > 0: GroupTitle { text: "My looks"; }
+    if root.item.kind == "looks" && Mono.own-looks.length > 0: Looks { looks: Mono.own-looks; }
     if root.item.kind == "scales": Scales { }
     if root.item.kind == "curve": PointCurve {
         id: root.item.id;
@@ -418,9 +425,11 @@ export component MonoPanels inherits VerticalLayout {
         return name == "mono-look" ? @image-url("../../greycard-slint/ui/icons/sparkles.svg")
             : name == "mono-basic" ? @image-url("../../greycard-slint/ui/icons/sliders-horizontal.svg")
             : name == "mono-film" ? @image-url("../../greycard-slint/ui/icons/film.svg")
+            : name == "mono-print" ? @image-url("../../greycard-slint/ui/icons/image.svg")
             : name == "mono-light" ? @image-url("../../greycard-slint/ui/icons/sun.svg")
             : name == "mono-detail" ? @image-url("../../greycard-slint/ui/icons/focus.svg")
-            : name == "mono-highlights" ? @image-url("../../greycard-slint/ui/icons/contrast.svg")
+            : name == "mono-advanced" ? @image-url("../../greycard-slint/ui/icons/contrast.svg")
+            : name == "mono-view" ? @image-url("../../greycard-slint/ui/icons/maximize.svg")
             : name == "mono-finish" ? @image-url("../../greycard-slint/ui/icons/stamp.svg")
             : @image-url("../../greycard-slint/ui/icons/layers.svg");
     }

@@ -97,7 +97,7 @@ The list of all keys is in [Keys](keys.md).
 
 Monocard saves the edit as you work. There is no Save command. Press **Ctrl+Z** to undo.
 
-The first time you open a raw of a Ricoh GR IV Monochrome, a card shows some facts about the camera. Click **Start** to close it, or **Show Highlights** to open the HIGHLIGHTS panel.
+The first time you open a raw of a Ricoh GR IV Monochrome, a card shows some facts about the camera. Click **Start** to close it, or **Show Highlights** to open BASIC, where **Whites** is, and turn the clip map on.
 
 ## Where your edits are kept
 

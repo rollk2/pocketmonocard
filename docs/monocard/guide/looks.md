@@ -4,7 +4,7 @@ A look sets several controls of the [Develop](develop.md) tab at once. This chap
 
 ## Put a look on
 
-Click a tile in the **LOOK** panel. Each tile shows the open photo under that look. A look replaces the one before it. **None** takes it off and puts its controls back.
+Click a tile in the **LOOK** panel. Each tile shows the open photo under that look. The tiles are in three groups: **Camera modes**, when a raw of a camera with fitted modes is open, **Looks**, which come with Monocard, and **My looks**, which you saved or imported. A look replaces the one before it. **None** takes it off and puts its controls back.
 
 **Strength** fades the look, from 0 to 100%. The controls hold the values of the look, so you can change any of them afterward.
 
@@ -23,13 +23,13 @@ Click a tile in the **LOOK** panel. Each tile shows the open photo under that lo
 
 Solar 1 to 3 are not matched to the camera's Solarized modes. Selenium and Warm Fibre tone the photo, so it [exports in color](export.md#grey-or-color).
 
-### Film looks for color photos
+### Film curves
 
-Twelve more looks are black and white film emulations from t3mujinpack by João Almeida (MIT), named with **(t3mujinpack)** after the film: AGFA APX 25 and 100, Fuji Neopan 1600 and Neopan Acros 100, Ilford Delta 100, 400 and 3200, FP4 125, HP5 Plus 400 and XP2, Kodak T-Max 3200 and Tri-X 400.
+Twelve more looks are black and white film emulations from t3mujinpack by João Almeida (MIT). They are not tiles of the LOOK panel. Choose one in **Film curves (t3mujinpack)** in the [FILM panel](develop.md#film). It is the look of the photo then, so it replaces a tile's look, **Strength** fades it, and **None** in the list or in LOOK takes it off. The films are AGFA APX 25 and 100, Fuji Neopan 1600 and Neopan Acros 100, Ilford Delta 100, 400 and 3200, FP4 125, HP5 Plus 400 and XP2, Kodak T-Max 3200 and Tri-X 400.
 
 Each one sets the curve to the film's tone and the filter to the film's mix of colors to grey. The mix acts on color photos only. On a photo from a monochrome camera only the curve acts. The **Filter** row shows **From LUT**; choose a filter to take the film's mix off.
 
-These looks are not the films of the [FILM panel](develop.md#film), which model the film's chemistry from its data sheet.
+A film curve is not a film of the **Film** list above it, which models the film's chemistry from its data sheet.
 
 ## Save your own look
 
@@ -102,7 +102,7 @@ To see the names of the sections and values, save a look and open its file. A co
 
 A Ricoh GR IV Monochrome writes its picture mode in each file. Ricoh calls it Image Control. The mode changes the JPEG only, and not the DNG.
 
-Monocard can fit a look of a mode from pairs of a DNG and its JPEG. No such look comes with Monocard. Yours show under **Camera modes** in the LOOK panel when a raw of that camera is open, and not for a JPEG.
+Monocard can fit a look of a mode from pairs of a DNG and its JPEG. No such look comes with Monocard. Yours show under **Camera modes**, the first group of the LOOK panel, when a raw of that camera is open, and not for a JPEG.
 
 ### What is measured
 

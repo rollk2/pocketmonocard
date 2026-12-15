@@ -23,8 +23,6 @@ The panorama and the focus stack have had little testing with monochrome photos.
 
 At the end, the status line says "merged N frames into NAME". If the merge is refused, it says "not merged" and gives the reason.
 
-You can also click **Merge brackets** under HIGHLIGHTS in the Develop tab. It merges the two to five photos that you selected in the filmstrip to HDR. **Merge burst** under DETAIL merges the two to sixteen photos that you selected in the filmstrip as a burst.
-
 ## Merge to HDR
 
 Take from two to five photos with different shutter speeds and the same aperture and focus. Use a tripod if you can. Small moves between the photos are corrected.

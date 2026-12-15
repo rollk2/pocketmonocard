@@ -184,7 +184,7 @@ fn a_monochrome_jpeg_is_edited_like_a_raw() {
     assert!(shown("display.transform"));
 }
 
-/// The six panels with no file, on a monochrome frame, and on a color one,
+/// The panels with no file, on a monochrome frame, and on a color one,
 /// and never a color tool.
 #[test]
 fn the_six_panels_are_all_there_is_whatever_is_open() {
@@ -219,14 +219,15 @@ fn the_six_panels_are_all_there_is_whatever_is_open() {
     assert_eq!(app.get_picking(), "", "no white balance pipette");
     press(&app, "s");
     assert!(!app.get_proofing(), "no color proof");
-    // The lens panel and a mask have none either.
-    mono.invoke_pressed("lens".into());
+    // The lens panel, on the Crop tab, has none either.
+    app.set_panel_tab("Crop".into());
     settle(&app);
     no_color_tool(&app, "the lens panel");
-    // Merge burst with one frame chosen says what it wants.
-    assert!(count_labeled(&app, "Merge burst") > 0);
-    mono.invoke_pressed("burst".into());
-    assert_eq!(app.get_status(), words::BURST_WANTS);
+    app.set_panel_tab("Develop".into());
+    // The panels hold no jump to a tab or a menu's command.
+    for gone in ["Merge burst", "Merge brackets", "Lens corrections"] {
+        assert_eq!(count_labeled(&app, gone), 0, "{gone}");
+    }
 
     // With no file.
     let app = window(0);
@@ -313,9 +314,9 @@ fn a_slider_goes_into_the_sidecar_the_history_and_back() {
     assert_eq!(mono_of(&state).basic.exposure, 0.5);
     assert_eq!(value(&app, "basic.exposure").value, 0.5);
 
-    // Whites and the shoulder are one value on two panels.
+    // Whites writes the shoulder's field, which has no row of its own.
     mono.invoke_slid("basic.whites".into(), -40.0);
-    assert_eq!(value(&app, "highlights.shoulder").value, -40.0);
+    assert_eq!(value(&app, "basic.whites").value, -40.0);
     // A color frame's read leaves the section as the edit has it.
     let edit = current(&state);
     mono.set_frame(false);
@@ -553,6 +554,7 @@ fn the_welcome_shows_once() {
     assert!(crate::settings::Settings::load().mono_welcomed);
     mono.invoke_welcome_closed(true);
     assert!(!mono.get_welcome());
+    assert!(mono.get_clip_map(), "Show Highlights turns the clip map on");
     WELCOMED.set(false);
     welcome(&app, "RICOH", "RICOH GR IV Monochrome");
     assert!(!mono.get_welcome(), "the next run's setting remembers");
@@ -560,7 +562,7 @@ fn the_welcome_shows_once() {
     // The inner folds, written as they move and put back.
     mono.invoke_fold("toning".into(), true);
     let open = crate::settings::Settings::load().mono_open;
-    assert_eq!(open, ["grain", "toning"]);
+    assert_eq!(open, ["curve-fold", "grain", "toning"]);
     show_open_folds(&app, &[]);
     assert!(!value(&app, "toning").on);
     show_open_folds(&app, &open);
@@ -751,7 +753,9 @@ fn a_look_is_renamed_exported_and_deleted_from_the_panel() {
         .set_size(slint::LogicalSize::new(1500.0, 6000.0));
     let mono = app.global::<Mono>();
     let offered = |app: &App| {
-        settle(app);
+        // A group of tiles a look brought in is built over the next
+        // events.
+        crate::testing::settle(app);
         ["Rename look", "Export look", "Delete look"].map(|l| count_labeled(app, l) > 0)
     };
     assert_eq!(offered(&app), [false; 3], "no look");
@@ -873,7 +877,11 @@ fn the_looks_are_drawn_of_the_picture() {
         raw: None,
     };
     let made = picture::thumbs(&frame, &MonoEdit::default(), || true);
-    assert_eq!(made.len(), looks::all().len() + 1);
+    let tiles = looks::all()
+        .iter()
+        .filter(|l| !looks::is_film_curve(&l.name))
+        .count();
+    assert_eq!(made.len(), tiles + 1);
     let of = |name: &str| &made.iter().find(|(n, _)| n == name).unwrap().1;
     assert_eq!((of("").width(), of("").height()), (150, 100));
     let first = of("").as_bytes();
@@ -885,18 +893,16 @@ fn the_looks_are_drawn_of_the_picture() {
 }
 
 #[test]
-fn the_lens_row_opens_and_shuts_its_section() {
+fn the_lens_panel_is_on_the_crop_tab() {
     let (app, _state) = open();
     app.window()
         .set_size(slint::LogicalSize::new(1500.0, 6000.0));
-    let mono = app.global::<Mono>();
-    mono.invoke_pressed("lens".into());
-    assert!(mono.get_sections().iter().any(|s| s == "lens"));
+    settle(&app);
+    assert_eq!(crate::testing::count_labeled(&app, "Distortion"), 0);
+    app.set_panel_tab("Crop".into());
     settle(&app);
     assert_eq!(crate::testing::count_labeled(&app, "Defringe"), 0);
     assert_eq!(crate::testing::count_labeled(&app, "Distortion"), 1);
-    mono.invoke_pressed("lens".into());
-    assert!(!mono.get_sections().iter().any(|s| s == "lens"));
 }
 
 /// Undo, paste, presets, and sync go by this: what moves a plane develops

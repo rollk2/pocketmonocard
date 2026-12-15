@@ -4,7 +4,7 @@ Crop and straighten a photo, correct the lens, and remove dust and unwanted thin
 
 ## Crop
 
-1. Click the **Crop** tab, press **R**, or click **Crop and straighten** under FINISH.
+1. Click the **Crop** tab, or press **R**.
 2. Under CROP, choose an **Aspect**, and then drag the edges or the corners of the crop.
 3. Click **Done**, or press **R** again.
 
@@ -47,7 +47,7 @@ Under PERSPECTIVE:
 
 ## Lens corrections
 
-Click **Lens corrections** under FINISH to show or hide the LENS section.
+The **LENS** section is on the Crop tab, under the crop sections.
 
 | Control | What it does |
 | --- | --- |

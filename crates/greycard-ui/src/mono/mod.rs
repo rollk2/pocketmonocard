@@ -203,12 +203,14 @@ fn welcome(app: &App, make: &str, model: &str) {
     }
 }
 
-/// The welcome read: the HIGHLIGHTS panel open when asked.
+/// The welcome read: when asked, BASIC open, where Whites is, and the
+/// clip map on.
 fn welcomed(app: &App, highlights: bool) {
     app.global::<Mono>().set_welcome(false);
     if highlights {
         tab(app, "Develop");
-        set_folded::<5>(app, false);
+        set_folded::<1>(app, false);
+        set(app, "view.clip", Value::Switch(true));
     }
 }
 
@@ -467,7 +469,7 @@ pub(crate) fn show_resets(app: &App, edit: &Edit, original: Option<&Edit>, targe
     }
 }
 
-/// A panel's fold, by its place: the six, then the mask's.
+/// A panel's fold, by its place in `panel::NAMES`, then the mask's.
 pub(crate) fn folded<const N: usize>(app: &App) -> bool {
     let mono = app.global::<Mono>();
     let (model, i) = if N < panel::NAMES.len() {
@@ -506,8 +508,8 @@ pub(crate) fn show_open_folds(app: &App, open: &[String]) {
 /// Whether a point curve is on show: its histogram is taken only then.
 pub(crate) fn curve_shown_on(app: &App) -> bool {
     let (folded, fold) = match app.get_shown_tab().as_str() {
-        "Develop" => (folded::<1>(app), None),
-        "Masks" if app.get_target() > 0 => (folded::<7>(app), Some("mask-curve")),
+        "Develop" => (folded::<1>(app), Some("curve-fold")),
+        "Masks" if app.get_target() > 0 => (folded::<9>(app), Some("mask-curve")),
         _ => return false,
     };
     !folded
@@ -700,7 +702,11 @@ pub(crate) fn refresh(app: &App) {
     if mono.get_export_hint() != hint {
         mono.set_export_hint(hint.into());
     }
-    for tiles in [mono.get_looks(), mono.get_mode_looks()] {
+    for tiles in [
+        mono.get_looks(),
+        mono.get_own_looks(),
+        mono.get_mode_looks(),
+    ] {
         for (i, mut tile) in tiles.iter().enumerate() {
             let chosen = tile.name.as_str() == if name.is_empty() { NO_LOOK } else { &name };
             if tile.chosen != chosen {
@@ -743,9 +749,10 @@ fn show_ui(app: &App, ui: &MonoUiState) {
 /// The tile that takes the look off.
 const NO_LOOK: &str = "None";
 
-/// The LOOK panel's tiles: none, then the built-in ones and the user's,
-/// each with the open picture under it, or a swatch of its tones until
-/// that is made; and apart, the ones of the open photo's camera's modes.
+/// The LOOK panel's tiles in their groups: none and the built-in looks,
+/// the user's own, and the ones of the open photo's camera's modes. Each
+/// has the open picture under it, or a swatch of its tones until that is
+/// made. A film curve is no tile: the FILM panel offers it.
 fn show_looks(app: &App) {
     let image = |tones: &[[u8; 3]]| {
         let mut buf = slint::SharedPixelBuffer::<slint::Rgb8Pixel>::new(tones.len() as u32, 1);
@@ -772,8 +779,13 @@ fn show_looks(app: &App) {
     };
     let of = |l: &Look| tile(&l.name, &l.description, &|| looks::swatch(l));
     let (modes, plain): (Vec<_>, Vec<_>) = looks::all().into_iter().partition(|l| l.mode.is_some());
+    let (own, plain): (Vec<_>, Vec<_>) = plain
+        .into_iter()
+        .filter(|l| !looks::is_film_curve(&l.name))
+        .partition(|l| looks::is_user(&l.name));
     let mut tiles = vec![tile("", "", &looks::plain)];
     tiles.extend(plain.iter().map(of));
+    let own: Vec<MonoLook> = own.iter().map(of).collect();
     let is_ours = |l: &&Look| {
         camera
             .as_deref()
@@ -786,6 +798,7 @@ fn show_looks(app: &App) {
     let modes: Vec<MonoLook> = modes.iter().filter(is_ours).map(marked).collect();
     let mono = app.global::<Mono>();
     mono.set_looks(ModelRc::new(VecModel::from(tiles)));
+    mono.set_own_looks(ModelRc::new(VecModel::from(own)));
     mono.set_mode_looks(ModelRc::new(VecModel::from(modes)));
     profiles::show(app);
 }
@@ -900,55 +913,7 @@ fn pressed(app: &App, id: &str) {
             export(app, mono.get_look_chosen().into(), Some(Form::Lightroom))
         }
         "look.import" => import(app),
-        "masks" => tab(app, "Masks"),
-        "crop" => tab(app, "Crop"),
-        "merge" => merge(app),
-        "burst" => burst(app),
-        "lens" => {
-            let mut names: Vec<SharedString> = mono.get_sections().iter().collect();
-            match names.iter().position(|n| n == "lens") {
-                Some(i) => {
-                    names.remove(i);
-                }
-                None => names.push("lens".into()),
-            }
-            mono.set_sections(ModelRc::new(VecModel::from(names)));
-        }
         _ => {}
-    }
-}
-
-/// How many files are chosen in the strip.
-fn chosen_files() -> usize {
-    crate::STATE.with(|s| s.borrow().clone()).map_or(0, |s| {
-        let st = s.borrow();
-        let files: BTreeSet<usize> = crate::panel::browser::chosen_frames(&st)
-            .into_iter()
-            .map(|c| st.file_of(c))
-            .collect();
-        files.len()
-    })
-}
-
-/// The bracket chosen in the strip merged: the engine takes 2 to 5
-/// monochrome frames on their planes, in the frame menu's Merge to HDR,
-/// which says how it goes in the status line.
-fn merge(app: &App) {
-    if (2..=5).contains(&chosen_files()) {
-        app.invoke_merge_hdr();
-    } else {
-        app.set_status(words::MERGE_WANTS.into());
-    }
-}
-
-/// The burst chosen in the strip merged, by the frame menu's Merge
-/// burst, which says how it goes in the status line.
-fn burst(app: &App) {
-    let max = greycard_engine::merge::burst::MAX_FRAMES;
-    if (2..=max).contains(&chosen_files()) {
-        app.invoke_merge_burst();
-    } else {
-        app.set_status(words::BURST_WANTS.into());
     }
 }
 
