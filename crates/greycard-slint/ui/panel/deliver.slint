@@ -212,16 +212,6 @@ export component ExportSheet inherits Rectangle {
     changed key-passed => { keys.key-pressed(SliderKeys.passed-key); }
     property <string> new-name;
     property <length> sheet-width: 420px + root.label-column - 68px;
-    // Monocard's sheet opens short: the preset, a line on the file, the
-    // folder, and Export. The rows are under Options.
-    property <bool> options-open: false;
-    property <bool> body-shown: !Mono.only || root.options-open;
-    property <string> file-words: root.export-format
-        + (root.export-format == "JPEG" || root.export-format == "JPEG XL" || root.export-format == "Ultra HDR"
-            ? Mono.export-quality + round(root.export-quality) : "")
-        + (root.export-size == "Full" ? Mono.export-full : root.export-size == "Custom"
-            ? ", " + root.export-custom + Mono.export-edge : ", " + root.export-size + Mono.export-edge)
-        + ".";
 
     background: #000000a0;
     TouchArea { clicked => { root.export-open = false; } }
@@ -229,8 +219,7 @@ export component ExportSheet inherits Rectangle {
         width: root.sheet-width;
         // The header and the buttons always show; the choices between
         // them scroll when the window is too short for all of them.
-        height: min(header.preferred-height + (root.body-shown ? body.preferred-height : 0px)
-                        + footer.preferred-height + 2px,
+        height: min(header.preferred-height + body.preferred-height + footer.preferred-height + 2px,
                     root.height - 2 * Theme.space-5);
         background: Theme.surface;
         border-radius: Theme.radius-lg;
@@ -356,31 +345,10 @@ export component ExportSheet inherits Rectangle {
                             clicked => { root.naming = false; }
                         }
                     }
-                    // Monocard: what file the rows below make, and the
-                    // fold over them.
-                    if Mono.only: file-line := Text {
-                        text: root.file-words + (Mono.frame ? " " + Mono.export-hint : "");
-                        wrap: word-wrap;
-                        font-size: Theme.font-sm;
-                        color: Theme.text-secondary;
-                    }
-                    if Mono.only: HorizontalLayout {
-                        alignment: start;
-                        options-button := PanelButton {
-                            text: root.options-open ? Mono.export-options-hide : Mono.export-options;
-                            accessible-label: Mono.export-options-label;
-                            accessible-expandable: true;
-                            accessible-expanded: root.options-open;
-                            clicked => { root.options-open = !root.options-open; }
-                        }
-                    }
                 }
                 Rectangle { height: 1px; background: Theme.border; }
                 ScrollPane {
                     vertical-stretch: 1;
-                    visible: root.body-shown;
-                    min-height: root.body-shown ? 50px : 0px;
-                    max-height: root.body-shown ? 100000px : 0px;
                     body := VerticalLayout {
                         alignment: start;
                         padding-left: Theme.space-5;

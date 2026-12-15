@@ -67,7 +67,6 @@ import { MonoPanels } from "../../mono-ui/ui/panels.slint";
 import { CameraView, CameraWindow } from "../../mono-ui/ui/camera.slint";
 import { RecipeView, RecipesWindow } from "../../mono-ui/ui/recipes.slint";
 import { ModesWindow, MonoChart } from "../../mono-ui/ui/profiles.slint";
-import { MarksBar, EditFoot, ViewButton } from "../../mono-ui/ui/frame.slint";
 import { MonoWelcome, MonoReport } from "../../mono-ui/ui/words.slint";
 export { Mono, CameraView, RecipeView }
 
@@ -4277,9 +4276,7 @@ export component App inherits Window {
                         font-size: Theme.font-xs;
                         wrap: word-wrap;
                     }
-                    // Not in Monocard: Cull is a view there, which C and
-                    // the marks' row turn on, and no tab.
-                    if !root.frozen && !Mono.only: cull-mode-button := Segmented {
+                    if !root.frozen: cull-mode-button := Segmented {
                         // The panel's Tab is the window's: no stop here.
                         tab-stop: false;
                         width: 40px;
@@ -4321,29 +4318,6 @@ export component App inherits Window {
                         bordered: false;
                         current <=> root.panel-tab;
                         selected(t) => { root.tab-chosen(t); }
-                    }
-                }
-                // Monocard's marks, under the tabs in each of them: the
-                // flag, the stars, the label, and the turn, by the keys
-                // the keyboard has for them.
-                if Mono.only && !root.frozen: marks-bar := MarksBar {
-                    padding-top: Theme.space-1;
-                    rating: root.frame-rating;
-                    flag: root.frame-flag;
-                    label: root.frame-label;
-                    enabled: root.selected >= 0;
-                    culling: root.cull-mode;
-                    key(k) => {
-                        keys.focus();
-                        root.meta-key(k);
-                    }
-                    turned(by) => {
-                        keys.focus();
-                        root.frame-turned(by);
-                    }
-                    cull => {
-                        keys.focus();
-                        root.cull-asked();
                     }
                 }
                 // The Masks tab's list of what the panel edits, pinned
@@ -5555,17 +5529,13 @@ export component App inherits Window {
                     }
                 }
                 panel-foot := Rectangle {
-                    // Monocard's has a second row: Copy, Paste, Sync, Reset.
-                    height: Theme.control-height + 2 * Theme.space-3 + 1px
-                        + (Mono.only ? Theme.control-height + Theme.space-2 : 0px);
+                    height: Theme.control-height + 2 * Theme.space-3 + 1px;
                     background: Theme.surface;
                     Rectangle { y: 0; height: 1px; width: 100%; background: Theme.border; }
-                    VerticalLayout {
+                    HorizontalLayout {
                         padding: Theme.space-3;
                         padding-left: Theme.space-2;
                         padding-right: Theme.space-2;
-                        spacing: Theme.space-2;
-                    HorizontalLayout {
                         spacing: Theme.space-2;
                         // A click fits; the chevron or a right-click
                         // offers the zooms, each about the view's
@@ -5619,9 +5589,7 @@ export component App inherits Window {
                                 }
                             }
                         }
-                        // In Monocard Export is at the foot of the left
-                        // pane, beside Import.
-                        if !Mono.only: PanelButton {
+                        PanelButton {
                             // File menu
                             text: root.export-running ? @tr("Stop export") : @tr("Export...");
                             icon: @image-url("icons/image-down.svg");
@@ -5631,38 +5599,6 @@ export component App inherits Window {
                                 if (root.export-running) { root.export-stop(); } else { root.export-open = true; }
                             }
                         }
-                        // Monocard's view switches, which change the screen
-                        // and not the photo: one menu, in place of rows of
-                        // the panels.
-                        if Mono.only: view-button := ViewButton {
-                            warnings: root.warn-shadows || root.warn-highlights;
-                            peaking: root.peaking;
-                            surround: root.canvas-names[root.canvas-choice];
-                            culling: root.cull-mode;
-                            opened => { keys.focus(); }
-                            done => { root.menu-done(); }
-                            warnings-toggled => {
-                                let on = !(root.warn-shadows || root.warn-highlights);
-                                root.warn-shadows = on;
-                                root.warn-highlights = on;
-                                root.warn-changed();
-                            }
-                            peaking-toggled => {
-                                root.peaking = !root.peaking;
-                                root.warn-changed();
-                            }
-                            cull => { root.cull-asked(); }
-                        }
-                    }
-                    if Mono.only: EditFoot {
-                        enabled: root.selected >= 0 && !root.frozen && !root.sheet-open();
-                        can-sync: root.set-count > 1;
-                        copy => { keys.focus(); root.copy-asked(); }
-                        paste => { root.paste-asked(); }
-                        sync => { root.sync-open-asked(); }
-                        sync-now => { root.sync-quick-asked(); }
-                        reset => { keys.focus(); root.menu-reset(); }
-                    }
                     }
                 }
                 }
@@ -6185,12 +6121,21 @@ export component App inherits Window {
                         }
                     }
                 }
+                // Monocard's CAMERA window, from any view: the photos of the
+                // camera or the card, the recipes, and the modes.
+                if Mono.only: PanelButton {
+                    vertical-stretch: 0;
+                    text: Mono.camera-button;
+                    icon: @image-url("icons/aperture.svg");
+                    clicked => {
+                        keys.focus();
+                        root.camera-show(Mono.camera-offered ? "Photos" : "Recipes");
+                    }
+                }
                 // The other way a folder fills, from a card, and while
                 // it runs its progress under it: the grid covers the
                 // status plate. Ctrl+Shift+I reaches the same sheet.
-                // Where Monocard's camera window is the import, Import is at
-                // the pane's foot, in every view.
-                if root.grid-open && !Mono.camera-offered: VerticalLayout {
+                if root.grid-open: VerticalLayout {
                     vertical-stretch: 0;
                     spacing: 2px;
                     // One button for the ways in: a click opens a menu
@@ -6606,56 +6551,6 @@ export component App inherits Window {
                     width: Theme.control-height;
                     horizontal-stretch: 0;
                     clicked => { root.update-dismissed(); }
-                }
-            }
-            // Monocard's ways in and out, in every view: Import, Export,
-            // and the CAMERA window (the camera's or the card's photos,
-            // the recipes, and the modes).
-            if Mono.only: HorizontalLayout {
-                spacing: Theme.space-2;
-                if Mono.camera-offered: PanelButton {
-                    text: root.import-running ? (root.import-stopping ? @tr("Stopping...") : @tr("Stop import"))
-                        : root.lr-running ? @tr("Importing the catalog...") : @tr("Import...");
-                    horizontal-stretch: 1;
-                    enabled: !root.import-stopping && (root.import-running || !root.lr-running);
-                    clicked => {
-                        keys.focus();
-                        if (root.import-running) {
-                            root.import-stop();
-                        } else {
-                            root.camera-show("Photos");
-                        }
-                    }
-                }
-                PanelButton {
-                    text: root.export-running ? @tr("Stop export") : @tr("Export...");
-                    horizontal-stretch: 1;
-                    primary: !root.export-running;
-                    enabled: root.export-running || (!root.busy && root.selected >= 0 && !root.culling);
-                    clicked => {
-                        if (root.export-running) { root.export-stop(); } else { root.export-open = true; }
-                    }
-                }
-            }
-            // Under the camera window its own line says it.
-            if Mono.camera-offered && root.import-status != "" && !root.camera-open: Text {
-                text: root.import-status;
-                color: Theme.text-secondary;
-                font-size: Theme.font-xs;
-                wrap: word-wrap;
-            }
-            if Mono.camera-offered && root.lr-status != "": Text {
-                text: root.lr-status;
-                color: Theme.text-secondary;
-                font-size: Theme.font-xs;
-                wrap: word-wrap;
-            }
-            if Mono.only: PanelButton {
-                text: Mono.camera-button;
-                icon: @image-url("icons/camera.svg");
-                clicked => {
-                    keys.focus();
-                    root.camera-show(Mono.camera-offered ? "Photos" : "Recipes");
                 }
             }
             PanelButton {

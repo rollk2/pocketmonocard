@@ -101,11 +101,6 @@ pub const NAMES: [&str; 8] = [
     "mono-advanced",
 ];
 
-/// The views' switches, which change the screen and not the photo: rows
-/// of [`PANELS`] for [`set`] and the keys, and of no panel on show. The
-/// window has them in its View menu.
-pub const VIEW: &str = "mono-view";
-
 /// The film curves of the FILM panel: looks, picked there and not in LOOK.
 pub const FILM_CURVE: &str = "film.curve";
 
@@ -619,6 +614,76 @@ pub static PANELS: LazyLock<Vec<Panel>> = LazyLock::new(|| {
         )
         .when(|e| e.solarize.kind != SolarizeKind::Off)
         .under("solarize")),
+        // The views' switches, which change the screen and not the photo:
+        // here until Monocard's own window has a View menu (§752).
+        V(fold("view-group", "View")),
+        V(control(
+            "view.zones",
+            "Zone view (Z)",
+            Kind::Toggle {
+                get: |s: &MonoUiState| s.zone_view,
+                set: |s, on| s.zone_view = on,
+            },
+        )
+        .under("view-group")),
+        V(control(
+            "view.zone-count",
+            "Zones",
+            Kind::Slider(Slider {
+                min: 5.0,
+                max: ZONE_COUNT as f32,
+                step: 1.0,
+                scale: 1.0,
+                places: 0,
+                unit: "",
+                get: |s: &MonoUiState| s.zone_count as f32,
+                set: |s, v| s.zone_count = (v.round() as u32).clamp(5, ZONE_COUNT),
+            }),
+        )
+        .when(|s| s.zone_view)
+        .under("view-group")),
+        V(control(
+            "view.clip",
+            "Clip map (C)",
+            Kind::Toggle {
+                get: |s: &MonoUiState| s.clip_map,
+                set: |s, on| s.clip_map = on,
+            },
+        )
+        .under("view-group")),
+        V(control(
+            "view.surround",
+            "Surround",
+            Kind::Choice {
+                options: &Surround::NAMES,
+                get: |s: &MonoUiState| s.surround as usize,
+                set: |s, i| {
+                    s.surround = [Surround::Grey, Surround::Black, Surround::White][i.min(2)]
+                },
+            },
+        )
+        .under("view-group")),
+        V(control(
+            "view.split",
+            "Picture",
+            Kind::Choice {
+                options: &Split::NAMES,
+                get: |s: &MonoUiState| s.split.index(),
+                set: |s, i| s.split = Split::from_index(i),
+            },
+        )
+        .under("view-group")),
+        V(control(
+            "view.proof",
+            "Paper proof",
+            Kind::Choice {
+                options: &Proof::NAMES,
+                get: |s: &MonoUiState| s.proof.index(),
+                set: |s, i| s.proof = Proof::from_index(i),
+            },
+        )
+        .under("view-group")),
+        V(note("keys-help", words::KEYS_HELP).under("view-group")),
         V(note("filter-help", words::FILTER_HELP)),
     ];
     let print: Vec<Row> = vec![
@@ -966,78 +1031,12 @@ pub static PANELS: LazyLock<Vec<Panel>> = LazyLock::new(|| {
         )
         .when(|e| e.denoise.raw_threshold.is_some())),
     ];
-    let view = vec![
-        V(control(
-            "view.zones",
-            "Zone view (Z)",
-            Kind::Toggle {
-                get: |s: &MonoUiState| s.zone_view,
-                set: |s, on| s.zone_view = on,
-            },
-        )),
-        V(control(
-            "view.zone-count",
-            "Zones",
-            Kind::Slider(Slider {
-                min: 5.0,
-                max: ZONE_COUNT as f32,
-                step: 1.0,
-                scale: 1.0,
-                places: 0,
-                unit: "",
-                get: |s: &MonoUiState| s.zone_count as f32,
-                set: |s, v| s.zone_count = (v.round() as u32).clamp(5, ZONE_COUNT),
-            }),
-        )
-        .when(|s| s.zone_view)),
-        V(control(
-            "view.clip",
-            "Clip map (C)",
-            Kind::Toggle {
-                get: |s: &MonoUiState| s.clip_map,
-                set: |s, on| s.clip_map = on,
-            },
-        )),
-        V(control(
-            "view.surround",
-            "Surround",
-            Kind::Choice {
-                options: &Surround::NAMES,
-                get: |s: &MonoUiState| s.surround as usize,
-                set: |s, i| {
-                    s.surround = [Surround::Grey, Surround::Black, Surround::White][i.min(2)]
-                },
-            },
-        )),
-        V(control(
-            "view.split",
-            "Picture",
-            Kind::Choice {
-                options: &Split::NAMES,
-                get: |s: &MonoUiState| s.split.index(),
-                set: |s, i| s.split = Split::from_index(i),
-            },
-        )),
-        V(control(
-            "view.proof",
-            "Paper proof",
-            Kind::Choice {
-                options: &Proof::NAMES,
-                get: |s: &MonoUiState| s.proof.index(),
-                set: |s, i| s.proof = Proof::from_index(i),
-            },
-        )),
-        V(note("keys-help", words::KEYS_HELP)),
-    ];
     let titles = [
-        "LOOK", "BASIC", "FILM", "PRINT", "LIGHT", "DETAIL", "FINISH", "ADVANCED", "VIEW",
+        "LOOK", "BASIC", "FILM", "PRINT", "LIGHT", "DETAIL", "FINISH", "ADVANCED",
     ];
-    let rows = [
-        look, basic, film, print, light, detail, finish, advanced, view,
-    ];
+    let rows = [look, basic, film, print, light, detail, finish, advanced];
     NAMES
         .into_iter()
-        .chain([VIEW])
         .zip(titles)
         .zip(rows)
         .map(|((name, title), rows)| Panel { name, title, rows })
@@ -1130,7 +1129,7 @@ pub struct RowView {
 }
 
 /// The folds open on a first run.
-pub const OPEN: [&str; 2] = ["grain", "curve-fold"];
+pub const OPEN: [&str; 3] = ["grain", "curve-fold", "view-group"];
 
 /// `c` over `t`, `d` a fresh one; `open` the folds open.
 fn view<T>(c: &Control<T>, t: &T, d: &T, open: &BTreeSet<String>) -> Option<RowView> {

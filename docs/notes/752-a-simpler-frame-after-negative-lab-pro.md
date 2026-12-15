@@ -120,55 +120,71 @@ The import sheet is still in the tree: the stock build uses it, and so
 does a mono build without `mono-usb`, for a card and from the menu.
 **Open folder...** stays.
 
-## The frame round the panels
+## The view switches, for now
 
-What follows is in `app.slint` under `Mono.only`, so the stock build is
-as it was. The new parts are in `mono-ui/ui/frame.slint`, and their
-words with them: the stock files gain no string to translate.
+Zone view, Zones, Clip map, Surround, Picture, and Paper proof change
+the screen and not the photo. They are rows of a **View** fold at the
+end of FINISH (`view-group`, open on a first run), and of no other
+panel. They go to a View menu when the window below exists.
 
-- **Cull is no tab.** The tab row is Develop, Crop, Masks, Retouch. A
-  row of marks (`MarksBar`) is under it in every tab: the flag, the
-  stars, the label, the turn, and the cull view. A mark sends the key
-  the keyboard has for it (`meta-key`), so it acts on the selection as
-  the key does. The cull view, the camera's JPEG with the CULLING
-  section, is still a state of the window (`cull-mode`): the last mark,
-  the View menu, and C turn it on.
-- **The view switches are one menu.** The VIEW panel of the first step
-  is gone. Its rows are still rows of `panel::PANELS`, so `panel::set`
-  and the keys reach them, but of no panel in `panel::NAMES`.
-  `ViewButton`, at the panel's foot beside Fit, has them: After, Before,
-  Split, Zone view, Zones, Clip map, Paper proof, and Surround, with the
-  window's own clip warnings, focus peaking, and cull view.
-- **The foot has Copy, Paste, Sync, and Reset** (`EditFoot`). They call
-  what Ctrl+C, Ctrl+V, Ctrl+Shift+S, and the photo's menu call. The Sync
-  buttons of the head and of PRESETS do not show in Monocard. A middle
-  click on Sync syncs at once, as it did on the head's button.
-- **Import, Export, and Camera are at the foot of the left pane**, in
-  every view. Export left the right pane's foot.
-- **The export sheet opens short**: the preset, a line on the file, the
-  folder, and Export. **Options...** shows the rows. The sheet's rows
-  are not built under a condition: the scroll pane that holds them is
-  hidden and has no height, so their names and the focus ring's order
-  are as they were.
+## The frame: a design for Monocard's own window
 
-### Not built
+The owner decided that Monocard gets its own window on the Greycard
+engine crates, in place of more `Mono.only` conditions in the shared
+`app.slint`. So the frame is not built there. This is its design, for
+that window. A first build of the right pane's parts was made and taken
+out again (commit 1cc5addd, and its revert): `mono-ui/ui/frame.slint`
+in that commit has `MarksBar`, `EditFoot`, and `ViewButton`, with
+tests, and can be taken from the history.
 
-The review asked for more of Negative Lab Pro's frame. Three parts are
-not built, and no feature was moved for them:
+### Panes
 
-- A bar of view toggles across the top of the window, and a toolbar
-  under the photo. The window's parts are placed by their own
-  coordinates (the left pane, the grid, the edge arrows), so a new row
-  moves each of them. The view switches are at the foot of the right
-  pane, and the marks under its tabs.
-- A left pane that is the library in every view, with PRESETS,
-  SNAPSHOTS, and HISTORY in a History tab of the right pane. The left
-  pane has one order and one set of heights for each view
-  (`panel::order::VIEWS`, the shares), swapped as the view changes, and
-  the three sections are built there with their bindings.
-- The cull view's own rows (Picture, Compare, Show, the rejects) in a
-  menu. They are still the CULLING section, which shows while the view
-  is on.
+- **Top bar**: Grid (G), Frame (D), Compare (V), and Before/After
+  (A, B, S). A View menu: Zone view (Z), Zones, Clip map (C), Clip
+  warnings (J), Focus peaking (Shift+J), Paper proof, Surround, and the
+  camera's JPEG or the developed picture.
+- **Left pane, the same in every view**: the navigator; tabs Folders,
+  Filter, Metadata; roots, folders, collections, and the export queue.
+  At the foot: Import, Camera, Export, then Settings, Help, and Report
+  a problem.
+- **Center**: the photo or the grid, the filmstrip, and a toolbar under
+  the photo: turn, crop, flag, stars, label, zoom, Fit.
+- **Right pane**: the scopes; tabs Develop, Crop (with the lens),
+  Masks, Retouch, History (history, snapshots, versions, presets); the
+  panels; a fixed foot with Copy, Paste, Sync, and Reset.
+
+### Where each Cull feature goes
+
+| Today, in the Cull tab | In the new window |
+| --- | --- |
+| Stars, flags, labels | The toolbar under the photo; the keys stay |
+| Picture: Camera JPEG or Developed | The View menu |
+| Turn | The toolbar |
+| Show (the filter bar) | The left pane's Filter tab |
+| Compare 1, 2, 4 | The top bar |
+| Move on after a mark | The toolbar's menu |
+| Move rejects, Delete selection, Delete rejects folder, Move back, the archives' rejects | The photo's menu and the Folders menu |
+| METADATA | The left pane's Metadata tab |
+
+### What the first build showed
+
+- A mark can send the key the keyboard has for it (`meta-key`), so a
+  click acts on the selection as the key does. Fourteen marks fit the
+  right pane at 16 to 19 px each.
+- Copy, Paste, Sync, and Reset need no new code: `copy-asked`,
+  `paste-asked`, `sync-open-asked`, `sync-quick-asked` for a middle
+  click, and `menu-reset`.
+- The view rows can stay rows of `panel::PANELS` under a name that is
+  not in `panel::NAMES`: `panel::set` and the keys reach them, and no
+  panel shows them.
+- The export sheet can open short (the preset, a line on the file, the
+  folder, Export) with its rows under Options, by hiding the scroll
+  pane that holds them; the rows need no condition each.
+- The stock window places its parts by their own coordinates (the left
+  pane, the grid, the edge arrows), and keeps one order and one set of
+  heights for the left pane's lists for each view
+  (`panel::order::VIEWS`). A top bar, a toolbar, and a library-only
+  left pane are easier in a new window than as conditions there.
 
 **Open folder...**, **Report a problem...**, and the Export defaults of
-Settings stay as they were. Looks and presets are still two things.
+Settings stay. Looks and presets are still two things.
