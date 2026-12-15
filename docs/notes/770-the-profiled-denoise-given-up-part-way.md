@@ -51,6 +51,11 @@ picture landing, the give-way inside on and off:
 On the phone the newer edit's picture lands about 16 s sooner: the
 walk passed no longer finishes its denoise first.
 
+In the app, R0000033 under Profiled, the strength moved, then moved
+again two seconds later: the first full develop's wait ended at the
+second move, passed, and the second one's picture landed 19.3 s after
+it was asked, as the bench has it.
+
 Of greycard-core's and greycard-engine's tests, four fail with and
 without this change (a bare `remove_dir_all` in greycard-ui's USB code,
 two of the highlight fill's frames, an older build's crop): not this
