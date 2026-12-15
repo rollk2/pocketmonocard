@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Auto Backup (§774): the import ledger, the edits and the chosen
+     destinations survive a reinstall; the camera's Wi-Fi password, the
+     caches and the engine's own files do not go. Android 12 and later. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="database" path="imports.db" />
+        <include domain="file" path="edits/" />
+        <include domain="sharedpref" path="destinations.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="database" path="imports.db" />
+        <include domain="file" path="edits/" />
+        <include domain="sharedpref" path="destinations.xml" />
+    </device-transfer>
+</data-extraction-rules>

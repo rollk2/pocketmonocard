@@ -2,6 +2,13 @@
 // go (§772). GPL-3.0-or-later.
 package io.github.rollk2.pocketmonocard
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -56,6 +63,7 @@ fun Settings(onBack: () -> Unit) {
                 Destinations.DEFAULT_EXPORTS,
                 volumes,
             ) { Destinations.setExports(context, it) }
+            LedgerFile()
         }
     }
 }
@@ -107,3 +115,47 @@ private fun DestinationEditor(
         TextButton(onClick = { folder = default.folder; set(default) }) { Text("Back to ${Destinations.describe(context, default)}") }
     }
 }
+
+/** The import ledger kept as a file the user chooses (§774), and read
+ *  back after a reinstall Auto Backup did not cover. */
+@Composable
+private fun LedgerFile() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var count by remember { mutableStateOf<Int?>(null) }
+    var said by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(said) { count = withContext(Dispatchers.IO) { Ledger.of(context).count() } }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            said = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)!!.use { Ledger.of(context).export(it) }
+                    "Saved ${Ledger.of(context).count()} imported photos"
+                }.getOrElse { "Cannot save: ${it.message}" }
+            }
+        }
+    }
+    val load = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            said = withContext(Dispatchers.IO) {
+                runCatching {
+                    val added = context.contentResolver.openInputStream(uri)!!.use { Ledger.of(context).import(it) }
+                    "Added $added imported photos"
+                }.getOrElse { "Cannot read it: ${it.message}" }
+            }
+        }
+    }
+    Text("Imported photos", Modifier.padding(top = 20.dp), style = MaterialTheme.typography.titleMedium, color = Color.White)
+    Text(
+        "The camera photos imported so far (${count ?: "…"}), which the camera screen leaves out. " +
+            "Kept when a photo leaves the phone, carried by Android's backup, and kept here as a file.",
+        color = Color.Gray,
+        style = MaterialTheme.typography.bodySmall,
+    )
+    Row {
+        TextButton(onClick = { save.launch("pocket-monocard-imports.json") }) { Text("Save to a file") }
+        TextButton(onClick = { load.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }) { Text("Read a file") }
+    }
+    said?.let { Text(it, color = Color.LightGray, style = MaterialTheme.typography.bodySmall) }
+}
+

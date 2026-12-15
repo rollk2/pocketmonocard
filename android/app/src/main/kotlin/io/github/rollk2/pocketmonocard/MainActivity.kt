@@ -126,8 +126,16 @@ fun Editor(model: EditorModel) {
     }
     var about by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
-    BackHandler(enabled = about || settings) { about = false; settings = false }
-    BackHandler(enabled = !about && !settings && !state.inGallery) { model.toGallery() }
+    var camera by remember { mutableStateOf(false) }
+    // A batch imported: the gallery reads itself again (§774).
+    val imports by Importer.progress.collectAsState()
+    LaunchedEffect(imports.finished) { if (imports.finished > 0) model.loadGallery() }
+    BackHandler(enabled = about || settings || camera) { about = false; settings = false; camera = false }
+    BackHandler(enabled = !about && !settings && !camera && !state.inGallery) { model.toGallery() }
+    if (camera) {
+        CameraScreen(onBack = { camera = false })
+        return
+    }
     if (about) {
         About(onBack = { about = false })
         return
@@ -149,6 +157,7 @@ fun Editor(model: EditorModel) {
                     color = Color.LightGray,
                 )
                 TextButton(onClick = model::loadGallery) { Text("Refresh") }
+                TextButton(onClick = { camera = true }) { Text("Camera") }
                 TextButton(onClick = { settings = true }) { Text("Settings") }
                 TextButton(onClick = { about = true }) { Text("About") }
                 TextButton(onClick = { pick.launch(RAW_TYPES) }) { Text("Files") }
