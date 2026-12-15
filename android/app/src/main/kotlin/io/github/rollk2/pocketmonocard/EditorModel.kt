@@ -471,7 +471,7 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
                     viewSize = p.width.toInt() to p.height.toInt(),
                     zoomed = p.zoomed,
                     loupeOn = false,
-                    exact = true,
+                    exact = p.exact,
                     info = info ?: it.info,
                     rows = rows ?: it.rows,
                     busy = null,

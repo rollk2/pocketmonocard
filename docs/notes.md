@@ -775,3 +775,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§761. The gallery, and the trash](notes/761-the-gallery-and-the-trash.md) (2026-12-15)
 - [§762. The picture on the GPU](notes/762-the-picture-on-the-gpu.md) (2026-12-15)
 - [§763. Pinch zoom on the GPU view](notes/763-pinch-zoom-on-the-gpu-view.md) (2026-12-15)
+- [§764. The reduced develop kept, and on the GPU](notes/764-the-reduced-develop-kept-and-on-the-gpu.md) (2026-12-15)

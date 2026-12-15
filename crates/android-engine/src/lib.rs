@@ -144,6 +144,10 @@ struct Session {
     sidecar_path: PathBuf,
     /// The last develop and the steps it walked.
     developed: Option<(Steps, FinishInput)>,
+    /// The last reduced develop and its steps, kept as the full one is,
+    /// so a move of the finish alone before the full develop lands is
+    /// drawn from it rather than developed again (§764).
+    reduced: Option<(Steps, greycard_engine::reduced::Developed)>,
     /// Where the loupe is, while it is on.
     loupe: Option<Point>,
     /// The loupe's last develop: its region, its steps, and what it made.
@@ -283,13 +287,34 @@ impl Session {
             .is_some_and(|(s, _)| *s == stages(edit, &purpose, &self.facts, None))
     }
 
+    /// The steps of `edit`'s reduced develop.
+    fn reduced_steps(&self, edit: &Edit) -> Steps {
+        stages(edit, &Purpose::Reduced, &self.facts, None)
+    }
+
+    /// The reduced develop `edit` finishes from: the kept one where its
+    /// steps are the edit's, else a new one, kept (§764).
+    fn reduced(&mut self, edit: &Edit) -> Result<&greycard_engine::reduced::Developed> {
+        let steps = self.reduced_steps(edit);
+        if self.reduced.as_ref().is_none_or(|(s, _)| *s != steps) {
+            self.reduced = None;
+            let developed =
+                greycard_engine::reduced::develop(&self.path, edit, 0, None).map_err(failed)?;
+            if developed.mono.is_none() {
+                return Err(EngineError::NotMono);
+            }
+            self.reduced = Some((steps, developed));
+        }
+        Ok(&self.reduced.as_ref().expect("reduced").1)
+    }
+
     /// `edit`'s picture from the reduced develop, the edit's thumbnail
     /// at [`PREVIEW`] as the editor makes it: what a move shows while
-    /// the full develop it asks for would take seconds.
-    fn reduced_picture(&self, edit: &Edit) -> Result<Picture> {
+    /// the full develop it asks for would take seconds. The reduced
+    /// develop is kept, so a move of the finish alone only finishes it.
+    fn reduced_picture(&mut self, edit: &Edit) -> Result<Picture> {
         let started = Instant::now();
-        let developed =
-            greycard_engine::reduced::develop(&self.path, edit, 0, None).map_err(failed)?;
+        let developed = self.reduced(edit)?;
         let plane = developed.mono.as_ref().ok_or(EngineError::NotMono)?;
         let finish = greycard_engine::edited_pictures::Finish {
             edit: edit.clone(),
@@ -506,6 +531,7 @@ impl Engine {
             sidecar,
             sidecar_path,
             developed: None,
+            reduced: None,
             loupe: None,
             loupe_developed: None,
             loupe_input: None,
@@ -699,7 +725,7 @@ impl Engine {
             match s.loupe {
                 Some(at) => s.loupe_picture(&edit, at),
                 None if s.kept_for(&edit) => self.gpu_or(s, &edit, Session::picture_of),
-                None => s.reduced_picture(&edit),
+                None => self.gpu_or(s, &edit, Session::reduced_picture),
             }
         })
     }
@@ -831,21 +857,31 @@ impl Engine {
     /// `edit` drawn on the GPU view, where the view is up, the loupe off,
     /// and the kept develop serves the edit; none otherwise.
     fn on_gpu(&self, s: &mut Session, edit: &Edit) -> Option<Result<Picture>> {
-        if s.loupe.is_some() || !s.kept_for(edit) {
+        if s.loupe.is_some() {
             return None;
         }
         let mut gpu = self.gpu.lock().unwrap_or_else(|p| p.into_inner());
         let g = gpu.as_mut()?;
-        let (_, made) = s.developed.as_ref()?;
-        let frame = made.mono.as_ref()?;
-        let drawn = g.draw(frame, edit, made.camera);
+        // The full develop where it serves the edit, else the reduced
+        // one, made where it is not kept (§764).
+        let exact = s.kept_for(edit);
+        let drawn = if exact {
+            let (_, made) = s.developed.as_ref()?;
+            g.draw(made.mono.as_ref()?, edit, made.camera)
+        } else {
+            let reduced = match s.reduced(edit) {
+                Ok(reduced) => reduced,
+                Err(e) => return Some(Err(e)),
+            };
+            g.draw(reduced.mono.as_ref()?, edit, reduced.camera)
+        };
         let zoomed = g.zoomed();
         Some(drawn.map(|(seconds, width, height)| Picture {
             width,
             height,
             rgba: Vec::new(),
             seconds,
-            exact: true,
+            exact,
             loupe: false,
             on_view: true,
             zoomed,
