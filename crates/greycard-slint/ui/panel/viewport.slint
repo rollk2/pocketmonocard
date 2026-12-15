@@ -5,9 +5,6 @@
 import { Theme } from "../theme.slint";
 import { SliderKeys } from "../controls.slint";
 import { Pt, MaskBox, MaskPick, PersonBox, CompareTile } from "../structs.slint";
-import { Mono } from "../../../mono-ui/ui/state.slint";
-import { MonoOverlay } from "../../../mono-ui/ui/overlay.slint";
-import { MonoSplash } from "../../../mono-ui/ui/splash.slint";
 import { CropHandle, ThumbBadges, PanelButton, TipArea } from "../controls.slint";
 
 // The dark copy under a light stroke over the viewport: wider, so it
@@ -387,7 +384,6 @@ export component Viewport inherits Rectangle {
         height: 100%;
         image-fit: fill;
     }
-    if Mono.on && root.no-file: MonoSplash { }
     // Putting the tool down, or picking another, drops a part of a
     // step the wheel had added up.
     changed placing => {
@@ -1543,12 +1539,9 @@ export component Viewport inherits Rectangle {
             }
         }
     }
-    // Monocard's split handle and zone legend, on a develop.
-    if Mono.frame && !root.culling && !root.placeholder && !root.original: MonoOverlay {
-        width: 100%;
-        height: 100%;
-        focus-keys => { root.focus-keys(); }
-    }
+    // What another window draws over the picture, under the status
+    // plate: Monocard's splash, split handle, and zone legend.
+    @children
     // Status, bottom left, on a soft plate; a bar runs while
     // a develop is on its way. Nothing to say, no plate.
     plate := Rectangle {

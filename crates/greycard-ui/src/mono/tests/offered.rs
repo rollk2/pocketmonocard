@@ -20,8 +20,8 @@ fn open_menu(app: &App) {
 }
 
 /// Import... is the camera window where its import is compiled: of a
-/// camera, a card, or a folder. A build without it, and the stock one,
-/// keep the menu and the sheet.
+/// camera, a card, or a folder. A build without it keeps the menu and the
+/// sheet, as Greycard's window does.
 #[test]
 fn import_opens_the_camera_window_where_its_import_is_compiled() {
     let (app, _state) = open();
@@ -51,16 +51,6 @@ fn import_opens_the_camera_window_where_its_import_is_compiled() {
         settle(&app);
         assert_eq!(asked.get(), (1, 0));
     }
-
-    // The test's window has the stock panels, then a frame of none.
-    let mono = window(2);
-    let (_state, _worker) = state_for(&mono, folder(2));
-    mono.window()
-        .set_size(slint::LogicalSize::new(1500.0, 950.0));
-    open_menu(&mono);
-    assert_eq!(count_labeled(&mono, ITEM), 0, "stock");
-    assert_eq!(count_labeled(&mono, CAMERA), 0, "stock");
-    assert_eq!(count_labeled(&mono, "From a card or folder..."), 1);
 }
 
 #[test]

@@ -26,8 +26,7 @@
 import { Theme } from "../theme.slint";
 import { BindRow, ModelLine } from "../structs.slint";
 import { Toggle, PanelButton, Segmented, ScrollPane } from "../controls.slint";
-import { Mono } from "../../../mono-ui/ui/state.slint";
-import { MonoAbout } from "../../../mono-ui/ui/words.slint";
+import { Edition } from "../edition.slint";
 import { ComboBox, LineEdit } from "std-widgets.slint";
 
 // The Language row's first choice, in the window's language: the Rust
@@ -71,6 +70,39 @@ component BindChip inherits Rectangle {
     chip := TouchArea {
         mouse-cursor: MouseCursor.pointer;
         clicked => { root.listen(); }
+    }
+}
+
+// A row another window adds to a category: a "toggle", a "button", or a
+// "note" under the row before it.
+export struct SettingsExtra {
+    id: string,
+    kind: string,
+    label: string,
+    on: bool,
+}
+
+component ExtraRow inherits VerticalLayout {
+    in property <SettingsExtra> extra;
+    callback toggled(bool);
+    callback pressed();
+    if root.extra.kind == "toggle": Toggle {
+        label: root.extra.label;
+        checked: root.extra.on;
+        toggled => { root.toggled(self.checked); }
+    }
+    if root.extra.kind == "note": Text {
+        text: root.extra.label;
+        font-size: Theme.font-xs;
+        color: Theme.text-muted;
+        wrap: word-wrap;
+    }
+    if root.extra.kind == "button": HorizontalLayout {
+        alignment: start;
+        PanelButton {
+            text: root.extra.label;
+            clicked => { root.pressed(); }
+        }
     }
 }
 
@@ -292,7 +324,16 @@ export component SettingsSheet inherits Rectangle {
     // Settings: the category names on the sheet's left
     property <[string]> category-words: [@tr("Interface"), @tr("Library"), @tr("Editing"), @tr("Models"), @tr("Keys"), @tr("About")];
     // What Monocard shows over the sheet gives the keys back to it.
-    property <bool> covered: Mono.report != "";
+    /// Something of another window's is over the sheet, which Escape
+    /// closes first; and rows that window adds to a category: after
+    /// Resize with the wheel in Library, and after Lens corrections on
+    /// new edits in Editing. Its children go under the version in About.
+    in property <bool> covered;
+    callback cover-closed();
+    in property <[SettingsExtra]> library-extras;
+    in property <[SettingsExtra]> editing-extras;
+    callback extra-toggled(string, bool);
+    callback extra-pressed(string);
     changed covered => { names.focus(); }
     property <length> column-w: 132px;
     property <length> pane-w: 440px;
@@ -364,8 +405,8 @@ export component SettingsSheet inherits Rectangle {
             focus-on-click: false;
             key-pressed(e) => {
                 if (e.text == Key.Escape) {
-                    if (Mono.report != "") {
-                        Mono.report = "";
+                    if (root.covered) {
+                        root.cover-closed();
                     } else {
                         root.settings-open = false;
                     }
@@ -683,10 +724,10 @@ export component SettingsSheet inherits Rectangle {
                                 checked <=> root.wheel-resizes;
                                 toggled => { root.wheel-resizes-changed(); }
                             }
-                            if Mono.only: Toggle {
-                                label: Mono.camera-popup-label;
-                                checked <=> Mono.camera-popup;
-                                toggled => { Mono.camera-popup-changed(); }
+                            for extra in root.library-extras: ExtraRow {
+                                extra: extra;
+                                toggled(on) => { root.extra-toggled(extra.id, on); }
+                                pressed => { root.extra-pressed(extra.id); }
                             }
                             Rectangle { height: Theme.space-1; }
                             sidecars-heading := Text {
@@ -710,8 +751,8 @@ export component SettingsSheet inherits Rectangle {
                                 }
                             }
                             Text {
-                                text: Mono.on ? (root.sidecar-placement == "Hidden folder"
-                                        ? Mono.sidecar-hidden : Mono.sidecar-beside)
+                                text: Edition.monochrome ? (root.sidecar-placement == "Hidden folder"
+                                        ? Edition.sidecar-hidden : Edition.sidecar-beside)
                                     : root.sidecar-placement == "Hidden folder"
                                     ? @tr("In a hidden .greycard folder.")
                                     : @tr("IMG_0001.CR3.gcd, beside the raw.");
@@ -954,7 +995,7 @@ export component SettingsSheet inherits Rectangle {
                                 }
                             }
                             // The mono build proofs on paper, in HIGHLIGHTS.
-                            if !Mono.only: HorizontalLayout {
+                            if !Edition.monochrome: HorizontalLayout {
                                 spacing: Theme.space-2;
                                 // Editing: the soft proof row
                                 soft-proof-words := Text { accessible-role: none; text: @tr("Soft proof"); width: 68px; color: Theme.text; font-size: Theme.font-sm; vertical-alignment: center; }
@@ -966,7 +1007,7 @@ export component SettingsSheet inherits Rectangle {
                                     selected(p) => { root.proof-changed(); }
                                 }
                             }
-                            if !Mono.only && root.proof-profile == "File": HorizontalLayout {
+                            if !Edition.monochrome && root.proof-profile == "File": HorizontalLayout {
                                 spacing: Theme.space-2;
                                 padding-left: 68px + Theme.space-2;
                                 Text {
@@ -982,7 +1023,7 @@ export component SettingsSheet inherits Rectangle {
                                     clicked => { root.choose-proof-file(); }
                                 }
                             }
-                            if !Mono.only: HorizontalLayout {
+                            if !Edition.monochrome: HorizontalLayout {
                                 padding-left: 68px + Theme.space-2;
                                 intent-row := Segmented {
                                     // Spoken by a screen reader: the soft proof's rendering intent,
@@ -999,39 +1040,10 @@ export component SettingsSheet inherits Rectangle {
                                 checked <=> root.lens-on-new;
                                 toggled => { root.lens-on-new-changed(); }
                             }
-                            if Mono.only: Toggle {
-                                label: Mono.start-mode-label;
-                                checked <=> Mono.start-mode;
-                                toggled => { Mono.start-mode-changed(); }
-                            }
-                            if Mono.on: Text {
-                                text: Mono.start-mode-note;
-                                font-size: Theme.font-xs;
-                                color: Theme.text-muted;
-                                wrap: word-wrap;
-                            }
-                            // The modes' own page is a tab of the CAMERA window.
-                            if Mono.only: HorizontalLayout {
-                                alignment: start;
-                                PanelButton {
-                                    text: Mono.modes-button;
-                                    clicked => {
-                                        root.settings-open = false;
-                                        Mono.camera-tab = "Modes";
-                                        Mono.camera-tab-asks += 1;
-                                    }
-                                }
-                            }
-                            if Mono.only: Toggle {
-                                label: Mono.hide-color-label;
-                                checked <=> Mono.hide-color;
-                                toggled => { Mono.hide-color-changed(); }
-                            }
-                            if Mono.on: Text {
-                                text: Mono.hide-color-note;
-                                font-size: Theme.font-xs;
-                                color: Theme.text-muted;
-                                wrap: word-wrap;
+                            for extra in root.editing-extras: ExtraRow {
+                                extra: extra;
+                                toggled(on) => { root.extra-toggled(extra.id, on); }
+                                pressed => { root.extra-pressed(extra.id); }
                             }
                             Rectangle { height: Theme.space-1; }
                             crop-heading := Text {
@@ -1084,13 +1096,13 @@ export component SettingsSheet inherits Rectangle {
                                 }
                             }
                             Rectangle { height: Theme.space-1; }
-                            if !Mono.only: Text {
+                            if !Edition.monochrome: Text {
                                 text: @tr("PRESETS");
                                 font-size: Theme.font-xs;
                                 font-weight: Theme.weight-medium;
                                 color: Theme.text-secondary;
                             }
-                            if !Mono.only: HorizontalLayout {
+                            if !Edition.monochrome: HorizontalLayout {
                                 spacing: Theme.space-2;
                                 Text {
                                     text: root.presets-missing-words;
@@ -1106,7 +1118,7 @@ export component SettingsSheet inherits Rectangle {
                                     clicked => { root.presets-restore(); }
                                 }
                             }
-                            if !Mono.only: Text {
+                            if !Edition.monochrome: Text {
                                 text: @tr("Restores removed built-in presets.");
                                 font-size: Theme.font-xs;
                                 color: Theme.text-muted;
@@ -1131,11 +1143,11 @@ export component SettingsSheet inherits Rectangle {
                             }
                             HorizontalLayout {
                                 spacing: Theme.space-2;
-                                color-words := Text { accessible-role: none; text: Mono.only ? Mono.profile-label : @tr("Color"); width: 68px; color: Theme.text; font-size: Theme.font-sm; vertical-alignment: center; }
+                                color-words := Text { accessible-role: none; text: Edition.monochrome ? Edition.profile-label : @tr("Color"); width: 68px; color: Theme.text; font-size: Theme.font-sm; vertical-alignment: center; }
                                 space-row := Segmented {
                                     name: color-words.text;
-                                    options: Mono.only ? ["sRGB", "Display P3", "Gray Gamma 2.2"] : ["sRGB", "Display P3", "Rec.2020", "Adobe RGB"];
-                                    labels: Mono.only ? ["sRGB", "Display P3", "Grey Gamma 2.2"] : self.options;
+                                    options: Edition.monochrome ? ["sRGB", "Display P3", "Gray Gamma 2.2"] : ["sRGB", "Display P3", "Rec.2020", "Adobe RGB"];
+                                    labels: Edition.monochrome ? ["sRGB", "Display P3", "Grey Gamma 2.2"] : self.options;
                                     current <=> root.export-space;
                                 }
                             }
@@ -1372,7 +1384,7 @@ export component SettingsSheet inherits Rectangle {
                                 Text { text: @tr("Version"); width: 68px; color: Theme.text; font-size: Theme.font-sm; }
                                 version-text := Text { text: root.version; font-size: Theme.font-sm; color: Theme.text-secondary; horizontal-stretch: 1; }
                             }
-                            if Mono.on: MonoAbout { }
+                            @children
                             Rectangle { height: Theme.space-1; }
                             Text {
                                 text: @tr("UPDATES");

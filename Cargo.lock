@@ -2282,6 +2282,7 @@ dependencies = [
  "mono-core",
  "mono-look",
  "mono-profile",
+ "mono-slint",
  "mono-tone",
  "mono-ui",
  "mtp-rs",
@@ -3901,6 +3902,14 @@ dependencies = [
  "serde",
  "thiserror 2.0.21",
  "toml 0.8.23",
+]
+
+[[package]]
+name = "mono-slint"
+version = "0.12.0"
+dependencies = [
+ "slint",
+ "slint-build",
 ]
 
 [[package]]

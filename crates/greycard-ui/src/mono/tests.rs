@@ -44,6 +44,7 @@ mod offered;
 mod page;
 #[cfg(mono_usb)]
 mod sheet;
+mod window;
 
 /// A window over two frames, the first open and a monochrome sensor's.
 fn open() -> (App, Rc<Shared>) {
@@ -1112,4 +1113,46 @@ fn a_card_is_offered_once_each_time_it_is_put_in() {
         super::card::arrived(&mut seen, now(), dcim),
         vec![p("/Volumes/GR/DCIM")]
     );
+}
+
+/// The window drawn, for a look at it: `MONOCARD_CAPTURES=DIR cargo test
+/// -p greycard-ui --no-default-features --features mono-usb --bin
+/// greycard-ui mono::tests::capture_the_window -- --ignored`.
+#[test]
+#[ignore]
+fn capture_the_window() {
+    let Some(out) = std::env::var_os("MONOCARD_CAPTURES").map(PathBuf::from) else {
+        return;
+    };
+    std::fs::create_dir_all(&out).unwrap();
+    crate::testing::drawing_backend();
+    let (app, _state) = open();
+    let shot = |name: &str| {
+        crate::testing::settle(&app);
+        let _ = app.window().take_snapshot();
+        crate::testing::settle(&app);
+        let s = app.window().take_snapshot().expect("a drawing backend");
+        image::RgbaImage::from_raw(s.width(), s.height(), s.as_bytes().to_vec())
+            .unwrap()
+            .save(out.join(format!("{name}.png")))
+            .unwrap();
+    };
+    app.window()
+        .set_size(slint::LogicalSize::new(1440.0, 900.0));
+    shot("window-develop");
+    app.set_panel_tab("Crop".into());
+    shot("window-crop");
+    app.set_panel_tab("Develop".into());
+    app.set_grid_open(true);
+    shot("window-library");
+    app.set_grid_open(false);
+    app.set_export_open(true);
+    shot("window-export");
+    app.set_export_open(false);
+    app.set_settings_category("Editing".into());
+    app.set_settings_open(true);
+    shot("window-settings");
+    app.set_settings_open(false);
+    app.invoke_camera_show("Modes".into());
+    shot("window-camera-modes");
 }

@@ -8,6 +8,7 @@ members = [
     "crates/greycard-bench",
     "crates/greycard-ui",
     "crates/greycard-slint",
+    "crates/mono-slint",
     # A test of the translation mechanism, with a catalog of its own.
     "crates/greycard-i18n-probe",
     "crates/greycard-render",
@@ -41,6 +42,7 @@ default-members = [
     "crates/greycard-bench",
     "crates/greycard-ui",
     "crates/greycard-slint",
+    "crates/mono-slint",
     "crates/greycard-i18n-probe",
     "crates/greycard-render",
     "crates/greycard-engine",

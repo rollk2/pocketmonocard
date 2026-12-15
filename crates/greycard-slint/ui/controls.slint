@@ -2,7 +2,7 @@
 // (rest, hover, pressed, disabled) and a focus ring where it takes
 // focus. Icons are Lucide (ISC, see icons/LICENSE), tinted here.
 
-import { Mono } from "../../mono-ui/ui/state.slint";
+import { Edition } from "edition.slint";
 import { Theme, ScrollBars, LabelColumn } from "theme.slint";
 
 // The window's one hover text, written by whatever has rested under the
@@ -1219,7 +1219,7 @@ export component ValueField inherits Rectangle {
         text: root.shown;
         color: root.enabled ? Theme.text-secondary : Theme.text-muted;
         font-size: Theme.font-sm;
-        font-family: Mono.figures;
+        font-family: Edition.figures;
         horizontal-alignment: root.alignment;
         vertical-alignment: center;
         overflow: elide;
@@ -1235,7 +1235,7 @@ export component ValueField inherits Rectangle {
         single-line: true;
         color: Theme.text;
         font-size: Theme.font-sm;
-        font-family: Mono.figures;
+        font-family: Edition.figures;
         horizontal-alignment: root.alignment;
         vertical-alignment: center;
         init => {

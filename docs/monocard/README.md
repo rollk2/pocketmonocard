@@ -33,6 +33,10 @@ On another system it adds nothing.
 `--bin` builds the Monocard program alone. Without it, cargo also builds the same
 program under Greycard's name.
 
+Monocard has its own window (`crates/mono-slint`), which `mono` turns on. Add
+`--no-default-features` to the first line to leave Greycard's window out of the
+build. Without the flag both windows are compiled, and Monocard's is used.
+
 To make a macOS app, run `scripts/monocard-package.sh`. The signature is ad hoc
 unless `MACOS_SIGN_IDENTITY` names an identity.
 

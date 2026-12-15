@@ -62,7 +62,7 @@ fn what_is_not_a_number_is_refused() {
 /// carry a `scale` of its own.
 #[test]
 fn every_slider_scale_matches_its_text() {
-    let dir = std::path::Path::new(greycard_slint::PANEL_DIR);
+    let dir = std::path::Path::new(crate::PANEL_DIR);
     let (mut checked, mut indirect) = (0, 0);
     for file in std::fs::read_dir(dir).expect("the panel's sources") {
         let path = file.expect("a panel source").path();
@@ -313,7 +313,7 @@ fn a_field_taken_away_while_open_hands_the_keys_back() {
 /// line some slider names.
 #[test]
 fn every_slider_takes_its_steps_from_the_table() {
-    let dir = std::path::Path::new(greycard_slint::PANEL_DIR);
+    let dir = std::path::Path::new(crate::PANEL_DIR);
     let controls = std::fs::read_to_string(dir.parent().unwrap().join("controls.slint"))
         .expect("the controls' source")
         .replace("\r\n", "\n");

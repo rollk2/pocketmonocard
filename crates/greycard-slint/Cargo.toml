@@ -32,7 +32,3 @@ slint.workspace = true
 
 [build-dependencies]
 slint-build = "1.19"
-
-[features]
-# Monocard, the monochrome build (docs/monocard).
-mono = []

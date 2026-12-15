@@ -1,5 +1,5 @@
 import { CollectionChoice } from "../structs.slint";
-import { Mono } from "../../../mono-ui/ui/state.slint";
+import { Edition } from "../edition.slint";
 
 // The frame menu: what a right-click over a frame in the strip, the
 // grid or the viewport offers, on the whole selection. Slint's own
@@ -227,7 +227,7 @@ export component FrameMenu inherits Rectangle {
                 title: @tr("Merge to HDR");
                 activated => { root.merge-hdr(); }
             }
-            if !root.queue && root.count > 1 && Mono.only: MenuItem {
+            if !root.queue && root.count > 1 && Edition.monochrome: MenuItem {
                 title: @tr("Merge burst");
                 activated => { root.merge-burst(); }
             }

@@ -56,12 +56,13 @@ Monocard's crates (`docs/monocard/CONTRACT.md`), in the build under the
 | `mono-decode` | A monochrome frame made into one plane, its geometry, the HDR and burst merges | mono-core, core |
 | `mono-denoise` | Profiled, raw wavelet, and learned denoise on one plane | mono-core, core, ai |
 | `mono-profile` | Camera noise profiles and their fit | mono-core, mono-decode, core |
-| `mono-ui` | The mono panel set, without a window | mono-core, mono-look, mono-tone |
+| `mono-ui` | The mono panel set, and the `.slint` files of Monocard's window | mono-core, mono-look, mono-tone |
+| `mono-slint` | Monocard's window compiled to Rust: the root in `mono-ui/ui/app.slint` over `greycard-slint`'s panels, with the same `App` | none |
 
 With the feature, `greycard-edit` reads mono-core; `greycard-render` and
 `greycard-viewport` read mono-core, mono-tone, and mono-look;
 `greycard-engine` reads every one but mono-ui; `greycard-ui` reads
-mono-core, mono-look, mono-tone, mono-profile, and mono-ui; and
+mono-core, mono-look, mono-tone, mono-profile, mono-ui, and mono-slint; and
 `greycard-cli` reads mono-core, mono-profile, and mono-look.
 
 The layers, each crate naming only crates on rows below its own:

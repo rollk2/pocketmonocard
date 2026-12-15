@@ -167,7 +167,7 @@ fn every_header_reset_puts_back_what_a_new_edit_has() {
 #[test]
 fn the_window_draws_a_reset_on_every_section_that_has_one() {
     let text = std::fs::read_to_string(
-        std::path::Path::new(greycard_slint::PANEL_DIR)
+        std::path::Path::new(crate::PANEL_DIR)
             .parent()
             .unwrap()
             .join("app.slint"),

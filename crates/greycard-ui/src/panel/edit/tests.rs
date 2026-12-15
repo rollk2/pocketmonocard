@@ -8,8 +8,7 @@ use crate::testing::window;
 #[test]
 fn the_profiled_strength_slider_runs_over_the_edit_s_range() {
     let text =
-        std::fs::read_to_string(std::path::Path::new(greycard_slint::PANEL_DIR).join("edit.slint"))
-            .unwrap();
+        std::fs::read_to_string(std::path::Path::new(crate::PANEL_DIR).join("edit.slint")).unwrap();
     let slider = text
         .split("EditSlider {")
         .find(|s| s.contains("label: @tr(\"Strength\");") && s.contains("denoise-strength"))
