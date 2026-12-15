@@ -362,6 +362,7 @@ private fun Control(row: RowInfo, target: Target) {
             )
         }
         "curve" -> CurveEditor(row, target)
+        "scales" -> ScalesEditor(row, target)
         "toggle" -> Row(verticalAlignment = Alignment.CenterVertically) {
             Text(row.label, Modifier.weight(1f), color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
             Switch(
@@ -743,3 +744,78 @@ private fun BrushControls(state: EditorState, model: EditorModel) {
         style = MaterialTheme.typography.labelSmall,
     )
 }
+
+/** The contrast equalizer's curve by scale (§769), as the desktop's
+ *  editor: a bar a wavelet scale, finest on the left, -100 to 100 about
+ *  the middle line. A finger down on a bar and moved sets it where the
+ *  finger is, recorded when it lifts; a double tap puts it back to 0. */
+@Composable
+private fun ScalesEditor(row: RowInfo, target: Target) {
+    var values by remember(row.values) { mutableStateOf(row.values) }
+    var held by remember { mutableStateOf<Int?>(null) }
+    val accent = MaterialTheme.colorScheme.primary
+    val bar = { x: Float, width: Int -> (x / width * values.size).toInt().coerceIn(0, values.size - 1) }
+    Column(Modifier.padding(vertical = 6.dp)) {
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .height(110.dp)
+                .background(Color(0xFF151515))
+                .pointerInput(row.values) {
+                    detectTapGestures(onDoubleTap = { o ->
+                        if (values.isEmpty()) return@detectTapGestures
+                        values = values.toMutableList().also { it[bar(o.x, size.width)] = 0f }
+                        target.setScales(values)
+                    })
+                }
+                .pointerInput(row.values) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        if (values.isEmpty()) return@awaitEachGesture
+                        val i = bar(down.position.x, size.width)
+                        var moved = false
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) break
+                                if (change.position == change.previousPosition) continue
+                                // Taken from the panel's scroll: the bar
+                                // follows the finger up and down.
+                                change.consume()
+                                moved = true
+                                held = i
+                                val v = ((0.5f - change.position.y / size.height) * 200f).coerceIn(-100f, 100f)
+                                values = values.toMutableList().also { it[i] = v }
+                                target.previewScales(values)
+                            }
+                        } finally {
+                            held = null
+                            if (moved) target.setScales(values)
+                        }
+                    }
+                },
+        ) {
+            val n = values.size.coerceAtLeast(1)
+            val w = size.width / n
+            val half = size.height / 2f
+            drawLine(Color.Gray, Offset(0f, half), Offset(size.width, half), strokeWidth = 2f)
+            values.forEachIndexed { i, v ->
+                val h = (kotlin.math.abs(v) / 100f * half).coerceAtLeast(2f)
+                drawRect(
+                    if (held == i) accent else Color.LightGray,
+                    topLeft = Offset(i * w + 6f, if (v >= 0) half - h else half),
+                    size = androidx.compose.ui.geometry.Size(w - 12f, h),
+                )
+            }
+        }
+        Row {
+            Text("Fine", Modifier.weight(1f), color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+            held?.let { i ->
+                Text("Scale ${i + 1}: ${values[i].toInt()}", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+            }
+            Text("Coarse", Modifier.weight(1f), color = Color.Gray, style = MaterialTheme.typography.labelSmall, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        }
+    }
+}
+

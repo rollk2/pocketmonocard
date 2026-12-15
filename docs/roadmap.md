@@ -928,8 +928,6 @@ under its edit (§753).
       not refused: 221 GR III DNGs on the phone (§757)
 - [ ] The loupe's denoise held to the whole frame's: the scale count
       and the variances by scale taken from the whole plane (§756)
-- [ ] The contrast equalizer's scales drawn in the app, the panel row
-      it leaves out (§755)
 - [ ] A press at the curve's left edge puts a second point on input 0,
       in mono-ui's editor too; the app tidies it (§759)
 - [ ] The crash reported to Qualcomm with the smallest cut's SPIR-V

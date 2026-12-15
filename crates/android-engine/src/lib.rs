@@ -281,6 +281,16 @@ impl Session {
     }
 
     /// The edit with its tone curve through `points`.
+    fn with_scales(&self, values: &[f32]) -> Result<Edit> {
+        let mono = panels::with_scales(&self.mono(), values).ok_or_else(|| {
+            EngineError::Failed(format!("not a value for each of {} scales", values.len()))
+        })?;
+        Ok(Edit {
+            mono: Some(Box::new(mono)),
+            ..self.edit().clone()
+        })
+    }
+
     fn with_curve(&self, points: &[CurvePoint]) -> Result<Edit> {
         let mono = panels::with_curve(&self.mono(), points)
             .ok_or_else(|| EngineError::Failed("not a curve: fewer than two inputs".into()))?;
@@ -1029,6 +1039,32 @@ impl Engine {
     pub fn set_curve(&self, points: Vec<CurvePoint>) -> Result<Picture> {
         self.with(|s| {
             let edit = s.with_curve(&points)?;
+            if edit != *s.edit() {
+                s.record(edit)?;
+                s.generation = self.background.supersede(Some(s.steps_now()));
+            }
+            self.quick_on(s)
+        })
+    }
+
+    /// The contrast equalizer's curve by scale at `values` (§769), shown
+    /// and not recorded, as a bar under a finger.
+    pub fn preview_scales(&self, values: Vec<f32>) -> Result<Picture> {
+        self.with(|s| {
+            let edit = s.with_scales(&values)?;
+            match s.loupe {
+                Some(at) => s.loupe_picture(&edit, at),
+                None if s.kept_for(&edit) => self.gpu_or(s, &edit, Session::picture_of),
+                None => self.gpu_or(s, &edit, Session::reduced_picture),
+            }
+        })
+    }
+
+    /// The contrast equalizer's curve by scale at `values`, recorded as
+    /// a step.
+    pub fn set_scales(&self, values: Vec<f32>) -> Result<Picture> {
+        self.with(|s| {
+            let edit = s.with_scales(&values)?;
             if edit != *s.edit() {
                 s.record(edit)?;
                 s.generation = self.background.supersede(Some(s.steps_now()));

@@ -96,6 +96,8 @@ private data class Move(
     val value: Value?,
     val record: Boolean,
     val points: List<CurvePoint>? = null,
+    /** The contrast equalizer's curve by scale (§769). */
+    val values: List<Float>? = null,
     /** The mask the move is on (§766), none for the global edit. */
     val mask: Int? = null,
     /** A mask's handle dragged: its number and where on the view. */
@@ -108,6 +110,10 @@ interface Target {
     fun set(id: String, value: Value)
     fun previewCurve(points: List<CurvePoint>)
     fun setCurve(points: List<CurvePoint>)
+    /** The contrast equalizer's curve by scale (§769): the global
+     *  edit's alone, a mask has none. */
+    fun previewScales(values: List<Float>) {}
+    fun setScales(values: List<Float>) {}
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -199,11 +205,21 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
                     masksNow()
                     Triple(p, if (move.record) engine.info() else null, null)
                 } else if (move.record) {
-                    val p = if (points != null) engine.setCurve(points) else engine.setValue(move.id, move.value!!)
+                    val values = move.values
+                    val p = when {
+                        values != null -> engine.setScales(values)
+                        points != null -> engine.setCurve(points)
+                        else -> engine.setValue(move.id, move.value!!)
+                    }
                     Triple(p, engine.info(), rowsNow())
                 } else {
                     previews++
-                    val p = if (points != null) engine.previewCurve(points) else engine.previewValue(move.id, move.value!!)
+                    val values = move.values
+                    val p = when {
+                        values != null -> engine.previewScales(values)
+                        points != null -> engine.previewCurve(points)
+                        else -> engine.previewValue(move.id, move.value!!)
+                    }
                     Triple(p, null, null)
                 }
             }
@@ -232,6 +248,12 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
         override fun set(id: String, value: Value) = this@EditorModel.set(id, value)
         override fun previewCurve(points: List<CurvePoint>) = this@EditorModel.previewCurve(points)
         override fun setCurve(points: List<CurvePoint>) = this@EditorModel.setCurve(points)
+        override fun previewScales(values: List<Float>) {
+            moves.trySend(Move("eq.scales", null, record = false, values = values))
+        }
+        override fun setScales(values: List<Float>) {
+            moves.trySend(Move("eq.scales", null, record = true, values = values))
+        }
     }
 
     /** Mask `index`'s controls. */

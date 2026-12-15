@@ -117,6 +117,7 @@ pub fn rows(local: &MonoLocal) -> Vec<RowInfo> {
             } else {
                 Vec::new()
             },
+            values: Vec::new(),
         })
         .collect()
 }

@@ -18,7 +18,9 @@ use crate::curve::{CurvePoint, from_pairs};
 pub const DEVELOP: [&str; 4] = ["mono-basic", "mono-light", "mono-detail", "mono-highlights"];
 
 /// The kinds of row the app draws.
-const DRAWN: [&str; 6] = ["slider", "toggle", "choice", "curve", "fold", "heading"];
+const DRAWN: [&str; 7] = [
+    "slider", "toggle", "choice", "curve", "scales", "fold", "heading",
+];
 
 /// The learned denoisers' modes, which need ONNX Runtime, which the
 /// app does not ship (§752).
@@ -54,6 +56,10 @@ pub struct RowInfo {
     pub enabled: bool,
     /// A curve's points (`kind` `curve`); empty for every other row.
     pub points: Vec<CurvePoint>,
+    /// The contrast equalizer's curve by scale (`kind` `scales`), one
+    /// value a scale from the finest, -100 to 100 (§769); empty for
+    /// every other row.
+    pub values: Vec<f32>,
 }
 
 /// What a control is set to.
@@ -136,6 +142,11 @@ pub fn rows(name: &str, edit: &MonoEdit) -> Vec<RowInfo> {
                 } else {
                     Vec::new()
                 },
+                values: if r.kind == "scales" {
+                    panel::scales(edit).to_vec()
+                } else {
+                    Vec::new()
+                },
             }
         })
         .collect();
@@ -178,6 +189,21 @@ pub fn applied(edit: &MonoEdit, id: &str, value: &Value) -> Option<MonoEdit> {
 /// at the left edge is the point the press put there and the finger
 /// holds. None for fewer than two inputs, or more points than the editor
 /// takes.
+/// `edit` with the contrast equalizer's curve by scale at `values`, one
+/// a scale from the finest, each held to -100 to 100, as the desktop's
+/// editor sets it (`panel::set_scale`); none unless there is a value
+/// for every scale, each a number.
+pub fn with_scales(edit: &MonoEdit, values: &[f32]) -> Option<MonoEdit> {
+    if values.len() != panel::SCALES || values.iter().any(|v| !v.is_finite()) {
+        return None;
+    }
+    let mut out = edit.clone();
+    for (i, v) in values.iter().enumerate() {
+        panel::set_scale(&mut out, i, *v);
+    }
+    Some(out)
+}
+
 pub fn with_curve(edit: &MonoEdit, points: &[CurvePoint]) -> Option<MonoEdit> {
     let mut pairs: Vec<[f32; 2]> = crate::curve::to_pairs(points)
         .into_iter()

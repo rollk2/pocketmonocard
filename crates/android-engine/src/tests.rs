@@ -370,6 +370,49 @@ fn a_masks_controls_are_monocards_and_set_by_id() {
 }
 
 #[test]
+fn the_contrast_equalizers_curve_by_scale_is_drawn_and_set_as_the_desktops() {
+    let rows = panels::rows("mono-detail", &MonoEdit::default());
+    let row = rows
+        .iter()
+        .find(|r| r.kind == "scales")
+        .expect("the scales row");
+    assert_eq!(row.id, "eq.scales");
+    assert_eq!(row.values, vec![0.0; mono_ui::panel::SCALES]);
+    assert!(
+        rows.iter()
+            .filter(|r| r.kind != "scales")
+            .all(|r| r.values.is_empty())
+    );
+
+    let mut values = vec![0.0; mono_ui::panel::SCALES];
+    values[2] = 30.0;
+    values[5] = -250.0;
+    let set = panels::with_scales(&MonoEdit::default(), &values).unwrap();
+    let mut desktop = MonoEdit::default();
+    mono_ui::panel::set_scale(&mut desktop, 2, 30.0);
+    mono_ui::panel::set_scale(&mut desktop, 5, -250.0);
+    assert_eq!(set, desktop, "as the desktop's editor, held to -100");
+    assert_eq!(set.contrast_eq.scales[5], -100.0);
+    let shown = panels::rows("mono-detail", &set);
+    assert_eq!(
+        shown.iter().find(|r| r.kind == "scales").unwrap().values,
+        set.contrast_eq.scales
+    );
+    assert_eq!(
+        mono_ui::panel::describe(&MonoEdit::default(), &set).as_deref(),
+        Some("Contrast curve")
+    );
+
+    let flat = panels::with_scales(&set, &[0.0; mono_ui::panel::SCALES]).unwrap();
+    assert!(
+        flat.contrast_eq.scales.is_empty(),
+        "all zero is none, as the desktop's"
+    );
+    assert!(panels::with_scales(&set, &[1.0; 3]).is_none());
+    assert!(panels::with_scales(&set, &[f32::NAN; mono_ui::panel::SCALES]).is_none());
+}
+
+#[test]
 fn a_brush_mask_takes_strokes_and_paints_where_they_go() {
     let edit = Edit::default();
     let aspect = 2.0 / 3.0;
@@ -532,6 +575,21 @@ fn a_raw_opens_edits_undoes_exports_and_reopens_under_its_edit() {
     engine.set_curve(s.clone()).unwrap();
     let rows = engine.rows("mono-basic".into()).unwrap();
     assert_eq!(rows.iter().find(|r| r.kind == "curve").unwrap().points, s);
+
+    // The contrast equalizer's curve by scale (§769): a coarse scale
+    // pushed changes the picture, and is the row's after.
+    let before = engine.picture().unwrap();
+    let mut values = vec![0.0; mono_ui::panel::SCALES];
+    values[4] = 80.0;
+    engine.set_scales(values.clone()).unwrap();
+    let after = engine.picture().unwrap();
+    assert!(after.exact);
+    assert_ne!(before.rgba, after.rgba, "the curve by scale shows");
+    let rows = engine.rows("mono-detail".into()).unwrap();
+    assert_eq!(
+        rows.iter().find(|r| r.kind == "scales").unwrap().values,
+        values
+    );
 
     let near = engine.set_loupe(Some(Point { x: 0.5, y: 0.5 })).unwrap();
     assert!(near.loupe);
