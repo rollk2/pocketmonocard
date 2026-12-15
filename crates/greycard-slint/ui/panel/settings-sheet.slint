@@ -28,7 +28,6 @@ import { BindRow, ModelLine } from "../structs.slint";
 import { Toggle, PanelButton, Segmented, ScrollPane } from "../controls.slint";
 import { Mono } from "../../../mono-ui/ui/state.slint";
 import { MonoAbout } from "../../../mono-ui/ui/words.slint";
-import { MonoProfiles, MonoChart } from "../../../mono-ui/ui/profiles.slint";
 import { ComboBox, LineEdit } from "std-widgets.slint";
 
 // The Language row's first choice, in the window's language: the Rust
@@ -287,20 +286,15 @@ export component SettingsSheet inherits Rectangle {
     /// A folder clicked, by its row (0 settings, 1 library, 2 caches,
     /// 3 log): the host opens it in the file manager.
     callback dir-clicked(int);
-    property <[string]> categories: Mono.only
-        ? ["Interface", "Library", "Editing", "Camera profiles", "Models", "Keys", "About"]
-        : ["Interface", "Library", "Editing", "Models", "Keys", "About"];
+    property <[string]> categories: ["Interface", "Library", "Editing", "Models", "Keys", "About"];
     /// The categories in words, by index: the names above are what is
     /// kept and compared.
     // Settings: the category names on the sheet's left
-    property <[string]> category-words: Mono.only
-        ? [@tr("Interface"), @tr("Library"), @tr("Editing"), Mono.profiles-title, @tr("Models"), @tr("Keys"), @tr("About")]
-        : [@tr("Interface"), @tr("Library"), @tr("Editing"), @tr("Models"), @tr("Keys"), @tr("About")];
-    property <bool> on-profiles: Mono.only && root.category == "Camera profiles";
+    property <[string]> category-words: [@tr("Interface"), @tr("Library"), @tr("Editing"), @tr("Models"), @tr("Keys"), @tr("About")];
     // What Monocard shows over the sheet gives the keys back to it.
-    property <bool> covered: Mono.chart-open || Mono.report != "";
-    changed covered => { if (!Mono.chart-open) { names.focus(); } }
-    property <length> column-w: Mono.only ? 148px : 132px;
+    property <bool> covered: Mono.report != "";
+    changed covered => { names.focus(); }
+    property <length> column-w: 132px;
     property <length> pane-w: 440px;
     /// The focus goes to the column: a row left focused in the category
     /// hidden would take the next key and do nothing with it.
@@ -315,13 +309,11 @@ export component SettingsSheet inherits Rectangle {
     /// or round them with `wrap`.
     function step(by: int, wrap: bool) {
         let n = root.categories.length;
-        let more = Mono.only ? 1 : 0;
         let at = root.category == "Library" ? 1
             : root.category == "Editing" ? 2
-            : root.on-profiles ? 3
-            : root.category == "Models" ? 3 + more
-            : root.category == "Keys" ? 4 + more
-            : root.category == "About" ? 5 + more
+            : root.category == "Models" ? 3
+            : root.category == "Keys" ? 4
+            : root.category == "About" ? 5
             : 0;
         let next = wrap ? Math.mod(at + by + n, n) : Math.clamp(at + by, 0, n - 1);
         root.choose(root.categories[next]);
@@ -341,14 +333,12 @@ export component SettingsSheet inherits Rectangle {
         property <length> tallest: min(
             max(column.preferred-height, interface.preferred-height, library.preferred-height,
                 editing.preferred-height, models.preferred-height, keys.preferred-height,
-                Mono.only ? profiles.preferred-height : 0px,
                 about.preferred-height)
                 + done-row.preferred-height,
             root.height - 2 * Theme.space-5);
         height: min(
             max(column.preferred-height, root.category == "Library" ? library.preferred-height
                 : root.category == "Editing" ? editing.preferred-height
-                : root.on-profiles ? profiles.preferred-height
                 : root.category == "Models" ? models.preferred-height
                 : root.category == "Keys" ? keys.preferred-height
                 : root.category == "About" ? about.preferred-height
@@ -504,7 +494,6 @@ export component SettingsSheet inherits Rectangle {
                         content-width: root.pane-w;
                         content-height: root.category == "Library" ? library.preferred-height
                             : root.category == "Editing" ? editing.preferred-height
-                            : root.on-profiles ? profiles.preferred-height
                             : root.category == "Models" ? models.preferred-height
                             : root.category == "Keys" ? keys.preferred-height
                             : root.category == "About" ? about.preferred-height
@@ -1021,6 +1010,18 @@ export component SettingsSheet inherits Rectangle {
                                 color: Theme.text-muted;
                                 wrap: word-wrap;
                             }
+                            // The modes' own page is a tab of the CAMERA window.
+                            if Mono.only: HorizontalLayout {
+                                alignment: start;
+                                PanelButton {
+                                    text: Mono.modes-button;
+                                    clicked => {
+                                        root.settings-open = false;
+                                        Mono.camera-tab = "Modes";
+                                        Mono.camera-tab-asks += 1;
+                                    }
+                                }
+                            }
                             if Mono.only: Toggle {
                                 label: Mono.hide-color-label;
                                 checked <=> Mono.hide-color;
@@ -1198,15 +1199,6 @@ export component SettingsSheet inherits Rectangle {
                                     accepted => { root.rights-changed(); }
                                 }
                             }
-                        }
-                        profiles := MonoProfiles {
-                            visible: root.on-profiles;
-                            x: 0;
-                            y: 0;
-                            width: root.pane-w;
-                            height: self.preferred-height;
-                            inner-width: root.pane-w - 2 * Theme.space-5 - Theme.scrollbar-band;
-                            focus-keys => { names.focus(); }
                         }
                         models := VerticalLayout {
                             visible: root.category == "Models";
@@ -1524,5 +1516,4 @@ export component SettingsSheet inherits Rectangle {
             }
         }
     }
-    if Mono.chart-open: MonoChart { }
 }

@@ -191,7 +191,7 @@ export global Mono {
     out property <string> hide-color-label: "Hide color photos";
     out property <string> hide-color-note: "Monocard shows color photos in grey. Turn this on to leave them out. It takes effect the next time Monocard starts.";
 
-    /// The settings page of the camera's modes: its name, its rows, the
+    /// The Modes tab of the CAMERA window: its name, its rows, the
     /// key of the one that is open, and what that one asks: "delete" or
     /// "fit", empty for nothing.
     out property <string> profiles-title: "Camera profiles";
@@ -231,9 +231,19 @@ export global Mono {
     out property <string> camera-popup-label: "Open the import when a card or a camera is connected";
     callback camera-popup-changed();
 
-    /// The recipe book, in the same menu.
-    out property <string> recipes-menu: "Recipes...";
+    /// The recipe book.
     callback recipes-asked();
+
+    /// The CAMERA window: Photos (the camera window above), Recipes, and
+    /// Modes. A tab asked for by name, counted so the window hears the
+    /// same one twice; and the Modes tab, which is this file's to open.
+    in-out property <string> camera-tab;
+    in-out property <int> camera-tab-asks;
+    in-out property <bool> modes-open: false;
+    /// The app's keys took the focus under the Modes tab: it takes it back.
+    in-out property <int> modes-keys-back;
+    out property <string> camera-button: "Camera...";
+    out property <string> modes-button: "Camera modes...";
 
     /// Where the mono build's sidecars go, in words.
     out property <string> sidecar-hidden: "In a hidden .monocard folder.";

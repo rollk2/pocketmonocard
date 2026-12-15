@@ -60,3 +60,26 @@ The tiles are in three groups: **Camera modes**, **Looks**, and **My
 looks** (`Mono.mode-looks`, `Mono.looks`, `Mono.own-looks`). Solar 1 to
 3 and Selenium stay, though FINISH and PRINT have rows that do the
 same: nobody said to drop them.
+
+## One CAMERA window
+
+What belongs to the camera was in five places: the **Camera modes**
+tiles, the Settings page **Camera profiles**, a setting on the Editing
+page, **Recipes...** in the Import menu, and **From the camera...** in
+the same menu. The Import menu showed in the grid only, so the recipe
+book could not be opened with a photo open, where **From this photo**
+needs one.
+
+**Camera...** in the left pane, in every view, opens one window with
+three tabs: **Photos**, **Recipes**, and **Modes**. Each tab is the
+window it was (`CameraWindow`, `RecipesWindow`, and `ModesWindow` over
+`MonoProfiles`), with the same row of tabs in its header
+(`mono-ui/ui/tabs.slint`). A tab asked for shuts the other two and opens
+its own (`camera-show` in `app.slint`), so the Rust side of each window
+is as it was. A build without `mono-usb` has no Photos tab.
+
+The Settings sheet has no Camera profiles page. Its Editing page has a
+**Camera modes...** button that opens the Modes tab. A settings file
+that names the old page opens the first one
+(`settings::category_named`). The test chart is drawn by the app's
+window, not by the Settings sheet.

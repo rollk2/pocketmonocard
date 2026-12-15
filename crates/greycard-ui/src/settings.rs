@@ -348,18 +348,7 @@ pub struct Settings {
 
 /// The Settings sheet's categories, top to bottom, by the names the
 /// sheet shows.
-#[cfg(not(feature = "mono"))]
 pub const CATEGORIES: [&str; 6] = ["Interface", "Library", "Editing", "Models", "Keys", "About"];
-#[cfg(feature = "mono")]
-pub const CATEGORIES: [&str; 7] = [
-    "Interface",
-    "Library",
-    "Editing",
-    "Camera profiles",
-    "Models",
-    "Keys",
-    "About",
-];
 
 /// The category `name` names, or the first for a name that is none.
 pub fn category_named(name: &str) -> &'static str {

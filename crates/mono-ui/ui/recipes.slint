@@ -4,6 +4,7 @@
 import { ComboBox, LineEdit, TextEdit } from "std-widgets.slint";
 import { Theme } from "../../greycard-slint/ui/theme.slint";
 import { PanelButton, ScrollPane, Segmented } from "../../greycard-slint/ui/controls.slint";
+import { CameraTabs } from "tabs.slint";
 
 export struct RecipeItem {
     name: string,
@@ -297,7 +298,7 @@ export component RecipesWindow inherits Rectangle {
                     Rectangle {
                         width: Theme.icon;
                         Image {
-                            source: @image-url("../../greycard-slint/ui/icons/bookmark.svg");
+                            source: @image-url("../../greycard-slint/ui/icons/camera.svg");
                             colorize: Theme.text-secondary;
                             width: Theme.icon;
                             height: Theme.icon;
@@ -305,13 +306,14 @@ export component RecipesWindow inherits Rectangle {
                         }
                     }
                     Text {
-                        text: "Recipes";
+                        text: "Camera";
                         color: Theme.text;
                         font-size: Theme.font-lg;
                         font-weight: Theme.weight-medium;
                         vertical-alignment: center;
-                        horizontal-stretch: 1;
                     }
+                    CameraTabs { tab: "Recipes"; }
+                    Rectangle { horizontal-stretch: 1; }
                     PanelButton {
                         text: "Close";
                         clicked => { RecipeView.open = false; }

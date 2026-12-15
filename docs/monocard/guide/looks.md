@@ -128,13 +128,13 @@ On the camera, set every parameter of the modes to its default. Turn off Highlig
 
 1. Shoot RAW+JPEG in Standard, or develop one DNG in the camera in each mode. The Solarized modes need a Standard JPEG of the same DNG.
 2. Copy the DNGs and the JPEGs to a folder. Do not edit them.
-3. Open **Settings...** and choose **Camera profiles**.
+3. Click **Camera...** in the left pane and choose the **Modes** tab.
 4. Under **PHOTOS FOR THE FIT**, click **Add folder...**. Subfolders are not read, and nothing is written in the folder.
 5. Click **Fit all**. A report says which files were left out, and why.
 
 The **CAMERA MODES** table shows each mode:
 
-![The Camera profiles page with the table of the modes](images/camera-profiles.webp "Settings..., Camera profiles")
+![The Modes tab with the table of the modes](images/camera-profiles.webp "Camera..., Modes")
 
 | State | Meaning |
 | --- | --- |
@@ -203,7 +203,7 @@ The photo's own settings, such as Key and Contrast, then go over the look. A pho
 
 Take flat frames, evenly lit, and dark frames, with the lens cap on, a few at each ISO. Dark frames of one second or longer are for hot pixels.
 
-1. In **Settings...**, **Camera profiles**, click **Measure sensor noise...**.
+1. Click **Camera...**, choose the **Modes** tab, and click **Measure sensor noise...**.
 2. Choose the folder of the frames.
 
 A report shows the result. Monocard keeps the profile in the `cameras` folder beside `looks-mono`, and uses it from the next develop. No look changes.
@@ -212,7 +212,7 @@ A report shows the result. Monocard keeps the profile in the `cameras` folder be
 
 A recipe is the picture settings of the Ricoh GR IV Monochrome: a mode of Image Control and its parameters. Monocard keeps recipes to look at, compare, and set on the camera. A recipe does not change a photo or the camera. To develop a raw like a mode, use [a look](#the-cameras-picture-modes).
 
-To open the book, go to the grid, click **Import...** in the left pane, and choose **Recipes...**.
+To open the book, click **Camera...** in the left pane and choose the **Recipes** tab. The button is there in every view, so you can open the book with a photo open.
 
 | Button | What it does |
 | --- | --- |

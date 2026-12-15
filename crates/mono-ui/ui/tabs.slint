@@ -1,0 +1,22 @@
+// The CAMERA window's tabs: Photos, the camera or the card to import from;
+// Recipes, the recipe book; Modes, the looks fitted to the camera's modes.
+// Each tab is a window of its own over the app's, and this row in its
+// header makes them one.
+
+import { Segmented } from "../../greycard-slint/ui/controls.slint";
+import { Mono } from "state.slint";
+
+export component CameraTabs inherits Segmented {
+    in property <string> tab;
+    name: "Camera tabs";
+    // No import from a camera in this build: no Photos tab.
+    options: Mono.camera-offered ? ["Photos", "Recipes", "Modes"] : ["Recipes", "Modes"];
+    labels: self.options;
+    current: root.tab;
+    selected(v) => {
+        if (v != root.tab) {
+            Mono.camera-tab = v;
+            Mono.camera-tab-asks += 1;
+        }
+    }
+}

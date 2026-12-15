@@ -76,6 +76,14 @@ To add a folder to your library without a copy, choose **Add in place** at the t
 
 ## The camera window
 
+Click **Camera...** in the left pane to open the camera window. The button is there in every view. The window has three tabs:
+
+| Tab | What it has |
+| --- | --- |
+| **Photos** | The photos of the camera or the card, to import. This section describes it |
+| **Recipes** | The [recipe book](looks.md#recipes) |
+| **Modes** | The looks fitted to the [camera's picture modes](looks.md#the-cameras-picture-modes), the sensor's noise, and the test chart |
+
 The camera window shows the photos of a card in a reader, or of a Ricoh GR IV Monochrome on a USB cable, on a Mac, on Linux, and on Windows. Other cameras on a cable are not offered. Photos from a card are imported from the card itself; photos from a camera go through a temporary folder. This import has had little testing, and none with a camera on Linux or Windows.
 
 1. Connect the camera with a USB cable and turn it on. The camera window opens.

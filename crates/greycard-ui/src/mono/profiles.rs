@@ -1,4 +1,4 @@
-//! The settings page "Camera profiles": the camera's modes and how far the
+//! The Modes tab of the CAMERA window: the camera's modes and how far the
 //! look of each is, the other values that come of photos, the folders the
 //! modes are fitted from, and the fits, off the window's thread
 //! (docs/monocard/picture-controls.md, "Profile table").
@@ -103,7 +103,7 @@ pub(super) fn pressed(app: &App, action: &str, key: &str) {
         "use" => wear(app, &row),
         "adjust" => {
             wear(app, &row);
-            app.set_settings_open(false);
+            mono.set_modes_open(false);
             let note = format!("Change the tools, then save the look as {}", row.look);
             // The status goes with the next develop; the note stays.
             app.set_status(note.as_str().into());

@@ -4,6 +4,7 @@
 import { ComboBox, LineEdit } from "std-widgets.slint";
 import { Theme } from "../../greycard-slint/ui/theme.slint";
 import { PanelButton, ScrollPane, SizeSlider, Toggle } from "../../greycard-slint/ui/controls.slint";
+import { CameraTabs } from "tabs.slint";
 
 // A frame on the camera, and where its tile is.
 export struct CameraCell {
@@ -364,6 +365,7 @@ export component CameraWindow inherits Rectangle {
                         overflow: elide;
                         horizontal-stretch: 0;
                     }
+                    CameraTabs { tab: "Photos"; }
                     Text {
                         text: CameraView.summary;
                         color: Theme.text-secondary;
