@@ -124,6 +124,29 @@ fn a_sidecar_written_in_the_apps_folder_reads_back_with_its_history() {
 }
 
 #[test]
+fn a_panic_under_the_lock_lets_the_frame_go_and_the_engine_on() {
+    let dir = scratch("poison");
+    let sub = |n: &str| dir.join(n).to_string_lossy().into_owned();
+    let engine = Engine::new(Dirs {
+        config: sub("config"),
+        cache: sub("cache"),
+        data: sub("data"),
+        edits: sub("edits"),
+    })
+    .unwrap();
+    let poisoner = engine.clone();
+    let _ = std::thread::spawn(move || {
+        let _held = poisoner.open.lock().unwrap();
+        panic!("a call that dies under the lock");
+    })
+    .join();
+    assert!(engine.open.is_poisoned());
+    assert!(matches!(engine.picture(), Err(EngineError::NotOpen)));
+    assert!(!engine.open.is_poisoned());
+    remove_dir_retry(&dir);
+}
+
+#[test]
 fn the_develops_panels_are_monocards_less_the_look_the_film_and_the_finish() {
     let names: Vec<String> = panels::panels().into_iter().map(|p| p.name).collect();
     assert_eq!(names, panels::DEVELOP);

@@ -21,7 +21,7 @@ use greycard_edit::{Edit, Sidecar};
 use greycard_engine::finish::{self, FinishInput};
 use greycard_engine::mono;
 use greycard_engine::stages::{Facts, Purpose, Steps, stages};
-use greycard_engine::walk::Input;
+use greycard_engine::walk::{Input, Kept, NoHold, NoModels, plan, walk};
 use greycard_render::export;
 use mono_core::MonoEdit;
 use mono_look::looks::{self, Look};
@@ -122,6 +122,11 @@ struct Session {
     frame: Arc<RawFrame>,
     metadata: RawMetadata,
     facts: Facts,
+    /// The frame as the walk reads it, and what its walks kept: a
+    /// develop resumes after the last step its edit leaves as it was, so
+    /// a move past the denoise does not denoise again (§757).
+    input: Input,
+    kept: Kept,
     sidecar: Sidecar,
     sidecar_path: PathBuf,
     /// The last develop and the steps it walked.
@@ -130,6 +135,8 @@ struct Session {
     loupe: Option<Point>,
     /// The loupe's last develop: its region, its steps, and what it made.
     loupe_developed: Option<(greycard_core::raw::Rect, Steps, FinishInput)>,
+    /// The loupe's region as the walk reads it, and what its walks kept.
+    loupe_input: Option<(greycard_core::raw::Rect, Input, Kept)>,
 }
 
 impl Session {
@@ -148,7 +155,7 @@ impl Session {
         let steps = stages(edit, &purpose, &self.facts, None);
         if self.developed.as_ref().is_none_or(|(s, _)| *s != steps) {
             self.developed = None;
-            let made = mono::develop(self.frame.clone(), edit, None)?;
+            let made = develop_kept(&self.input, edit, &mut self.kept)?;
             self.developed = Some((steps, made));
         }
         Ok(&self.developed.as_ref().expect("developed").1)
@@ -173,16 +180,24 @@ impl Session {
     fn loupe_picture(&mut self, edit: &Edit, at: Point) -> Result<Picture> {
         let started = Instant::now();
         let region = loupe::region(&self.frame, at);
-        let frame = Arc::new(loupe::narrowed(&self.frame, region));
+        if self
+            .loupe_input
+            .as_ref()
+            .is_none_or(|(r, _, _)| *r != region)
+        {
+            let frame = Arc::new(loupe::narrowed(&self.frame, region));
+            self.loupe_input = Some((region, Input::Raw(frame), Kept::new()));
+        }
+        let (_, input, loupe_kept) = self.loupe_input.as_mut().expect("the loupe's input");
         let purpose = Purpose::Export(Box::default());
-        let steps = stages(edit, &purpose, &Input::Raw(frame.clone()).facts(0), None);
+        let steps = stages(edit, &purpose, &input.facts(0), None);
         let kept = self
             .loupe_developed
             .as_ref()
             .is_some_and(|(r, s, _)| *r == region && *s == steps);
         if !kept {
             self.loupe_developed = None;
-            let made = mono::develop(frame, edit, None)?;
+            let made = develop_kept(input, edit, loupe_kept)?;
             self.loupe_developed = Some((region, steps, made));
         }
         let made = &self.loupe_developed.as_ref().expect("developed").2;
@@ -312,6 +327,29 @@ impl Session {
     }
 }
 
+/// `edit`'s develop of `input` up to the finish, as `mono::develop` makes
+/// it but resuming from what `kept` holds of earlier walks of the same
+/// input, and keeping this one's points there.
+fn develop_kept(input: &Input, edit: &Edit, kept: &mut Kept) -> Result<FinishInput> {
+    let facts = input.facts(0);
+    let purpose = Purpose::Export(Box::default());
+    let steps = stages(edit, &purpose, &facts, None);
+    let walked = walk(
+        &steps,
+        &plan(&steps, &purpose, false),
+        input,
+        kept,
+        &mut NoModels,
+        &mut None,
+        &NoHold,
+    )
+    .map_err(|e| EngineError::Failed(format!("{e:?}")))?;
+    Ok(FinishInput {
+        camera: facts.camera(),
+        ..walked.finish_input()
+    })
+}
+
 /// Eight-bit RGB as RGBA, alpha 255.
 fn rgba(rgb: &[u8]) -> Vec<u8> {
     rgb.as_chunks::<3>()
@@ -388,6 +426,8 @@ impl Engine {
             path,
             name,
             facts: Input::Raw(frame.clone()).facts(0),
+            input: Input::Raw(frame.clone()),
+            kept: Kept::new(),
             frame,
             metadata,
             sidecar,
@@ -395,9 +435,10 @@ impl Engine {
             developed: None,
             loupe: None,
             loupe_developed: None,
+            loupe_input: None,
         };
         let info = session.info(&self.looks);
-        *self.open.lock().expect("open") = Some(session);
+        *self.session() = Some(session);
         Ok(info)
     }
 
@@ -436,6 +477,7 @@ impl Engine {
             s.loupe = at;
             if at.is_none() {
                 s.loupe_developed = None;
+                s.loupe_input = None;
             }
             s.picture()
         })
@@ -535,13 +577,26 @@ impl Engine {
 
     /// Let the open frame go.
     pub fn close_frame(&self) {
-        *self.open.lock().expect("open") = None;
+        *self.session() = None;
     }
 }
 
 impl Engine {
+    /// The open frame's lock. A call that panicked under it (UniFFI hands
+    /// the app the panic as an error) leaves it poisoned; the frame is
+    /// let go then, so the app can open it again rather than fail every
+    /// call after.
+    fn session(&self) -> std::sync::MutexGuard<'_, Option<Session>> {
+        self.open.lock().unwrap_or_else(|poisoned| {
+            self.open.clear_poison();
+            let mut open = poisoned.into_inner();
+            *open = None;
+            open
+        })
+    }
+
     fn with<T>(&self, f: impl FnOnce(&mut Session) -> Result<T>) -> Result<T> {
-        let mut open = self.open.lock().expect("open");
+        let mut open = self.session();
         f(open.as_mut().ok_or(EngineError::NotOpen)?)
     }
 }

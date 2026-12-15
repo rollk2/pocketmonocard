@@ -66,17 +66,7 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
     private var held: ParcelFileDescriptor? = null
     private var copy: File? = null
 
-    private val engine: Engine by lazy {
-        val files = app.filesDir
-        Engine(
-            Dirs(
-                config = File(files, "engine/config").path,
-                cache = File(app.cacheDir, "engine").path,
-                data = File(files, "engine/data").path,
-                edits = File(files, "edits").path,
-            )
-        )
-    }
+    private val engine: Engine by lazy { Engines.of(app) }
 
     init {
         viewModelScope.launch {
@@ -276,6 +266,28 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         moves.close()
+        // The engine outlives the model; the frame, read through the
+        // descriptor let go here, does not.
+        runCatching { engine.closeFrame() }
         release()
     }
+}
+
+/** The process's one engine: a model made again (the activity recreated
+ *  in the same process) takes it rather than make another, which would
+ *  set the engine's folders again under the first one's threads. */
+object Engines {
+    @Volatile private var engine: Engine? = null
+
+    fun of(app: Application): Engine =
+        engine ?: synchronized(this) {
+            engine ?: Engine(
+                Dirs(
+                    config = File(app.filesDir, "engine/config").path,
+                    cache = File(app.cacheDir, "engine").path,
+                    data = File(app.filesDir, "engine/data").path,
+                    edits = File(app.filesDir, "edits").path,
+                )
+            ).also { engine = it }
+        }
 }

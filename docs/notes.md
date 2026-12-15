@@ -768,3 +768,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§754. The viewport shader on Adreno](notes/754-the-viewport-shader-on-adreno.md) (2026-12-14)
 - [§755. The develop's panels in the app](notes/755-the-develops-panels-in-the-app.md) (2026-12-15)
 - [§756. The loupe: a region developed alone](notes/756-the-loupe-a-region-developed-alone.md) (2026-12-15)
+- [§757. The app on the phone: held up, and a develop that resumes](notes/757-the-app-on-the-phone-held-and-kept.md) (2026-12-15)
