@@ -176,6 +176,33 @@ pub(crate) fn denoise_stabilized<const C: usize>(
         strength,
         options,
         accumulate::<C>,
+        &|| false,
+    )
+    .expect("never asked to stop")
+}
+
+/// [`denoise_stabilized`] that asks `stop` between its batches of bands
+/// and ends with none, `rgb` as it was, the first time it says so. It is
+/// asked on the calling thread alone, a batch being as many bands as
+/// twice the threads, so the answer is the same bands' either way.
+pub(crate) fn denoise_stabilized_until<const C: usize>(
+    rgb: &mut [f32],
+    width: usize,
+    height: usize,
+    sigma: f32,
+    strength: f32,
+    options: &NlmOptions,
+    stop: &dyn Fn() -> bool,
+) -> Option<NlmStats> {
+    denoise_stabilized_by::<C>(
+        rgb,
+        width,
+        height,
+        sigma,
+        strength,
+        options,
+        accumulate::<C>,
+        stop,
     )
 }
 
@@ -183,6 +210,7 @@ pub(crate) fn denoise_stabilized<const C: usize>(
 /// it is checked against.
 type Accumulate = fn(&[f32], &Params, &mut Scratch, (usize, usize), (usize, usize));
 
+#[allow(clippy::too_many_arguments)]
 fn denoise_stabilized_by<const C: usize>(
     rgb: &mut [f32],
     width: usize,
@@ -191,7 +219,8 @@ fn denoise_stabilized_by<const C: usize>(
     strength: f32,
     options: &NlmOptions,
     sums: Accumulate,
-) -> NlmStats {
+    stop: &dyn Fn() -> bool,
+) -> Option<NlmStats> {
     let patch_radius = options
         .patch_radius
         .unwrap_or_else(|| auto_patch_radius(sigma))
@@ -236,41 +265,51 @@ fn denoise_stabilized_by<const C: usize>(
     let mut out = vec![0.0f32; width * height * C];
     let row = width * C;
     let tiles_x = width.div_ceil(TILE);
-    out.par_chunks_mut(TILE * row)
-        .enumerate()
-        .for_each(|(ty, band)| {
-            let y0 = ty * TILE;
-            let y1 = (y0 + TILE).min(height);
-            let th = y1 - y0;
-            // The band's rows cut at the tile boundaries and gathered
-            // tile by tile, so each tile writes its answer straight into
-            // the frame: no buffer of its own to allocate and no copy
-            // back. `slots` is filled row by row because that is the
-            // order the splitting goes in, and read tile by tile.
-            let mut slots: Vec<Option<&mut [f32]>> = (0..tiles_x * th).map(|_| None).collect();
-            for (r, line) in band.chunks_mut(row).enumerate() {
-                let mut rest = line;
-                for (tx, slot) in slots.iter_mut().skip(r).step_by(th).enumerate() {
-                    let wide = ((tx + 1) * TILE).min(width) - tx * TILE;
-                    let (head, tail) = rest.split_at_mut(wide * C);
-                    *slot = Some(head);
-                    rest = tail;
+    // The bands in batches, `stop` asked between them: each band is
+    // its own, so batching changes nothing of the answer.
+    let batch = 2 * rayon::current_num_threads().max(1);
+    for (b, bands) in out.chunks_mut(batch * TILE * row).enumerate() {
+        if stop() {
+            return None;
+        }
+        bands
+            .par_chunks_mut(TILE * row)
+            .enumerate()
+            .for_each(|(i, band)| {
+                let ty = b * batch + i;
+                let y0 = ty * TILE;
+                let y1 = (y0 + TILE).min(height);
+                let th = y1 - y0;
+                // The band's rows cut at the tile boundaries and gathered
+                // tile by tile, so each tile writes its answer straight into
+                // the frame: no buffer of its own to allocate and no copy
+                // back. `slots` is filled row by row because that is the
+                // order the splitting goes in, and read tile by tile.
+                let mut slots: Vec<Option<&mut [f32]>> = (0..tiles_x * th).map(|_| None).collect();
+                for (r, line) in band.chunks_mut(row).enumerate() {
+                    let mut rest = line;
+                    for (tx, slot) in slots.iter_mut().skip(r).step_by(th).enumerate() {
+                        let wide = ((tx + 1) * TILE).min(width) - tx * TILE;
+                        let (head, tail) = rest.split_at_mut(wide * C);
+                        *slot = Some(head);
+                        rest = tail;
+                    }
                 }
-            }
-            let mut rows: Vec<&mut [f32]> = slots.into_iter().flatten().collect();
-            debug_assert_eq!(rows.len(), tiles_x * th);
-            rows.par_chunks_mut(th).enumerate().for_each_init(
-                Scratch::default,
-                |scratch, (tx, rows)| {
-                    let x0 = tx * TILE;
-                    let x1 = (x0 + TILE).min(width);
-                    denoise_tile::<C>(rows, rgb, &params, scratch, (x0, x1), (y0, y1), sums);
-                },
-            );
-        });
+                let mut rows: Vec<&mut [f32]> = slots.into_iter().flatten().collect();
+                debug_assert_eq!(rows.len(), tiles_x * th);
+                rows.par_chunks_mut(th).enumerate().for_each_init(
+                    Scratch::default,
+                    |scratch, (tx, rows)| {
+                        let x0 = tx * TILE;
+                        let x1 = (x0 + TILE).min(width);
+                        denoise_tile::<C>(rows, rgb, &params, scratch, (x0, x1), (y0, y1), sums);
+                    },
+                );
+            });
+    }
 
     rgb.copy_from_slice(&out);
-    stats
+    Some(stats)
 }
 
 /// The noise the means leave in each à trous band, as a fraction of
@@ -897,8 +936,17 @@ mod tests {
     ) -> (Vec<f32>, Vec<f32>) {
         let mut halved = rgb.to_vec();
         let mut reference = rgb.to_vec();
-        let a =
-            denoise_stabilized_by::<3>(&mut halved, w, h, 0.03, strength, options, accumulate::<3>);
+        let a = denoise_stabilized_by::<3>(
+            &mut halved,
+            w,
+            h,
+            0.03,
+            strength,
+            options,
+            accumulate::<3>,
+            &|| false,
+        )
+        .unwrap();
         let b = denoise_stabilized_by::<3>(
             &mut reference,
             w,
@@ -907,7 +955,9 @@ mod tests {
             strength,
             options,
             accumulate_reference,
-        );
+            &|| false,
+        )
+        .unwrap();
         assert_eq!(a, b);
         (halved, reference)
     }

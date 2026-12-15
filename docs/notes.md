@@ -781,3 +781,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§767. Local adjustments: the brush](notes/767-local-adjustments-the-brush.md) (2026-12-15)
 - [§768. The masks on the reduced picture](notes/768-the-masks-on-the-reduced-picture.md) (2026-12-15)
 - [§769. The contrast equalizer's curve by scale](notes/769-the-contrast-equalizers-curve-by-scale.md) (2026-12-15)
+- [§770. The profiled denoise given up part way](notes/770-the-profiled-denoise-given-up-part-way.md) (2026-12-15)

@@ -58,10 +58,23 @@ struct GiveWay<'a> {
     shared: &'a Shared,
 }
 
-impl Hold for GiveWay<'_> {
-    fn give_way(&self, _next: &Stage) -> bool {
+impl GiveWay<'_> {
+    /// Whether a newer edit wants other steps than this walk's.
+    fn passed(&self) -> bool {
         self.shared.latest.load(Ordering::Acquire) > self.generation
             && !self.shared.serves(self.steps)
+    }
+}
+
+impl Hold for GiveWay<'_> {
+    fn give_way(&self, _next: &Stage) -> bool {
+        self.passed()
+    }
+
+    /// Inside the profiled denoise too, between its batches of bands and
+    /// its scales (§770): the walk passed stops there, not at its end.
+    fn give_way_inside(&self, _stage: &Stage) -> bool {
+        self.passed()
     }
 }
 

@@ -17,7 +17,7 @@
 //! bias to correct by hand.
 
 use greycard_core::develop::denoise::{
-    DenoiseMethod, DenoiseOptions, Strength, Vst, denoise_plane,
+    DenoiseMethod, DenoiseOptions, Strength, Vst, denoise_plane_until,
 };
 use greycard_core::develop::noise::{MID_GREY, NoiseModel};
 use mono_core::edit::{Denoise, DenoiseMode};
@@ -42,6 +42,17 @@ const MEAN_RADIUS: usize = 48;
 /// ([`crate::keep_grain`]). A strength of zero or a model with no noise
 /// answers the plane as it is.
 pub fn profiled(plane: &Plane, model: &NoiseModel, d: &Denoise) -> Plane {
+    profiled_until(plane, model, d, &|| false).expect("never asked to stop")
+}
+
+/// [`profiled`] that asks `stop` as it goes, on the calling thread (see
+/// `denoise_plane_until`), and ends with none the first time it says so.
+pub fn profiled_until(
+    plane: &Plane,
+    model: &NoiseModel,
+    d: &Denoise,
+    stop: &dyn Fn() -> bool,
+) -> Option<Plane> {
     let (a, b) = crate::finite(model);
     let one = NoiseModel {
         a: [a; 3],
@@ -51,7 +62,7 @@ pub fn profiled(plane: &Plane, model: &NoiseModel, d: &Denoise) -> Plane {
     // patch distance follow the square, so 100 is twice as far.
     let strength = (d.strength / 50.0).clamp(0.0, 2.0).sqrt();
     if strength <= 0.0 || one.is_silent() || plane.data.is_empty() {
-        return plane.clone();
+        return Some(plane.clone());
     }
     let tone = Tone::new(a, b, (d.shadows / 100.0).clamp(0.0, 1.0) * SHADOWS_GAIN);
     // The denoiser's own transform is the identity times 1/sigma for a
@@ -75,9 +86,20 @@ pub fn profiled(plane: &Plane, model: &NoiseModel, d: &Denoise) -> Plane {
         a: [0.0; 3],
         b: [sigma * sigma; 3],
     };
-    if let Err(e) = denoise_plane(&mut out.data, plane.width, plane.height, &flat, &options) {
-        log::warn!("profiled denoise: {e}");
-        return plane.clone();
+    match denoise_plane_until(
+        &mut out.data,
+        plane.width,
+        plane.height,
+        &flat,
+        &options,
+        stop,
+    ) {
+        Ok(Some(_)) => {}
+        Ok(None) => return None,
+        Err(e) => {
+            log::warn!("profiled denoise: {e}");
+            return Some(plane.clone());
+        }
     }
     out.data.par_iter_mut().for_each(|v| *v /= scale);
     let detail = (d.detail / 100.0).clamp(0.0, 1.0);
@@ -86,7 +108,7 @@ pub fn profiled(plane: &Plane, model: &NoiseModel, d: &Denoise) -> Plane {
     }
     out.data.par_iter_mut().for_each(|v| *v = tone.inverse(*v));
     keep_mean(&mut out, plane, &one);
-    out
+    Some(out)
 }
 
 /// Put back the mean, in linear light, where the samples' own is unbiased:

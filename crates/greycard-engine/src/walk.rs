@@ -2296,16 +2296,18 @@ fn attempt(
                 }
             }
             #[cfg(feature = "mono")]
-            Step::Op(Stage::Mono(op)) => {
+            Step::Op(stage @ Stage::Mono(op)) => {
                 places.push(Place::Cpu);
                 let started = Instant::now();
                 let Input::Raw(frame) = input else {
                     unreachable!("a monochrome raw's")
                 };
+                let give_way = || hold.give_way_inside(stage);
                 let on = crate::mono::On {
                     frame,
                     models,
                     cache: &mut kept.mono,
+                    give_way: &give_way,
                 };
                 let mut m = match std::mem::replace(
                     &mut st.buf,
@@ -2314,7 +2316,14 @@ fn attempt(
                     Buf::Plane(m) => m,
                     _ => Arc::new(crate::mono::Mono::empty()),
                 };
-                crate::mono::run(op, Arc::make_mut(&mut m), on).map_err(failed)?;
+                if crate::mono::run(op, Arc::make_mut(&mut m), on).map_err(failed)?
+                    == crate::mono::Ran::GaveWay
+                {
+                    // The plane as it was; the walk stops here, what it
+                    // kept before kept (§770).
+                    st.buf = Buf::Plane(m);
+                    return Err(Retry::Stop(Stopped::GaveWay(stage.name())));
+                }
                 crate::mono::measured(op, &m, &mut st.meta);
                 st.buf = Buf::Plane(m);
                 walked

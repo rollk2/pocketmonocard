@@ -12,7 +12,7 @@ mod raw_wavelet;
 mod testing;
 
 pub use greycard_core::develop::noise::NoiseModel;
-pub use profiled::profiled;
+pub use profiled::{profiled, profiled_until};
 pub use raw_wavelet::raw_wavelet;
 
 use mono_core::Plane;

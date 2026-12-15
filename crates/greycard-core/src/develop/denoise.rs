@@ -359,6 +359,7 @@ pub fn denoise_profiled(
         first_scale,
         &band_left,
         &mut lap,
+        &|| false,
     );
 
     // Residue plus detail, then rotated back and unstabilized into the
@@ -410,7 +411,16 @@ pub fn denoise_picture(
         rgb[i] = rgb[3 * i + 1];
     }
     let (plane, rest) = rgb.split_at_mut(n);
-    let stats = denoise_plane_with(plane, &mut rest[..n], width, height, model, options)?;
+    let stats = denoise_plane_with(
+        plane,
+        &mut rest[..n],
+        width,
+        height,
+        model,
+        options,
+        &|| false,
+    )?
+    .expect("never asked to stop");
     // And back to three, from the end: pixel `i` goes to `3i..3i + 3`,
     // which no later step reads.
     for i in (0..n).rev() {
@@ -426,7 +436,9 @@ pub fn denoise_picture(
 /// plane, from `first_scale` up (the means cleaned the scales below),
 /// against the noise `band_left` says is left in each band, and
 /// collected in `acc`, which it zeroes first. The planes are left the
-/// residue.
+/// residue. `stop` is asked before each scale; false, at once, where it
+/// said so, the planes and `acc` part done.
+#[allow(clippy::too_many_arguments)]
 fn wavelet_chain<const C: usize>(
     planes: &mut [f32],
     acc: &mut [f32],
@@ -435,7 +447,8 @@ fn wavelet_chain<const C: usize>(
     first_scale: usize,
     band_left: &[f32; MAX_BANDS],
     lap: &mut dyn FnMut(&str),
-) {
+    stop: &dyn Fn() -> bool,
+) -> bool {
     let band_var = band_variances();
     let grids = variance_grids::<C>(planes, width, height, scales);
     lap("variance grids");
@@ -443,6 +456,9 @@ fn wavelet_chain<const C: usize>(
     let mut bands = Bands::new(width, height, scales, C);
     lap("accumulator and band buffers");
     for (scale, &sb2) in band_var.iter().enumerate().take(scales) {
+        if stop() {
+            return false;
+        }
         // Scales the means already cleaned pass through unshrunk, and
         // the others are shrunk against the noise the means left.
         let gain = if scale < first_scale { [0.0; C] } else { gain };
@@ -471,6 +487,7 @@ fn wavelet_chain<const C: usize>(
         );
         lap(&format!("scale {scale}"));
     }
+    true
 }
 
 /// Denoise one plane in place: a monochrome sensor's, its photosites
@@ -493,11 +510,29 @@ pub fn denoise_plane(
     model: &NoiseModel,
     options: &DenoiseOptions,
 ) -> Result<DenoiseStats> {
-    let mut acc = vec![0.0f32; plane.len()];
-    denoise_plane_with(plane, &mut acc, width, height, model, options)
+    denoise_plane_until(plane, width, height, model, options, &|| false)
+        .map(|stats| stats.expect("never asked to stop"))
 }
 
-/// [`denoise_plane`] with the wavelets' sums in `acc`, the plane's size.
+/// [`denoise_plane`] that asks `stop` as it goes, between batches of the
+/// means' bands and before each wavelet scale, on the calling thread
+/// alone; the first time it says so, the denoise ends with none and
+/// `plane` is left part done, for the caller to throw away. Never
+/// stopped, its answer is [`denoise_plane`]'s to the bit.
+pub fn denoise_plane_until(
+    plane: &mut [f32],
+    width: usize,
+    height: usize,
+    model: &NoiseModel,
+    options: &DenoiseOptions,
+    stop: &dyn Fn() -> bool,
+) -> Result<Option<DenoiseStats>> {
+    let mut acc = vec![0.0f32; plane.len()];
+    denoise_plane_with(plane, &mut acc, width, height, model, options, stop)
+}
+
+/// [`denoise_plane_until`] with the wavelets' sums in `acc`, the plane's
+/// size.
 fn denoise_plane_with(
     plane: &mut [f32],
     acc: &mut [f32],
@@ -505,7 +540,8 @@ fn denoise_plane_with(
     height: usize,
     model: &NoiseModel,
     options: &DenoiseOptions,
-) -> Result<DenoiseStats> {
+    stop: &dyn Fn() -> bool,
+) -> Result<Option<DenoiseStats>> {
     if plane.len() != width * height || acc.len() != plane.len() {
         return Err(Error::Unsupported("denoise: plane size mismatch".into()));
     }
@@ -526,7 +562,7 @@ fn denoise_plane_with(
         nlm: None,
     };
     if strength <= 0.0 || strength.is_nan() || model.is_silent() {
-        return Ok(nothing);
+        return Ok(Some(nothing));
     }
     let scales = scale_count(width, height);
     let room = scales > 0 && width >= 2 << (scales - 1) && height >= 2 << (scales - 1);
@@ -546,34 +582,37 @@ fn denoise_plane_with(
             patch_radius: Some(plane_patch_radius(radius)),
             ..options.nlm
         };
-        let stats = super::nlm::denoise_stabilized::<1>(
+        let Some(stats) = super::nlm::denoise_stabilized_until::<1>(
             plane,
             width,
             height,
             model.sigma(0, super::noise::MID_GREY),
             strength,
             &nlm,
-        );
+            stop,
+        ) else {
+            return Ok(None);
+        };
         lap("non-local means");
         if options.method == DenoiseMethod::Nlm || !room {
             unstabilize(plane);
-            return Ok(DenoiseStats {
+            return Ok(Some(DenoiseStats {
                 nlm: Some(stats),
                 ..nothing
-            });
+            }));
         }
         band_left = super::nlm::residual_band_ratios::<1>(&stats, nlm.search_radius);
         nlm_stats = Some(stats);
         first_scale = options.hybrid_from;
     } else if !room {
         unstabilize(plane);
-        return Ok(nothing);
+        return Ok(Some(nothing));
     }
     let strength = match options.method {
         DenoiseMethod::Hybrid => Strength::Auto.resolve(&model),
         _ => strength,
     };
-    wavelet_chain::<1>(
+    if !wavelet_chain::<1>(
         plane,
         acc,
         (width, height, scales),
@@ -581,17 +620,20 @@ fn denoise_plane_with(
         first_scale,
         &band_left,
         &mut lap,
-    );
+        stop,
+    ) {
+        return Ok(None);
+    }
     plane
         .par_iter_mut()
         .zip(acc.par_iter())
         .for_each(|(v, a)| *v = vst.inverse(*v + a));
-    Ok(DenoiseStats {
+    Ok(Some(DenoiseStats {
         scales,
         nlm: nlm_stats,
         strength,
         ..nothing
-    })
+    }))
 }
 
 /// The patch radius the means take on one plane for `radius` on three
@@ -1650,6 +1692,107 @@ mod tests {
                     DenoiseMethod::Hybrid => 1.4,
                 };
                 assert!(shift[0].abs() <= bound * shift[1].abs(), "{at}");
+            }
+        }
+    }
+
+    /// One plane of [`noisy_scene`], `w` by `h`.
+    fn noisy_plane(w: usize, h: usize, model: &NoiseModel) -> Vec<f32> {
+        let (_, noisy) = noisy_scene(w, h, model, 7);
+        noisy.iter().step_by(3).copied().collect()
+    }
+
+    /// The means' bands go in batches as wide as twice the threads, a
+    /// stop asked between them: the answer is the same to the bit on one
+    /// thread as on eight, and never stopped it is `denoise_plane`'s.
+    #[test]
+    fn a_plane_denoised_in_batches_is_the_same_on_any_threads() {
+        let model = NoiseModel {
+            a: [2e-4; 3],
+            b: [4e-6; 3],
+        };
+        let (w, h) = (160, 700);
+        let plane = noisy_plane(w, h, &model);
+        for method in DenoiseMethod::ALL {
+            let options = DenoiseOptions {
+                method,
+                ..Default::default()
+            };
+            let on = |threads: usize| {
+                let pool = rayon::ThreadPoolBuilder::new()
+                    .num_threads(threads)
+                    .build()
+                    .unwrap();
+                pool.install(|| {
+                    let mut p = plane.clone();
+                    let asked = std::cell::Cell::new(0);
+                    let stats = denoise_plane_until(&mut p, w, h, &model, &options, &|| {
+                        asked.set(asked.get() + 1);
+                        false
+                    })
+                    .unwrap()
+                    .expect("not stopped");
+                    (p, stats.scales, asked.get())
+                })
+            };
+            let (one, scales, asked_one) = on(1);
+            let (eight, _, asked_eight) = on(8);
+            assert!(one == eight, "{method:?}: one thread and eight differ");
+            // The means' batches are fewer on more threads; the wavelets
+            // ask once a scale either way.
+            if method != DenoiseMethod::Wavelets {
+                assert!(
+                    asked_one > asked_eight,
+                    "{method:?}: {asked_one} against {asked_eight}"
+                );
+            }
+            assert!(
+                asked_eight >= scales,
+                "{method:?}: asked {asked_eight}, {scales} scales"
+            );
+            let mut plain = plane.clone();
+            denoise_plane(&mut plain, w, h, &model, &options).unwrap();
+            assert!(plain == one, "{method:?}: not denoise_plane's");
+        }
+    }
+
+    /// Asked to stop, the denoise ends at once with none, in the means
+    /// or in the wavelets, whichever it is in.
+    #[test]
+    fn a_plane_denoise_asked_to_stop_ends_with_none() {
+        let model = NoiseModel {
+            a: [2e-4; 3],
+            b: [4e-6; 3],
+        };
+        let (w, h) = (160, 700);
+        let plane = noisy_plane(w, h, &model);
+        for method in DenoiseMethod::ALL {
+            let options = DenoiseOptions {
+                method,
+                ..Default::default()
+            };
+            for after in [0, 1, 2] {
+                let mut p = plane.clone();
+                // One thread: the means' eight bands in four batches.
+                let pool = rayon::ThreadPoolBuilder::new()
+                    .num_threads(1)
+                    .build()
+                    .unwrap();
+                let (out, asked) = pool.install(|| {
+                    let asked = std::cell::Cell::new(0);
+                    let out = denoise_plane_until(&mut p, w, h, &model, &options, &|| {
+                        asked.set(asked.get() + 1);
+                        asked.get() > after
+                    })
+                    .unwrap();
+                    (out, asked)
+                });
+                assert!(out.is_none(), "{method:?} stopped after {after}");
+                assert_eq!(
+                    asked.get(),
+                    after + 1,
+                    "{method:?}: asked on after it said stop"
+                );
             }
         }
     }

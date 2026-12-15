@@ -874,6 +874,17 @@ pub(crate) struct On<'a> {
     pub frame: &'a RawFrame,
     pub models: &'a mut dyn Models,
     pub cache: &'a mut Cache,
+    /// Asked part way through a stage that can stop there (the profiled
+    /// denoise): whether to give way, the plane left as it was.
+    pub give_way: &'a dyn Fn() -> bool,
+}
+
+/// How a run ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Ran {
+    Whole,
+    /// It gave way part way (`On::give_way`), the plane as it was.
+    GaveWay,
 }
 
 /// The planes a walk made last after the patched picture, and the learned
@@ -1072,7 +1083,7 @@ fn baseline(frame: &RawFrame) -> f32 {
 }
 
 /// `op` on the plane.
-pub(crate) fn run(op: &Op, m: &mut Mono, on: On<'_>) -> Result<(), String> {
+pub(crate) fn run(op: &Op, m: &mut Mono, on: On<'_>) -> Result<Ran, String> {
     match op {
         Op::Prepare(to_grey) => *m = prepare_with(on.frame, to_grey)?,
         // Without its model the picture goes on as it is: the model is
@@ -1098,12 +1109,14 @@ pub(crate) fn run(op: &Op, m: &mut Mono, on: On<'_>) -> Result<(), String> {
             }
         }
         Op::Denoise(d) => {
-            let clean = denoise(m, d, on.models, on.cache);
+            let Some(clean) = denoise(m, d, on.models, on.cache, on.give_way) else {
+                return Ok(Ran::GaveWay);
+            };
             m.noisy = Some(std::mem::replace(&mut m.plane, clean));
         }
         Op::Grain { strength, keep } => {
             let Some(noisy) = m.noisy.take() else {
-                return Ok(());
+                return Ok(Ran::Whole);
             };
             // The learned answer by its blend: the profile's for the ISO
             // at a strength of 50.
@@ -1215,7 +1228,7 @@ pub(crate) fn run(op: &Op, m: &mut Mono, on: On<'_>) -> Result<(), String> {
             }));
         }
     }
-    Ok(())
+    Ok(Ran::Whole)
 }
 
 /// What `op` says of the picture, for the walk's [`Meta`].
@@ -1271,11 +1284,21 @@ impl Lit {
     }
 }
 
-fn denoise(m: &mut Mono, d: &Denoise, models: &mut dyn Models, cache: &mut Cache) -> Arc<Plane> {
-    m.learned = None;
+/// The plane denoised by `d`; none where the profiled denoise gave way
+/// part way (`give_way`), `m` as it was.
+fn denoise(
+    m: &mut Mono,
+    d: &Denoise,
+    models: &mut dyn Models,
+    cache: &mut Cache,
+    give_way: &dyn Fn() -> bool,
+) -> Option<Arc<Plane>> {
     let Some(mode) = learned_mode(d.mode) else {
-        return Arc::new(mono_denoise::profiled(&m.plane, &m.noise, d));
+        let clean = mono_denoise::profiled_until(&m.plane, &m.noise, d, give_way)?;
+        m.learned = None;
+        return Some(Arc::new(clean));
     };
+    m.learned = None;
     // The network has no sliders: those of its stand-in move nothing of it.
     if let Some((of, provider, seconds, made)) = &cache.network
         && *of == mode
@@ -1286,7 +1309,7 @@ fn denoise(m: &mut Mono, d: &Denoise, models: &mut dyn Models, cache: &mut Cache
             seconds: *seconds,
             again: true,
         });
-        return made.plane.clone();
+        return Some(made.plane.clone());
     }
     let started = std::time::Instant::now();
     match models.denoise_mono(mode, &m.plane, &m.noise) {
@@ -1303,13 +1326,13 @@ fn denoise(m: &mut Mono, d: &Denoise, models: &mut dyn Models, cache: &mut Cache
                 seconds,
                 again: false,
             });
-            plane
+            Some(plane)
         }
         Err(why) => {
             tracing::info!("the learned denoise: {why}");
             let fetch = models.mono_to_fetch(mode);
             m.learned = Some(Learned::StoodIn { mode, why, fetch });
-            Arc::new(mono_denoise::profiled(&m.plane, &m.noise, d))
+            Some(Arc::new(mono_denoise::profiled(&m.plane, &m.noise, d)))
         }
     }
 }
