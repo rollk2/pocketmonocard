@@ -124,7 +124,13 @@ fun Editor(model: EditorModel) {
     LaunchedEffect(state.trash) {
         state.trash?.let { trash.launch(IntentSenderRequest.Builder(it).build()) }
     }
-    BackHandler(enabled = !state.inGallery) { model.toGallery() }
+    var about by remember { mutableStateOf(false) }
+    BackHandler(enabled = about) { about = false }
+    BackHandler(enabled = !about && !state.inGallery) { model.toGallery() }
+    if (about) {
+        About(onBack = { about = false })
+        return
+    }
     state.choosing?.takeIf { state.trash == null }?.let { entry ->
         TrashChoice(entry, onChoose = { model.trash(entry, it) }, onCancel = model::cancelTrash)
     }
@@ -138,6 +144,7 @@ fun Editor(model: EditorModel) {
                     color = Color.LightGray,
                 )
                 TextButton(onClick = model::loadGallery) { Text("Refresh") }
+                TextButton(onClick = { about = true }) { Text("About") }
                 TextButton(onClick = { pick.launch(RAW_TYPES) }) { Text("Files") }
             }
             Note(state, model)

@@ -1,0 +1,33 @@
+{{!
+  cargo-about's template for the Rust crates part of THIRD-PARTY-NOTICES:
+  each distinct license text once, and the crates under it by name and
+  version. Triple braces throughout, since this is plain text and not
+  HTML. scripts/android-notices.sh runs it, for Pocket Monocard.
+~}}
+The crates compiled into Pocket Monocard's engine (android-engine,
+for aarch64-linux-android), grouped by the license each is taken
+under. Where a crate offers a choice, the license named is the one
+taken. Each text below is the crate's own file for that license, with
+the copyright lines it carries; where a crate ships none, the
+license's standard text is given, with its placeholders unfilled. The
+notices some crates keep in other files follow the texts. Greycard's,
+Monocard's and Pocket Monocard's own crates are listed under their
+GPL licenses for completeness; LICENSE beside these notices is theirs.
+
+Overview, the number of entries under each license below:
+{{#each overview}}
+  {{{name}}} ({{{id}}}): {{count}}
+{{/each}}
+
+{{#each licenses}}
+================================================================================
+{{{name}}} ({{{id}}})
+
+Used by:
+{{#each used_by}}
+  {{{crate.name}}} {{{crate.version}}}
+{{/each}}
+
+{{{text}}}
+
+{{/each}}

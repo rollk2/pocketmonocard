@@ -1,0 +1,39 @@
+================================================================================
+POCKET MONOCARD
+================================================================================
+
+Pocket Monocard is free software under the GNU General Public License,
+version 3 or later; its source is at
+https://github.com/rollk2/pocketmonocard. The app contains mono-tone's
+film module, which is GPL-3.0-only, so the app as a whole is
+distributed under version 3 of the GPL. Its text is the LICENSE beside
+these notices.
+
+It is built on Monocard (https://github.com/sbusso/monocard), by
+Stéphane Busso, GPL-3.0-or-later, itself built on Greycard
+(https://github.com/jessolmstead/greycard), copyright Jess Olmstead,
+GPL-3.0-or-later. Pocket Monocard is a separate project, not published
+or endorsed by Monocard's or Greycard's authors.
+
+What follows, in order: the app's Android libraries; Monocard's notices
+(the algorithms ported into its crates); the code Greycard ported into
+its own source; and the Rust crates compiled into the app's engine,
+with their license texts.
+
+================================================================================
+1. THE ANDROID LIBRARIES
+================================================================================
+
+  Kotlin standard library, JetBrains, Apache-2.0
+  AndroidX (Activity, Lifecycle, Core) and Jetpack Compose (UI,
+    Foundation, Material 3), The Android Open Source Project,
+    Apache-2.0
+  JNA, Java Native Access (https://github.com/java-native-access/jna),
+    taken under Apache-2.0 of its Apache-2.0 or LGPL-2.1-or-later
+  The engine's Kotlin bindings, written by UniFFI
+    (https://github.com/mozilla/uniffi-rs) from its templates,
+    MPL-2.0
+
+The Apache-2.0 and MPL-2.0 texts are among the crates' license texts
+below.
+

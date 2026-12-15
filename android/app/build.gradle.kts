@@ -16,6 +16,37 @@ android {
         ndk { abiFilters += "arm64-v8a" }
     }
 
+    // The release key, kept out of the repository: its file and password
+    // are Gradle properties (~/.gradle/gradle.properties), §771. A build
+    // without them makes no signed release.
+    val storeFile = providers.gradleProperty("POCKETMONOCARD_STORE_FILE").orNull
+    val storePassword = providers.gradleProperty("POCKETMONOCARD_STORE_PASSWORD").orNull
+    signingConfigs {
+        if (storeFile != null && storePassword != null) {
+            create("release") {
+                this.storeFile = file(storeFile)
+                this.storePassword = storePassword
+                keyAlias = providers.gradleProperty("POCKETMONOCARD_KEY_ALIAS").orNull ?: "pocketmonocard"
+                keyPassword = storePassword
+            }
+        }
+    }
+
+    buildTypes {
+        // Beside the release, never over it: the debug build is another
+        // app, with its own edits (§771).
+        getByName("debug") {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
+        getByName("release") {
+            signingConfig = signingConfigs.findByName("release")
+            // Not shrunk: UniFFI's Kotlin reaches the engine through
+            // JNA, which finds its classes by reflection.
+            isMinifyEnabled = false
+        }
+    }
+
     buildFeatures { compose = true }
 
     compileOptions {

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pocket Monocard's icon (§771): a grey card of seven tonal steps,
+     black to white, in the adaptive icon's safe zone. GPL-3.0-or-later. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <clip-path android:pathData="M36,24H72A3,3 0,0 1,75 27V81A3,3 0,0 1,72 84H36A3,3 0,0 1,33 81V27A3,3 0,0 1,36 24Z" />
+    <path android:fillColor="#0D0D0D" android:pathData="M33.0,24.000H75.0V32.571H33.0Z" />
+    <path android:fillColor="#262626" android:pathData="M33.0,32.571H75.0V41.143H33.0Z" />
+    <path android:fillColor="#454545" android:pathData="M33.0,41.143H75.0V49.714H33.0Z" />
+    <path android:fillColor="#6B6B6B" android:pathData="M33.0,49.714H75.0V58.286H33.0Z" />
+    <path android:fillColor="#949494" android:pathData="M33.0,58.286H75.0V66.857H33.0Z" />
+    <path android:fillColor="#BFBFBF" android:pathData="M33.0,66.857H75.0V75.429H33.0Z" />
+    <path android:fillColor="#EBEBEB" android:pathData="M33.0,75.429H75.0V84.000H33.0Z" />
+</vector>

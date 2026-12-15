@@ -6,3 +6,5 @@ local.properties
 # Made by scripts/android.sh from crates/android-engine.
 app/src/main/jniLibs/
 app/src/main/uniffi/
+# Written by scripts/android-notices.sh for a release (§771).
+app/src/main/assets/
