@@ -191,12 +191,63 @@ impl View {
 pub struct Gpu {
     pub view: View,
     renderer: greycard_viewport::render::Renderer,
+    /// The zoom over the fitted picture's, 1 fitted; and the frame's point
+    /// at the view's centre, in the frame's pixels, none for its middle.
+    zoom: f32,
+    center: Option<(f32, f32)>,
+    /// The last draw's fitted zoom and frame size, which a gesture moves
+    /// from.
+    last: Option<(f32, (f32, f32))>,
 }
+
+/// The most a view shows of a frame's pixel: four view pixels.
+pub const MOST_ZOOM: f32 = 4.0;
 
 impl Gpu {
     pub fn new(view: View) -> Self {
         let renderer = greycard_viewport::render::Renderer::new(&view.device, &view.queue);
-        Self { view, renderer }
+        Self {
+            view,
+            renderer,
+            zoom: 1.0,
+            center: None,
+            last: None,
+        }
+    }
+
+    /// Whether the view shows more than the fitted picture.
+    pub fn zoomed(&self) -> bool {
+        self.zoom > 1.0
+    }
+
+    /// Back to the fitted picture.
+    pub fn fit(&mut self) {
+        self.zoom = 1.0;
+        self.center = None;
+    }
+
+    /// A pinch and a drag: the zoom times `scale` about `focus`, a point
+    /// of the view in pixels from its centre, which keeps the frame's
+    /// point under it, then the picture moved by `pan` view pixels. False
+    /// before a first draw.
+    pub fn gesture(&mut self, scale: f32, focus: (f32, f32), pan: (f32, f32)) -> bool {
+        let Some((fit, size)) = self.last else {
+            return false;
+        };
+        let center = self.center.unwrap_or((size.0 / 2.0, size.1 / 2.0));
+        let (zoom, center) = zoomed_about(fit, self.zoom, center, scale, focus, pan);
+        self.zoom = zoom;
+        self.center = Some(center);
+        true
+    }
+
+    fn held(&self, zoom: f32, size: (f32, f32)) -> (f32, f32) {
+        let view = (
+            self.view.config.width as f32,
+            self.view.config.height as f32,
+        );
+        let want = self.center.unwrap_or((size.0 / 2.0, size.1 / 2.0));
+        held(want, zoom, size, view)
     }
 
     /// `frame` under `edit`, fitted to the view and shown: the seconds it
@@ -215,13 +266,17 @@ impl Gpu {
         let g = &edit.geometry;
         let shown = g.frame(w, h, camera);
         let (vw, vh) = (self.view.config.width, self.view.config.height);
-        let zoom = (vw as f32 / shown.size.0)
+        let fit = (vw as f32 / shown.size.0)
             .min(vh as f32 / shown.size.1)
             .min(1.0);
+        self.last = Some((fit, shown.size));
+        let zoom = fit * self.zoom;
+        let center = self.held(zoom, shown.size);
+        self.center = (self.zoom > 1.0).then_some(center);
         let look = Look {
             zoom,
             pixel: 1.0,
-            center: (shown.size.0 / 2.0, shown.size.1 / 2.0),
+            center,
             matrix: g.matrix(),
             persp: g.perspective(w, h),
             plane: g.plane_size(w, h),
@@ -245,11 +300,59 @@ impl Gpu {
         );
         self.view.queue.submit([encoder.finish()]);
         self.view.queue.present(out);
-        let fitted = |v: f32| (v * zoom).round() as u32;
+        // On the view, the picture's size at its zoom, held to the view.
+        let fitted = |v: f32, view: u32| ((v * zoom).round() as u32).min(view);
         Ok((
             started.elapsed().as_secs_f64(),
-            fitted(shown.size.0),
-            fitted(shown.size.1),
+            fitted(shown.size.0, vw),
+            fitted(shown.size.1, vh),
         ))
     }
+}
+
+/// A pinch about `focus` (view pixels from the view's centre) by `scale`,
+/// then a drag of `pan` view pixels, on a view at `zoom` over the fitted
+/// zoom `fit` with the frame's point `center` at its middle: the new
+/// zoom, held between fitted and [`MOST_ZOOM`], and the new centre, which
+/// keeps the frame's point under the focus where it was.
+pub fn zoomed_about(
+    fit: f32,
+    zoom: f32,
+    center: (f32, f32),
+    scale: f32,
+    focus: (f32, f32),
+    pan: (f32, f32),
+) -> (f32, (f32, f32)) {
+    let before = fit * zoom;
+    let most = (MOST_ZOOM / fit).max(1.0);
+    let scale = if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    };
+    let zoom = (zoom * scale).clamp(1.0, most);
+    let after = fit * zoom;
+    let under = (center.0 + focus.0 / before, center.1 + focus.1 / before);
+    (
+        zoom,
+        (
+            under.0 - focus.0 / after - pan.0 / after,
+            under.1 - focus.1 / after - pan.1 / after,
+        ),
+    )
+}
+
+/// The centre a view of `view` pixels can take at `zoom` over a frame of
+/// `size`, wanting `want`: the picture held over the view along an axis
+/// where it is larger, centred where it is not.
+pub fn held(want: (f32, f32), zoom: f32, size: (f32, f32), view: (f32, f32)) -> (f32, f32) {
+    let axis = |c: f32, len: f32, view: f32| {
+        let half = view / 2.0 / zoom;
+        if len <= 2.0 * half {
+            len / 2.0
+        } else {
+            c.clamp(half, len - half)
+        }
+    };
+    (axis(want.0, size.0, view.0), axis(want.1, size.1, view.1))
 }

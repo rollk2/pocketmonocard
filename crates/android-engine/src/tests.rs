@@ -307,6 +307,37 @@ fn an_edit_is_known_by_its_key_and_forgotten_with_its_document() {
     remove_dir_retry(&dir);
 }
 
+#[test]
+fn a_pinch_keeps_the_point_under_the_fingers_and_the_picture_on_the_view() {
+    // A 6000 by 4000 frame fitted to a 1000 by 1000 view: a sixth.
+    let (fit, size, screen) = (1000.0 / 6000.0, (6000.0, 4000.0), (1000.0, 1000.0));
+    let middle = (3000.0, 2000.0);
+    let focus = (300.0, -200.0);
+    let (zoom, center) = view::zoomed_about(fit, 1.0, middle, 2.0, focus, (0.0, 0.0));
+    assert_eq!(zoom, 2.0);
+    let under =
+        |zoom: f32, c: (f32, f32)| (c.0 + focus.0 / (fit * zoom), c.1 + focus.1 / (fit * zoom));
+    let (a, b) = (under(1.0, middle), under(zoom, center));
+    assert!((a.0 - b.0).abs() < 1e-2 && (a.1 - b.1).abs() < 1e-2);
+    // Held to four view pixels a frame pixel at most, and fitted at least.
+    let (most, _) = view::zoomed_about(fit, 1.0, middle, 100.0, (0.0, 0.0), (0.0, 0.0));
+    assert_eq!(most * fit, view::MOST_ZOOM);
+    let (least, _) = view::zoomed_about(fit, 2.0, middle, 0.1, (0.0, 0.0), (0.0, 0.0));
+    assert_eq!(least, 1.0);
+    // A drag past the edge is held there; a frame smaller than the view
+    // along an axis is centred on it.
+    let z = fit * 4.0;
+    assert_eq!(view::held((-500.0, 2000.0), z, size, screen).0, 750.0);
+    assert_eq!(
+        view::held((3000.0, 9000.0), z, size, screen).1,
+        4000.0 - 750.0
+    );
+    assert_eq!(
+        view::held((10.0, 10.0), fit, size, screen),
+        (3000.0, 2000.0)
+    );
+}
+
 /// The whole round on a real raw: `MONOCARD_DNG` names a monochrome DNG.
 #[test]
 #[ignore]

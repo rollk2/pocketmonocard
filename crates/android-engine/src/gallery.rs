@@ -29,5 +29,6 @@ pub fn thumbnail(path: String, size: u32) -> Result<Picture, EngineError> {
         exact: false,
         loupe: false,
         on_view: false,
+        zoomed: false,
     })
 }

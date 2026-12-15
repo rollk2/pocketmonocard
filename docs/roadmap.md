@@ -922,7 +922,6 @@ under its edit (§753).
 
 - [ ] The stock viewport's nine tests that fail on Adreno, the random
       edits and the output sharpen among them (§754)
-- [ ] Pinch zoom and pan on the GPU view, which stays fitted (§762)
 - [ ] The profiled denoise given up part way, a flag looked at between
       its tiles, for a walk passed by an edit of other steps (§760)
 - [ ] Color raws developed in grey through a filter, as Monocard does,

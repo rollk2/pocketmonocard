@@ -19,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
@@ -176,7 +177,7 @@ fun Editor(model: EditorModel) {
             if (state.info != null) GpuView(model)
             when {
                 loupe != null && state.loupeOn -> LoupePicture(loupe, onFit = model::fit)
-                state.onView -> ViewGestures(state.viewSize, onLoupe = model::loupeAt)
+                state.onView -> ViewGestures(state.viewSize, state.zoomed, model)
                 state.picture != null -> Box(Modifier.fillMaxSize().background(Color.Black)) {
                     ZoomablePicture(state.picture!!, onLoupe = model::loupeAt)
                 }
@@ -496,23 +497,40 @@ private fun GpuView(model: EditorModel) {
     )
 }
 
-/** Over the GPU view: a double tap puts the loupe on the point of the
- *  picture under it, the picture `size` and centred in the view. */
+/** Over the GPU view: a pinch zooms about the fingers and a drag moves
+ *  the picture (§763); a double tap goes back to the fitted picture when
+ *  zoomed, and puts the loupe on the point tapped when not, the picture
+ *  `size` and centred in the view. */
 @Composable
-private fun ViewGestures(size: Pair<Int, Int>, onLoupe: (Float, Float) -> Unit) {
+private fun ViewGestures(size: Pair<Int, Int>, zoomed: Boolean, model: EditorModel) {
     var box by remember { mutableStateOf(IntSize.Zero) }
     Box(
         Modifier
             .fillMaxSize()
             .onSizeChanged { box = it }
-            .pointerInput(size) {
+            // The double tap's detector outside the pinch's: a modifier
+            // nearer the content sees a touch first, and the tap's own
+            // takes the first touch down, after which the pinch's gives
+            // the gesture up. The pinch takes a touch only once fingers
+            // move, so a still double tap still reaches the tap's.
+            .pointerInput(size, zoomed) {
                 detectTapGestures(onDoubleTap = { tap ->
+                    if (zoomed) {
+                        model.fitView()
+                        return@detectTapGestures
+                    }
                     val (w, h) = size.first.toFloat() to size.second.toFloat()
                     if (w <= 0f || h <= 0f) return@detectTapGestures
                     val x = (tap.x - (box.width - w) / 2) / w
                     val y = (tap.y - (box.height - h) / 2) / h
-                    if (x in 0f..1f && y in 0f..1f) onLoupe(x, y)
+                    if (x in 0f..1f && y in 0f..1f) model.loupeAt(x, y)
                 })
+            }
+            .pointerInput(Unit) {
+                detectTransformGestures { centroid, pan, zoom, _ ->
+                    val focus = (centroid.x - box.width / 2f) to (centroid.y - box.height / 2f)
+                    model.viewGesture(zoom, focus, pan.x to pan.y)
+                }
             },
     )
 }

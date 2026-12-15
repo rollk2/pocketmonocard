@@ -64,6 +64,8 @@ data class EditorState(
      *  there, centred in the view. */
     val onView: Boolean = false,
     val viewSize: Pair<Int, Int> = 0 to 0,
+    /** The GPU view zoomed past the fitted picture (§763). */
+    val zoomed: Boolean = false,
 )
 
 /** A control moved (`record` false) or let go (`record` true): a value
@@ -96,6 +98,17 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val panels = withContext(engineThread) { engine.panels() }
             _state.update { it.copy(panels = panels) }
+            launch {
+                for (signal in pinched) {
+                    val p = synchronized(this@EditorModel) { pinch.also { pinch = null } } ?: continue
+                    val drawn = withContext(engineThread) {
+                        runCatching {
+                            engine.viewGesture(p.scale, p.focus.first, p.focus.second, p.pan.first, p.pan.second)
+                        }.getOrNull()
+                    }
+                    if (drawn != null) show(drawn, null, null)
+                }
+            }
             for (first in moves) {
                 // Of moves in a row only the last is shown; one let go is
                 // always recorded, in order.
@@ -288,6 +301,35 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
         moves.trySend(Move("curve", null, record = true, points = points))
     }
 
+    /** A pinch and a drag not yet drawn: their product of scales, the
+     *  last focus, and the sum of pans. Drawn one at a time, the newest
+     *  gathering what came meanwhile. */
+    private data class Pinch(val scale: Float, val focus: Pair<Float, Float>, val pan: Pair<Float, Float>)
+    private var pinch: Pinch? = null
+    private val pinched = Channel<Unit>(Channel.CONFLATED)
+
+    /** A pinch about `focus` (view pixels from its centre) by `scale`,
+     *  and a drag by `pan`, on the GPU view (§763). */
+    fun viewGesture(scale: Float, focus: Pair<Float, Float>, pan: Pair<Float, Float>) {
+        synchronized(this) {
+            val p = pinch
+            pinch = if (p == null) {
+                Pinch(scale, focus, pan)
+            } else {
+                Pinch(p.scale * scale, focus, (p.pan.first + pan.first) to (p.pan.second + pan.second))
+            }
+        }
+        pinched.trySend(Unit)
+    }
+
+    /** The GPU view back to the fitted picture. */
+    fun fitView() {
+        viewModelScope.launch {
+            val p = withContext(engineThread) { runCatching { engine.fitView() }.getOrNull() }
+            if (p != null) show(p, null, null)
+        }
+    }
+
     /** The GPU view's window, while its surface is up. */
     private var window = 0L
 
@@ -427,6 +469,7 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
                 it.copy(
                     onView = true,
                     viewSize = p.width.toInt() to p.height.toInt(),
+                    zoomed = p.zoomed,
                     loupeOn = false,
                     exact = true,
                     info = info ?: it.info,

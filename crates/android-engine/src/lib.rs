@@ -81,6 +81,8 @@ pub struct Picture {
     pub loupe: bool,
     /// Drawn on the app's GPU view (§762), not in `rgba`, which is empty.
     pub on_view: bool,
+    /// On the GPU view, zoomed past the fitted picture (§763).
+    pub zoomed: bool,
 }
 
 #[derive(uniffi::Record, Debug, Clone)]
@@ -243,6 +245,7 @@ impl Session {
             exact: true,
             loupe: true,
             on_view: false,
+            zoomed: false,
         })
     }
 
@@ -311,6 +314,7 @@ impl Session {
             exact: false,
             loupe: false,
             on_view: false,
+            zoomed: false,
         })
     }
 
@@ -340,6 +344,7 @@ impl Session {
             exact: true,
             loupe: false,
             on_view: false,
+            zoomed: false,
         })
     }
 
@@ -541,6 +546,44 @@ impl Engine {
     /// The view's surface let go, before the app gives its window back.
     pub fn detach_view(&self) {
         *self.gpu.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    }
+
+    /// A pinch and a drag on the GPU view (§763): the zoom times `scale`
+    /// about `(focus_x, focus_y)`, view pixels from its centre, then the
+    /// picture moved by `(pan_x, pan_y)` view pixels; the frame drawn so.
+    /// None where the GPU view does not show the frame.
+    pub fn view_gesture(
+        &self,
+        scale: f32,
+        focus_x: f32,
+        focus_y: f32,
+        pan_x: f32,
+        pan_y: f32,
+    ) -> Result<Option<Picture>> {
+        self.with(|s| {
+            let moved = self
+                .gpu
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .as_mut()
+                .is_some_and(|g| g.gesture(scale, (focus_x, focus_y), (pan_x, pan_y)));
+            if !moved {
+                return Ok(None);
+            }
+            let edit = s.edit().clone();
+            self.on_gpu(s, &edit).transpose()
+        })
+    }
+
+    /// The GPU view back to the fitted picture, and drawn so.
+    pub fn fit_view(&self) -> Result<Option<Picture>> {
+        self.with(|s| {
+            if let Some(g) = self.gpu.lock().unwrap_or_else(|p| p.into_inner()).as_mut() {
+                g.fit();
+            }
+            let edit = s.edit().clone();
+            self.on_gpu(s, &edit).transpose()
+        })
     }
 
     /// The open frame drawn on the GPU view, where its full develop is
@@ -795,18 +838,18 @@ impl Engine {
         let g = gpu.as_mut()?;
         let (_, made) = s.developed.as_ref()?;
         let frame = made.mono.as_ref()?;
-        Some(
-            g.draw(frame, edit, made.camera)
-                .map(|(seconds, width, height)| Picture {
-                    width,
-                    height,
-                    rgba: Vec::new(),
-                    seconds,
-                    exact: true,
-                    loupe: false,
-                    on_view: true,
-                }),
-        )
+        let drawn = g.draw(frame, edit, made.camera);
+        let zoomed = g.zoomed();
+        Some(drawn.map(|(seconds, width, height)| Picture {
+            width,
+            height,
+            rgba: Vec::new(),
+            seconds,
+            exact: true,
+            loupe: false,
+            on_view: true,
+            zoomed,
+        }))
     }
 
     /// `edit` on the GPU view where it can be, else as `cpu` makes it.
