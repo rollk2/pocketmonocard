@@ -27,9 +27,11 @@ use mono_core::MonoEdit;
 use mono_look::looks::{self, Look};
 
 pub mod controls;
+pub mod loupe;
 pub mod panels;
 
 pub use controls::Controls;
+pub use loupe::Point;
 pub use panels::{PanelInfo, RowInfo, Value};
 
 uniffi::setup_scaffolding!();
@@ -70,6 +72,8 @@ pub struct Picture {
     /// changes the develop is under way: no profiled denoise and no
     /// capture sharpen, and binned before the finish.
     pub exact: bool,
+    /// The loupe's region at full size (§756), not the whole frame.
+    pub loupe: bool,
 }
 
 #[derive(uniffi::Record, Debug, Clone)]
@@ -122,6 +126,10 @@ struct Session {
     sidecar_path: PathBuf,
     /// The last develop and the steps it walked.
     developed: Option<(Steps, FinishInput)>,
+    /// Where the loupe is, while it is on.
+    loupe: Option<Point>,
+    /// The loupe's last develop: its region, its steps, and what it made.
+    loupe_developed: Option<(greycard_core::raw::Rect, Steps, FinishInput)>,
 }
 
 impl Session {
@@ -146,9 +154,55 @@ impl Session {
         Ok(&self.developed.as_ref().expect("developed").1)
     }
 
+    /// The current edit's picture: the loupe's while it is on, else the
+    /// whole frame's.
     fn picture(&mut self) -> Result<Picture> {
         let edit = self.edit().clone();
-        self.picture_of(&edit)
+        self.shown(&edit)
+    }
+
+    fn shown(&mut self, edit: &Edit) -> Result<Picture> {
+        match self.loupe {
+            Some(at) => self.loupe_picture(edit, at),
+            None => self.picture_of(edit),
+        }
+    }
+
+    /// `edit` on the loupe's region at `at`, at full size: developed
+    /// alone, and again only where its steps or its region change.
+    fn loupe_picture(&mut self, edit: &Edit, at: Point) -> Result<Picture> {
+        let started = Instant::now();
+        let region = loupe::region(&self.frame, at);
+        let frame = Arc::new(loupe::narrowed(&self.frame, region));
+        let purpose = Purpose::Export(Box::default());
+        let steps = stages(edit, &purpose, &Input::Raw(frame.clone()).facts(0), None);
+        let kept = self
+            .loupe_developed
+            .as_ref()
+            .is_some_and(|(r, s, _)| *r == region && *s == steps);
+        if !kept {
+            self.loupe_developed = None;
+            let made = mono::develop(frame, edit, None)?;
+            self.loupe_developed = Some((region, steps, made));
+        }
+        let made = &self.loupe_developed.as_ref().expect("developed").2;
+        let rendered = finish::render(
+            &WorkingImage::new(0, 0),
+            edit,
+            made,
+            &mono::preview_settings(None),
+        )
+        .map_err(failed)?;
+        let rgb = mono::preview(rendered)?;
+        let (width, height, rgb) = loupe::cut(rgb.as_raw(), rgb.width(), rgb.height());
+        Ok(Picture {
+            width,
+            height,
+            rgba: rgba(&rgb),
+            seconds: started.elapsed().as_secs_f64(),
+            exact: true,
+            loupe: true,
+        })
     }
 
     /// The edit with control `id` of the develop's panels at `value`.
@@ -198,6 +252,7 @@ impl Session {
             rgba: rgba(&big.rgb),
             seconds: started.elapsed().as_secs_f64(),
             exact: false,
+            loupe: false,
         })
     }
 
@@ -225,6 +280,7 @@ impl Session {
             rgba: rgba(rgb.as_raw()),
             seconds: started.elapsed().as_secs_f64(),
             exact: true,
+            loupe: false,
         })
     }
 
@@ -337,6 +393,8 @@ impl Engine {
             sidecar,
             sidecar_path,
             developed: None,
+            loupe: None,
+            loupe_developed: None,
         };
         let info = session.info(&self.looks);
         *self.open.lock().expect("open") = Some(session);
@@ -370,6 +428,19 @@ impl Engine {
         })
     }
 
+    /// The loupe on at `at` (§756), or off for none: every picture after
+    /// is the region's at full size until it is off again, and a step
+    /// recorded meanwhile develops the region alone.
+    pub fn set_loupe(&self, at: Option<Point>) -> Result<Picture> {
+        self.with(|s| {
+            s.loupe = at;
+            if at.is_none() {
+                s.loupe_developed = None;
+            }
+            s.picture()
+        })
+    }
+
     /// The develop's panels, in pipeline order.
     pub fn panels(&self) -> Vec<PanelInfo> {
         panels::panels()
@@ -387,10 +458,10 @@ impl Engine {
     pub fn preview_value(&self, id: String, value: Value) -> Result<Picture> {
         self.with(|s| {
             let edit = s.with_value(&id, &value)?;
-            if s.kept_for(&edit) {
-                s.picture_of(&edit)
-            } else {
-                s.reduced_picture(&edit)
+            match s.loupe {
+                Some(at) => s.loupe_picture(&edit, at),
+                None if s.kept_for(&edit) => s.picture_of(&edit),
+                None => s.reduced_picture(&edit),
             }
         })
     }

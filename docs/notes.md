@@ -767,3 +767,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§753. Pocket Monocard: the app's shape](notes/753-pocket-monocard-the-apps-shape.md) (2026-12-14)
 - [§754. The viewport shader on Adreno](notes/754-the-viewport-shader-on-adreno.md) (2026-12-14)
 - [§755. The develop's panels in the app](notes/755-the-develops-panels-in-the-app.md) (2026-12-15)
+- [§756. The loupe: a region developed alone](notes/756-the-loupe-a-region-developed-alone.md) (2026-12-15)

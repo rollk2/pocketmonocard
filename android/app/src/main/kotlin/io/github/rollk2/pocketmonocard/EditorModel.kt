@@ -17,6 +17,7 @@ import io.github.rollk2.pocketmonocard.engine.Engine
 import io.github.rollk2.pocketmonocard.engine.FrameInfo
 import io.github.rollk2.pocketmonocard.engine.PanelInfo
 import io.github.rollk2.pocketmonocard.engine.Picture
+import io.github.rollk2.pocketmonocard.engine.Point
 import io.github.rollk2.pocketmonocard.engine.RowInfo
 import io.github.rollk2.pocketmonocard.engine.Value
 import java.io.File
@@ -37,6 +38,9 @@ data class EditorState(
     val picture: Bitmap? = null,
     /** False while the picture is the reduced develop's. */
     val exact: Boolean = true,
+    /** The loupe's region at 1:1 (§756), and whether it is the one shown. */
+    val loupe: Bitmap? = null,
+    val loupeOn: Boolean = false,
     val panels: List<PanelInfo> = emptyList(),
     val rows: Map<String, List<RowInfo>> = emptyMap(),
     val busy: String? = null,
@@ -177,6 +181,18 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
         moves.trySend(Move(id, value, record = true))
     }
 
+    /** The loupe on the point at `x`, `y` of the whole picture. */
+    fun loupeAt(x: Float, y: Float) {
+        _state.update { it.copy(busy = "Developing at 100%") }
+        step { engine.setLoupe(Point(x, y)) }
+    }
+
+    /** Back to the whole frame, developed in full under the edit. */
+    fun fit() {
+        _state.update { it.copy(busy = "Developing the whole frame") }
+        step { engine.setLoupe(null) }
+    }
+
     fun undo() = step { engine.undo() }
 
     fun redo() = step { engine.redo() }
@@ -186,7 +202,10 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
             val result = withContext(engineThread) {
                 runCatching { call()?.let { Triple(it, engine.info(), rowsNow()) } }
             }
-            result.getOrNull()?.let { (p, info, rows) -> show(p, info, rows) }
+            result.fold(
+                { it?.let { (p, info, rows) -> show(p, info, rows) } ?: _state.update { s -> s.copy(busy = null) } },
+                { e -> _state.update { it.copy(busy = null, message = e.message) } },
+            )
         }
     }
 
@@ -221,7 +240,9 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
         bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(p.rgba))
         _state.update {
             it.copy(
-                picture = bitmap,
+                picture = if (p.loupe) it.picture else bitmap,
+                loupe = if (p.loupe) bitmap else it.loupe,
+                loupeOn = p.loupe,
                 exact = p.exact,
                 info = info ?: it.info,
                 rows = rows ?: it.rows,

@@ -924,9 +924,8 @@ under its edit (§753).
       edits and the output sharpen among them (§754)
 - [ ] The mono viewport on the GPU in the app, in place of the CPU
       finish at 2048 (§753)
-- [ ] The reopen under the edit checked on the phone (§753)
-- [ ] The denoise seen on the phone in a second or two, not a full
-      develop of 12 to 23 s (§755)
+- [ ] The loupe's denoise held to the whole frame's: the scale count
+      and the variances by scale taken from the whole plane (§756)
 - [ ] The tone curve and the contrast equalizer's scales drawn in the
       app, the two panel rows it leaves out (§755)
 - [ ] The crash reported to Qualcomm with the smallest cut's SPIR-V

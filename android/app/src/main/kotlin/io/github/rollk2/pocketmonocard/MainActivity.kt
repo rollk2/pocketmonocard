@@ -11,6 +11,7 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
@@ -51,7 +52,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.rollk2.pocketmonocard.engine.RowInfo
 import io.github.rollk2.pocketmonocard.engine.Value
@@ -97,8 +101,19 @@ fun Editor(model: EditorModel) {
             TextButton(onClick = model::export, enabled = info != null && state.busy == null) { Text("Export") }
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            state.picture?.let { ZoomablePicture(it) }
-                ?: Button(onClick = { pick.launch(RAW_TYPES) }) { Text("Open a DNG") }
+            val loupe = state.loupe
+            when {
+                loupe != null && state.loupeOn -> LoupePicture(loupe, onFit = model::fit)
+                state.picture != null -> ZoomablePicture(state.picture!!, onLoupe = model::loupeAt)
+                state.busy == null -> Button(onClick = { pick.launch(RAW_TYPES) }) { Text("Open a DNG") }
+            }
+            if (state.picture != null) {
+                TextButton(
+                    onClick = { if (state.loupeOn) model.fit() else model.loupeAt(0.5f, 0.5f) },
+                    modifier = Modifier.align(Alignment.TopEnd),
+                    enabled = state.busy == null,
+                ) { Text(if (state.loupeOn) "Fit" else "100%") }
+            }
             state.busy?.let {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator()
@@ -118,10 +133,13 @@ fun Editor(model: EditorModel) {
     }
 }
 
+/** The whole frame, pinch to zoom; a double tap puts the loupe on the
+ *  point tapped. */
 @Composable
-private fun ZoomablePicture(bitmap: android.graphics.Bitmap) {
+private fun ZoomablePicture(bitmap: android.graphics.Bitmap, onLoupe: (Float, Float) -> Unit) {
     var scale by remember(bitmap.width, bitmap.height) { mutableFloatStateOf(1f) }
     var offset by remember(bitmap.width, bitmap.height) { mutableStateOf(Offset.Zero) }
+    var box by remember { mutableStateOf(IntSize.Zero) }
     val zoom = rememberTransformableState { by, pan, _ ->
         scale = (scale * by).coerceIn(1f, 8f)
         offset = if (scale == 1f) Offset.Zero else offset + pan
@@ -132,6 +150,19 @@ private fun ZoomablePicture(bitmap: android.graphics.Bitmap) {
         contentScale = ContentScale.Fit,
         modifier = Modifier
             .fillMaxSize()
+            .onSizeChanged { box = it }
+            .pointerInput(bitmap.width, bitmap.height) {
+                detectTapGestures(onDoubleTap = { tap ->
+                    // The tap through the zoom, then on the picture as fitted.
+                    val centre = Offset(box.width / 2f, box.height / 2f)
+                    val at = (tap - centre - offset) / scale + centre
+                    val fit = minOf(box.width / bitmap.width.toFloat(), box.height / bitmap.height.toFloat())
+                    val (w, h) = bitmap.width * fit to bitmap.height * fit
+                    val x = (at.x - (box.width - w) / 2) / w
+                    val y = (at.y - (box.height - h) / 2) / h
+                    if (x in 0f..1f && y in 0f..1f) onLoupe(x, y)
+                })
+            }
             .transformable(zoom)
             .graphicsLayer(
                 scaleX = scale,
@@ -167,6 +198,7 @@ private fun Tools(state: EditorState, model: EditorModel) {
         Text(
             buildString {
                 state.seconds?.let { append("preview in %.2f s".format(it)) }
+                if (state.loupeOn) append(" · 100%, the region alone")
                 if (!state.exact) append(" · reduced, developing on release")
             },
             Modifier.padding(horizontal = 16.dp),
@@ -250,4 +282,17 @@ private fun snap(row: RowInfo, v: Float): Float {
     if (row.step <= 0f) return v
     val steps = Math.round((v - row.min) / row.step)
     return (row.min + steps * row.step).coerceIn(row.min, row.max)
+}
+
+/** The loupe's region at 1:1; a double tap goes back to the whole. */
+@Composable
+private fun LoupePicture(bitmap: android.graphics.Bitmap, onFit: () -> Unit) {
+    Image(
+        bitmap.asImageBitmap(),
+        contentDescription = null,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { onFit() }) },
+    )
 }

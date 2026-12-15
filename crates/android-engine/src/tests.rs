@@ -183,6 +183,36 @@ fn a_control_is_set_by_id_held_to_its_range_and_an_unknown_one_refused() {
     assert!(panels::describe(&edit, &moved).is_some());
 }
 
+#[test]
+fn a_point_shown_turned_is_found_on_the_picture_before_the_turn() {
+    use greycard_core::raw::Orientation::*;
+    let p = Point { x: 0.2, y: 0.1 };
+    let at = |o| {
+        let q = loupe::unturned(p, o);
+        ((q.x * 10.0).round() as i32, (q.y * 10.0).round() as i32)
+    };
+    assert_eq!(at(Normal), (2, 1));
+    assert_eq!(at(Rotate180), (8, 9));
+    assert_eq!(at(Rotate270), (9, 2));
+    assert_eq!(at(Rotate90), (1, 8));
+    assert_eq!(at(FlipHorizontal), (8, 1));
+}
+
+#[test]
+fn the_loupes_middle_is_cut_from_its_margin() {
+    let side = loupe::SIDE as u32 + 2 * loupe::MARGIN as u32;
+    let rgb: Vec<u8> = (0..side * side)
+        .flat_map(|i| {
+            let (x, y) = (i % side, i / side);
+            [x as u8, y as u8, 0]
+        })
+        .collect();
+    let (w, h, cut) = loupe::cut(&rgb, side, side);
+    assert_eq!((w, h), (loupe::SIDE as u32, loupe::SIDE as u32));
+    assert_eq!(cut.len(), (w * h * 3) as usize);
+    assert_eq!(&cut[..2], &[loupe::MARGIN as u8, loupe::MARGIN as u8]);
+}
+
 /// The whole round on a real raw: `MONOCARD_DNG` names a monochrome DNG.
 #[test]
 #[ignore]
@@ -245,6 +275,23 @@ fn a_raw_opens_edits_undoes_exports_and_reopens_under_its_edit() {
     let undone = engine.undo().unwrap().expect("the local contrast to undo");
     assert!(undone.exact);
     engine.redo().unwrap().expect("and to redo");
+
+    let near = engine.set_loupe(Some(Point { x: 0.5, y: 0.5 })).unwrap();
+    assert!(near.loupe);
+    assert_eq!(
+        (near.width, near.height),
+        (loupe::SIDE as u32, loupe::SIDE as u32)
+    );
+    let denoise = Value::Choice {
+        name: "Wavelet".into(),
+    };
+    let moved = engine.set_value("denoise.mode".into(), denoise).unwrap();
+    assert!(
+        moved.loupe,
+        "a step under the loupe develops the region alone"
+    );
+    let whole = engine.set_loupe(None).unwrap();
+    assert!(!whole.loupe && whole.exact);
 
     let out = dir.join("out.jpg");
     let exported = engine.export(out.to_string_lossy().into_owned()).unwrap();
