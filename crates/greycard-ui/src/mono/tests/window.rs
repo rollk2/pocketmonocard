@@ -116,3 +116,41 @@ fn nothing_greycards_window_binds_is_left_unbound() {
     let stale: Vec<_> = DROPPED.iter().filter(|n| !ours.contains(**n)).collect();
     assert!(stale.is_empty(), "listed and bound after all: {stale:?}");
 }
+
+/// The chords `text` compares the pressed one with.
+fn chords(text: &str) -> BTreeSet<String> {
+    let mark = "chord == \"";
+    text.match_indices(mark)
+        .filter_map(|(at, _)| {
+            let rest = &text[at + mark.len()..];
+            rest.find('"').map(|end| rest[..end].to_string())
+        })
+        .collect()
+}
+
+/// The chords of Greycard's window that Monocard's leaves out, on purpose:
+/// none. W, the white balance pipette's, and S, the color proof's, are
+/// taken and do nothing, so neither falls through to another key.
+const DROPPED_CHORDS: [&str; 0] = [];
+
+/// Every chord Greycard's key handler takes, Monocard's takes too, or the
+/// list above names it; and Monocard's takes no chord of its own, so the
+/// table of `keys.rs` and the keys sheet are true of both. Its views' keys
+/// (A, B, S, Z, C) are `Mono.key`'s, ahead of the chords.
+#[test]
+fn the_window_takes_the_chords_greycards_takes() {
+    let (stock, ours) = (chords(&stock()), chords(crate::APP_SLINT));
+    let lost: Vec<_> = stock
+        .difference(&ours)
+        .filter(|c| !DROPPED_CHORDS.contains(&c.as_str()))
+        .collect();
+    assert!(lost.is_empty(), "not taken by Monocard's window: {lost:?}");
+    let own: Vec<_> = ours.difference(&stock).collect();
+    assert!(own.is_empty(), "taken by Monocard's window alone: {own:?}");
+    let stale: Vec<_> = DROPPED_CHORDS
+        .iter()
+        .filter(|c| ours.contains(**c))
+        .collect();
+    assert!(stale.is_empty(), "listed and taken after all: {stale:?}");
+    assert!(stock.len() > 60, "the scan found {}", stock.len());
+}
