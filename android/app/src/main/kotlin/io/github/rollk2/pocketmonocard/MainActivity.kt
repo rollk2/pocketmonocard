@@ -578,7 +578,7 @@ private fun ViewGestures(
                     val down = awaitFirstDown(requireUnconsumed = false)
                     var at = down.position
                     var painting = false
-                    while (true) {
+                    try { while (true) {
                         val event = awaitPointerEvent()
                         if (!painting && event.changes.size > 1) return@awaitEachGesture
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -593,9 +593,11 @@ private fun ViewGestures(
                         cursor = at
                         change.consume()
                         model.strokeTo(at.x, at.y)
+                    } } finally {
+                        // Ended however the gesture ends, as a handle's drag.
+                        cursor = null
+                        if (painting) model.endStroke()
                     }
-                    cursor = null
-                    if (painting) model.endStroke()
                 }
             }
             // A mask's handle, nearest the content so it sees a touch
@@ -615,15 +617,22 @@ private fun ViewGestures(
                         ?: return@awaitEachGesture
                     down.consume()
                     var at = down.position
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) break
-                        at = change.position
-                        change.consume()
-                        model.dragMask(mask, near.index, at.x, at.y, record = false)
+                    // Recorded however the gesture ends: a detector
+                    // cancelled under the finger (the view composed again)
+                    // would leave the mask moved and never recorded, and
+                    // no full develop asked after it (§768).
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            at = change.position
+                            change.consume()
+                            model.dragMask(mask, near.index, at.x, at.y, record = false)
+                        }
+                    } finally {
+                        model.dragMask(mask, near.index, at.x, at.y, record = true)
                     }
-                    model.dragMask(mask, near.index, at.x, at.y, record = true)
                 }
             },
     ) {

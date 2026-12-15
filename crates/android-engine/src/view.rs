@@ -192,7 +192,10 @@ pub struct Gpu {
     pub view: View,
     renderer: greycard_viewport::render::Renderer,
     /// The zoom over the fitted picture's, 1 fitted; and the frame's point
-    /// at the view's centre, in the frame's pixels, none for its middle.
+    /// at the view's centre, as fractions of the frame's size, none for
+    /// its middle. Fractions, not pixels: the reduced develop's frame is
+    /// half the full one's, and a view drawn from one then the other
+    /// keeps its place (§768).
     zoom: f32,
     center: Option<(f32, f32)>,
     /// The last draw's fitted zoom and frame size, which a gesture moves
@@ -205,12 +208,8 @@ pub struct Gpu {
 /// How a draw placed the frame on the view: what a point of the view is
 /// in the masks' units (source pixels over the source's width, §766),
 /// and back, as the desktop's viewport maps them.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Map {
-    /// Drawn from the full develop: a map of the reduced one's picture
-    /// does not agree with the masks' units, so the app's handles are
-    /// placed from a full one's alone (§766).
-    pub exact: bool,
     view: (f32, f32),
     zoom: f32,
     source: (f32, f32),
@@ -220,6 +219,36 @@ pub struct Map {
 }
 
 impl Map {
+    /// How a frame of `base` pixels under `geometry` and the camera's
+    /// frame `camera` goes on a view of `view` pixels: fitted, times
+    /// `zoom`, with `center` (fractions of the shown frame, none for its
+    /// middle) held at the view's middle as far as the picture covers it.
+    /// The fitted zoom and the shown frame's size come with it.
+    pub fn of(
+        base: (f32, f32),
+        geometry: &greycard_edit::geometry::Geometry,
+        camera: Option<greycard_edit::geometry::Crop>,
+        view: (f32, f32),
+        zoom: f32,
+        center: Option<(f32, f32)>,
+    ) -> (Self, f32, (f32, f32)) {
+        let shown = geometry.frame(base.0, base.1, camera);
+        let fit = (view.0 / shown.size.0).min(view.1 / shown.size.1).min(1.0);
+        let at = fit * zoom;
+        let want = center.map_or((shown.size.0 / 2.0, shown.size.1 / 2.0), |c| {
+            (c.0 * shown.size.0, c.1 * shown.size.1)
+        });
+        let map = Map {
+            view,
+            zoom: at,
+            source: base,
+            geometry: geometry.clone(),
+            origin: shown.origin,
+            center: held(want, at, shown.size, view),
+        };
+        (map, fit, shown.size)
+    }
+
     /// A point in the masks' units on the view, in its pixels.
     pub fn to_view(&self, u: f32, v: f32) -> (f32, f32) {
         let (sw, sh) = self.source;
@@ -287,20 +316,13 @@ impl Gpu {
         let Some((fit, size)) = self.last else {
             return false;
         };
-        let center = self.center.unwrap_or((size.0 / 2.0, size.1 / 2.0));
+        let center = self.center.map_or((size.0 / 2.0, size.1 / 2.0), |c| {
+            (c.0 * size.0, c.1 * size.1)
+        });
         let (zoom, center) = zoomed_about(fit, self.zoom, center, scale, focus, pan);
         self.zoom = zoom;
-        self.center = Some(center);
+        self.center = Some((center.0 / size.0, center.1 / size.1));
         true
-    }
-
-    fn held(&self, zoom: f32, size: (f32, f32)) -> (f32, f32) {
-        let view = (
-            self.view.config.width as f32,
-            self.view.config.height as f32,
-        );
-        let want = self.center.unwrap_or((size.0 / 2.0, size.1 / 2.0));
-        held(want, zoom, size, view)
     }
 
     /// `frame` under `edit`, fitted to the view and shown: the seconds it
@@ -312,31 +334,25 @@ impl Gpu {
         edit: &greycard_edit::Edit,
         camera: Option<greycard_edit::geometry::Crop>,
         show_mask: Option<usize>,
-        exact: bool,
     ) -> Result<(f64, u32, u32), EngineError> {
         use greycard_viewport::render::View as Look;
         let started = std::time::Instant::now();
         self.renderer.set_mono(frame);
         let (w, h) = (frame.base.width as f32, frame.base.height as f32);
         let g = &edit.geometry;
-        let shown = g.frame(w, h, camera);
         let (vw, vh) = (self.view.config.width, self.view.config.height);
-        let fit = (vw as f32 / shown.size.0)
-            .min(vh as f32 / shown.size.1)
-            .min(1.0);
-        self.last = Some((fit, shown.size));
-        let zoom = fit * self.zoom;
-        let center = self.held(zoom, shown.size);
-        self.center = (self.zoom > 1.0).then_some(center);
-        self.map = Some(Map {
-            exact,
-            view: (vw as f32, vh as f32),
-            zoom,
-            source: (w, h),
-            geometry: g.clone(),
-            origin: shown.origin,
-            center,
-        });
+        let (map, fit, size) = Map::of(
+            (w, h),
+            g,
+            camera,
+            (vw as f32, vh as f32),
+            self.zoom,
+            self.center,
+        );
+        self.last = Some((fit, size));
+        let (zoom, center, origin) = (map.zoom, map.center, map.origin);
+        self.center = (self.zoom > 1.0).then_some((center.0 / size.0, center.1 / size.1));
+        self.map = Some(map);
         // The masks, one a local in the edit's order as `MonoView::of`
         // reads them; a brush painted from its strokes, no learned one.
         let locals = edit
@@ -356,8 +372,8 @@ impl Gpu {
             persp: g.perspective(w, h),
             plane: g.plane_size(w, h),
             cubic: g.resamples(),
-            frame_origin: shown.origin,
-            frame_size: shown.size,
+            frame_origin: origin,
+            frame_size: size,
             canvas: [0.0, 0.0, 0.0],
             locals,
             show_mask,
@@ -381,8 +397,8 @@ impl Gpu {
         let fitted = |v: f32, view: u32| ((v * zoom).round() as u32).min(view);
         Ok((
             started.elapsed().as_secs_f64(),
-            fitted(shown.size.0, vw),
-            fitted(shown.size.1, vh),
+            fitted(size.0, vw),
+            fitted(size.1, vh),
         ))
     }
 }
@@ -443,7 +459,6 @@ mod tests {
         // A 6000 by 4000 frame, no crop or turn, a sixth of it on a 1000
         // by 1000 view, its middle there.
         let map = Map {
-            exact: true,
             view: (1000.0, 1000.0),
             zoom: 1.0 / 6.0,
             source: (6000.0, 4000.0),

@@ -588,6 +588,53 @@ fn a_raw_opens_edits_undoes_exports_and_reopens_under_its_edit() {
     engine.undo().unwrap().expect("the mask back");
     assert_eq!(engine.masks().unwrap().len(), 1);
 
+    // A develop asked for, then a mask moved and recorded while it runs,
+    // as a handle dragged on the reduced picture (§768): the first wait
+    // ends, served or passed, and the wait the release asks lands the
+    // full develop.
+    let mode = |name: &str| Value::Choice { name: name.into() };
+    let reduced = engine
+        .set_value("denoise.mode".into(), mode("Wavelet"))
+        .unwrap();
+    assert!(!reduced.exact);
+    let first = {
+        let engine = engine.clone();
+        std::thread::spawn(move || engine.full_picture().unwrap())
+    };
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    for value in [-0.5, -0.4, -0.3] {
+        let moving = engine
+            .set_mask_value(
+                index,
+                "mask.exposure".into(),
+                Value::Number { value },
+                false,
+            )
+            .unwrap();
+        assert!(!moving.exact, "the reduced picture while the develop runs");
+    }
+    let released = engine
+        .set_mask_value(
+            index,
+            "mask.exposure".into(),
+            Value::Number { value: -0.3 },
+            true,
+        )
+        .unwrap();
+    let second = {
+        let engine = engine.clone();
+        std::thread::spawn(move || engine.full_picture().unwrap())
+    };
+    let first = first.join().unwrap();
+    let second = second.join().unwrap();
+    assert!(
+        released.exact || second.as_ref().is_some_and(|p| p.exact),
+        "the release's wait lands: first {:?}, second {:?}",
+        first.map(|p| p.exact),
+        second.map(|p| p.exact)
+    );
+    assert!(engine.quick_picture().unwrap().exact, "and serves the edit");
+
     let out = dir.join("out.jpg");
     let exported = engine.export(out.to_string_lossy().into_owned()).unwrap();
     assert!(out.exists());
@@ -603,4 +650,106 @@ fn a_raw_opens_edits_undoes_exports_and_reopens_under_its_edit() {
     // The last exposure recorded, the one the overtaking edit set.
     assert_eq!(again.controls.exposure, 0.3);
     remove_dir_retry(&dir);
+}
+
+/// The reduced develop's draw places the masks where the full one's does
+/// (§768): on every raw `MONOCARD_DNGS` names (`:`-separated), else
+/// `MONOCARD_DNG`, under a few geometries and zooms, a grid of points in
+/// the masks' units lands on the view within two of the full frame's
+/// pixels of where the full develop's map puts it.
+#[test]
+#[ignore]
+fn the_reduced_develops_view_places_the_masks_as_the_full_ones() {
+    let raws: Vec<String> = match std::env::var("MONOCARD_DNGS") {
+        Ok(list) => list.split(':').map(String::from).collect(),
+        Err(_) => match std::env::var("MONOCARD_DNG") {
+            Ok(one) => vec![one],
+            Err(_) => return,
+        },
+    };
+    use greycard_edit::geometry::{Crop, Geometry};
+    let geometries = [
+        Geometry::default(),
+        Geometry {
+            angle: 7.0,
+            ..Geometry::default()
+        },
+        Geometry {
+            turns: 1,
+            angle: -3.0,
+            crop: Some(Crop {
+                x: 0.1,
+                y: 0.2,
+                w: 0.6,
+                h: 0.5,
+            }),
+            ..Geometry::default()
+        },
+    ];
+    let view = (1080.0, 1392.0);
+    for raw in raws {
+        let dir = scratch("reduced-map");
+        let sub = |n: &str| dir.join(n).to_string_lossy().into_owned();
+        let engine = Engine::new(Dirs {
+            config: sub("config"),
+            cache: sub("cache"),
+            data: sub("data"),
+            edits: sub("edits"),
+        })
+        .unwrap();
+        engine
+            .open(raw.clone(), "key".into(), "raw.dng".into())
+            .unwrap();
+        let (full, reduced) = engine
+            .with(|s| {
+                let edit = s.edit().clone();
+                let made = s.developed(&edit)?;
+                let m = made.mono.as_ref().expect("a mono develop");
+                let full = ((m.base.width as f32, m.base.height as f32), made.camera);
+                let r = s.reduced(&edit)?;
+                let m = r.mono.as_ref().expect("a mono reduced develop");
+                let reduced = ((m.base.width as f32, m.base.height as f32), r.camera);
+                Ok((full, reduced))
+            })
+            .unwrap();
+        let aspect = full.0.1 / full.0.0;
+        for g in &geometries {
+            for (zoom, center) in [(1.0, None), (3.0, Some((0.3, 0.6)))] {
+                let (a, ..) = view::Map::of(full.0, g, full.1, view, zoom, center);
+                let (b, ..) = view::Map::of(reduced.0, g, reduced.1, view, zoom, center);
+                // The view pixels one full-frame pixel takes, whichever
+                // way the picture is turned.
+                let (o, x) = (
+                    a.to_view(0.5, 0.5 * aspect),
+                    a.to_view(0.5 + 1.0 / full.0.0, 0.5 * aspect),
+                );
+                let scale = (x.0 - o.0).hypot(x.1 - o.1).max(1e-6);
+                let mut worst = 0.0f32;
+                for i in 0..=8 {
+                    for j in 0..=8 {
+                        let (u, v) = (
+                            0.05 + 0.1125 * i as f32,
+                            (0.05 + 0.1125 * j as f32) * aspect,
+                        );
+                        let (p, q) = (a.to_view(u, v), b.to_view(u, v));
+                        let d = ((p.0 - q.0).powi(2) + (p.1 - q.1).powi(2)).sqrt();
+                        worst = worst.max(d);
+                        // And back: a touch on the reduced view is the
+                        // point the full one shows there.
+                        let back = b.to_source(p.0, p.1);
+                        let e = ((back.0 - u).powi(2) + (back.1 - v).powi(2)).sqrt() * full.0.0;
+                        assert!(e < 2.0, "{raw}: {g:?} zoom {zoom}: {e} px back");
+                    }
+                }
+                let off = worst / scale;
+                eprintln!(
+                    "{raw}: full {:?} reduced {:?}, turns {} angle {} zoom {zoom}: worst {worst:.2} view px, {off:.2} frame px",
+                    full.0, reduced.0, g.turns, g.angle
+                );
+                assert!(off < 2.0, "{raw}: {g:?} zoom {zoom}: {off} frame px off");
+            }
+        }
+        drop(engine);
+        greycard_core::testing::remove_dir_retry(&dir);
+    }
 }

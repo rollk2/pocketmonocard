@@ -156,7 +156,9 @@ struct Session {
     show_mask: Option<usize>,
     /// A mask moved and not yet recorded (a handle under a finger), whose
     /// handles the app draws until the release.
-    moving: Option<Edit>,
+    /// Kept with the edit it was moved from: once the edit is another (an
+    /// undo, a step recorded meanwhile) the move is stale and not shown.
+    moving: Option<(Edit, Edit)>,
     /// A brush stroke under a finger (§767): its mask, and the stroke.
     stroke: Option<(u32, greycard_edit::brush::Stroke)>,
     /// The loupe's last develop: its region, its steps, and what it made.
@@ -766,11 +768,11 @@ impl Engine {
     pub fn masks(&self) -> Result<Vec<MaskInfo>> {
         self.with(|s| {
             let gpu = self.gpu.lock().unwrap_or_else(|p| p.into_inner());
-            let map = gpu
-                .as_ref()
-                .and_then(|g| g.map().cloned())
-                .filter(|m| m.exact);
-            let edit = s.moving.clone().unwrap_or_else(|| s.edit().clone());
+            let map = gpu.as_ref().and_then(|g| g.map().cloned());
+            let edit = match &s.moving {
+                Some((from, moved)) if from == s.edit() => moved.clone(),
+                _ => s.edit().clone(),
+            };
             Ok(edit
                 .adjustments
                 .iter()
@@ -856,16 +858,7 @@ impl Engine {
         record: bool,
     ) -> Result<Picture> {
         self.with(|s| {
-            let map = self
-                .gpu
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .as_ref()
-                .and_then(|g| g.map().cloned())
-                .filter(|m| m.exact)
-                .ok_or_else(|| {
-                    EngineError::Failed("no full develop on the view to drag on".into())
-                })?;
+            let map = self.view_map()?;
             let p = map.to_source(x, y);
             let edit = s.with_mask(index, |a| masks::dragged(a, handle as usize, p))?;
             self.mask_step(s, edit, record, |a| format!("{} moved", a.name))
@@ -888,7 +881,7 @@ impl Engine {
         y: f32,
     ) -> Result<Picture> {
         self.with(|s| {
-            let map = self.exact_map()?;
+            let map = self.view_map()?;
             let op = greycard_edit::brush::Op::from_name(&op)
                 .ok_or_else(|| EngineError::Failed(format!("no brush {op}")))?;
             let mut stroke = greycard_edit::brush::Stroke::new(
@@ -909,7 +902,7 @@ impl Engine {
     /// the GPU view, every one the finger passed since the last call.
     pub fn extend_stroke(&self, points: Vec<ViewPoint>) -> Result<Picture> {
         self.with(|s| {
-            let map = self.exact_map()?;
+            let map = self.view_map()?;
             let (index, mut stroke) = s
                 .stroke
                 .take()
@@ -1160,19 +1153,13 @@ impl Engine {
         let show_mask = s.show_mask;
         let drawn = if exact {
             let (_, made) = s.developed.as_ref()?;
-            g.draw(made.mono.as_ref()?, edit, made.camera, show_mask, true)
+            g.draw(made.mono.as_ref()?, edit, made.camera, show_mask)
         } else {
             let reduced = match s.reduced(edit) {
                 Ok(reduced) => reduced,
                 Err(e) => return Some(Err(e)),
             };
-            g.draw(
-                reduced.mono.as_ref()?,
-                edit,
-                reduced.camera,
-                show_mask,
-                false,
-            )
+            g.draw(reduced.mono.as_ref()?, edit, reduced.camera, show_mask)
         };
         let zoomed = g.zoomed();
         Some(drawn.map(|(seconds, width, height)| Picture {
@@ -1187,16 +1174,15 @@ impl Engine {
         }))
     }
 
-    /// The GPU view's map of a full develop's draw, which the masks are
-    /// placed by (§766).
-    fn exact_map(&self) -> Result<view::Map> {
+    /// The GPU view's map of its last draw, the full develop's or the
+    /// reduced one's, which the masks are placed by (§766, §768).
+    fn view_map(&self) -> Result<view::Map> {
         self.gpu
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .as_ref()
             .and_then(|g| g.map().cloned())
-            .filter(|m| m.exact)
-            .ok_or_else(|| EngineError::Failed("no full develop on the view to work on".into()))
+            .ok_or_else(|| EngineError::Failed("nothing drawn on the view to work on".into()))
     }
 
     /// `edit`, a mask changed in it: shown, or recorded under `words` of
@@ -1210,7 +1196,7 @@ impl Engine {
     ) -> Result<Picture> {
         if !record {
             let shown = self.gpu_or(s, &edit, Session::quick_of);
-            s.moving = Some(edit);
+            s.moving = Some((s.edit().clone(), edit));
             return shown;
         }
         s.moving = None;
