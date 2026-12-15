@@ -42,7 +42,7 @@ A [version](presets-and-history.md#versions) has its own tile after the photo. A
 
 ![The left pane with ROOTS, FOLDERS, COLLECTIONS, EXPORT QUEUE, and METADATA](images/library-pane.webp "The left pane of the Library")
 
-A root is a folder that you add to your library. Monocard keeps an index of the photos in it, so that you can filter all your roots together. The roots are under **ROOTS** in the left pane of the grid.
+A root is a folder that you add to your library. Monocard keeps an index of the photos in it, so that you can filter all your roots together. The roots are under **ROOTS** in the left pane, in every view.
 
 - To add a root, click **+ Add a root...**. To add the open folder, click **+ Add this folder**.
 - **All roots** lists every photo in your library.
@@ -93,7 +93,7 @@ Click the arrows at the end of the filter bar. You can sort by **Capture time**,
 
 ## Keywords and title
 
-The **METADATA** section has **Title** and **Keywords**. It is in the left pane of the grid, and below the **CULLING** section in Cull.
+The **METADATA** section has **Title** and **Keywords**. It is in the left pane, in every view, and below the **CULLING** section in the cull view.
 
 - To add a keyword, type it and press **Enter** or a comma. To remove it, click the **x** on its chip.
 - To keep a title, press **Enter**.

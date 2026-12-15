@@ -120,12 +120,12 @@ The import sheet is still in the tree: the stock build uses it, and so
 does a mono build without `mono-usb`, for a card and from the menu.
 **Open folder...** stays.
 
-## The view switches, for now
+## The view switches
 
 Zone view, Zones, Clip map, Surround, Picture, and Paper proof change
-the screen and not the photo. They are rows of a **View** fold at the
-end of FINISH (`view-group`, open on a first run), and of no other
-panel. They go to a View menu when the window below exists.
+the screen and not the photo. In 0.8.0 they were a **View** fold at the
+end of FINISH. They are now the View menu of Monocard's own window
+(§753).
 
 ## The frame: a design for Monocard's own window
 

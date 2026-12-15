@@ -71,6 +71,9 @@ export component PresetsSection inherits Section {
     /// How many frames the browser's selection holds.
     in property <int> set-count;
     callback sync-open-asked();
+    /// The Sync button under the list; a window that has Sync elsewhere
+    /// leaves it out.
+    in property <bool> has-sync: true;
     in property <bool> ctrl-click-menu;
     callback focus-keys();
     callback menu-done();
@@ -359,7 +362,7 @@ export component PresetsSection inherits Section {
     // The edit's sections onto the rest of the selection: a preset
     // from this frame that is never saved. Ctrl+Shift+S. A row of its
     // own, as the pane is too narrow for a third button beside two.
-    PanelButton {
+    if root.has-sync: PanelButton {
         // Presets section: the button that opens the sync sheet
         text: @tr("Sync...");
         icon: @image-url("../icons/layers.svg");

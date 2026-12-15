@@ -171,6 +171,9 @@ export global Mono {
 
     /// What the export sheet says of the file's channels.
     in-out property <string> export-hint;
+    /// The export sheet's fold over its rows: to show them, to hide them,
+    /// and what a screen reader hears.
+    out property <[string]> export-fold: ["Options...", "Hide options", "Export options"];
 
     /// What is asked under the LOOK panel's buttons: the name of "save" or
     /// "rename", or "delete" once more; empty for nothing.
@@ -243,6 +246,8 @@ export global Mono {
     /// The app's keys took the focus under the Modes tab: it takes it back.
     in-out property <int> modes-keys-back;
     out property <string> camera-button: "Camera...";
+    /// The right pane's tab of the presets, the snapshots, and the history.
+    out property <string> history-tab: "History";
     out property <string> modes-button: "Camera modes...";
 
     /// Where the mono build's sidecars go, in words.

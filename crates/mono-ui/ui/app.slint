@@ -67,6 +67,7 @@ import { MonoPanels } from "panels.slint";
 import { CameraView, CameraWindow } from "camera.slint";
 import { RecipeView, RecipesWindow } from "recipes.slint";
 import { ModesWindow, MonoChart } from "profiles.slint";
+import { MarksBar, EditFoot, ViewButton } from "frame.slint";
 import { MonoWelcome, MonoReport } from "words.slint";
 import { Edition } from "../../greycard-slint/ui/edition.slint";
 import { MonoOverlay } from "overlay.slint";
@@ -1592,9 +1593,9 @@ export component App inherits Window {
     }
     pure function left-shown(name: string) -> bool {
         return name == "folders" ? root.folder-tree-shown
-            : name == "roots" || name == "collections" || name == "queue" || name == "metadata" ? root.grid-open
-            : name == "presets" || name == "snapshots" || name == "history"
-                ? !root.grid-open && !root.cull-mode && !root.frozen
+            // The library's lists in every view; the presets, the snapshots,
+            // and the history are the right pane's History tab.
+            : name == "roots" || name == "collections" || name == "queue" || name == "metadata" ? true
             : false;
     }
     pure function left-before(i: int) -> string {
@@ -4285,40 +4286,17 @@ export component App inherits Window {
                         font-size: Theme.font-xs;
                         wrap: word-wrap;
                     }
-                    if !root.frozen: cull-mode-button := Segmented {
-                        // The panel's Tab is the window's: no stop here.
-                        tab-stop: false;
-                        width: 40px;
-                        options: ["Cull"];
-                        // The Loupe's mode button at the top of the develop panel
-                        labels: [@tr("Cull")];
-                        // Rust enters Cull, or says why not.
-                        picks: false;
-                        current: root.cull-mode ? "Cull" : "";
-                        accessible-role: button;
-                        accessible-label: @tr("Cull mode");
-                        accessible-checked: root.cull-mode;
-                        rounded: false;
-                        padded: false;
-                        bordered: false;
-                        accessible-action-default => {
-                            keys.focus();
-                            root.cull-asked();
-                        }
-                        selected(t) => {
-                            keys.focus();
-                            root.cull-asked();
-                        }
-                    }
+                    // Not in Monocard: Cull is a view there, which C and
+                    // the marks' row turn on, and no tab.
                     if !root.frozen: panel-tabs := Segmented {
                         // The panel's Tab is the window's: no stop here.
                         tab-stop: false;
                         // Spoken by a screen reader: the Loupe's row of
                         // Develop, Crop, Masks, and Retouch
                         name: @tr("Panel tabs");
-                        options: ["Develop", "Crop", "Masks", "Retouch"];
+                        options: ["Develop", "Crop", "Masks", "Retouch", "History"];
                         // The Loupe's mode buttons at the top of the develop panel
-                        labels: [@tr("Develop"), @tr("Crop"), @tr("Masks"), @tr("Retouch")];
+                        labels: [@tr("Develop"), @tr("Crop"), @tr("Masks"), @tr("Retouch"), Mono.history-tab];
                         // Apart in French too, where the four only
                         // just fit beside Cull.
                         label-margin: 2px;
@@ -4327,6 +4305,29 @@ export component App inherits Window {
                         bordered: false;
                         current <=> root.panel-tab;
                         selected(t) => { root.tab-chosen(t); }
+                    }
+                }
+                // Monocard's marks, under the tabs in each of them: the
+                // flag, the stars, the label, and the turn, by the keys
+                // the keyboard has for them.
+                if !root.frozen: marks-bar := MarksBar {
+                    padding-top: Theme.space-1;
+                    rating: root.frame-rating;
+                    flag: root.frame-flag;
+                    label: root.frame-label;
+                    enabled: root.selected >= 0;
+                    culling: root.cull-mode;
+                    key(k) => {
+                        keys.focus();
+                        root.meta-key(k);
+                    }
+                    turned(by) => {
+                        keys.focus();
+                        root.frame-turned(by);
+                    }
+                    cull => {
+                        keys.focus();
+                        root.cull-asked();
                     }
                 }
                 // The Masks tab's list of what the panel edits, pinned
@@ -5325,6 +5326,67 @@ export component App inherits Window {
                                 }
                             }
                         }
+                        // Monocard's History tab: the presets, the snapshots, and
+                        // the history, which Greycard's window has in the left pane.
+                        if root.shown-tab == "History": history-tab := VerticalLayout {
+                            spacing: Theme.space-1;
+                            presets-section := PresetsSection {
+                            // The panel's foot has Sync.
+                            has-sync: false;
+                            selected <=> root.selected;
+                            collapsed-presets <=> root.collapsed-presets;
+                            preset-names <=> root.preset-names;
+                            rows: root.preset-list-rows;
+                            groups: root.preset-groups;
+                            ctrl-click-menu: root.ctrl-click-menu;
+                            favorite-toggled(i) => { root.preset-favorite-toggled(i); }
+                            fold-toggled(k) => { root.preset-fold-toggled(k); }
+                            // A pick from the Move to group sub-menu, New group...
+                            // too, as the frame menu's New collection...: two
+                            // popups close at once, and `menu-done` gives the keys
+                            // back.
+                            moved(i, g) => { root.preset-moved(i, g); root.menu-done(); }
+                            ungrouped(i) => { root.preset-ungrouped(i); }
+                            // Rename group... is the top menu's: its sheet takes
+                            // the focus itself, which `menu-done`'s timer would
+                            // take back.
+                            group-rename(g) => {
+                                root.preset-group-rename(g);
+                                if (!root.preset-group-sheet-open) { root.menu-done(); }
+                            }
+                            focus-keys => { keys.focus(); }
+                            menu-done => { root.menu-done(); }
+                            menu-shown => { return root.menu-shown(); }
+                            confirm-remove <=> root.preset-confirm-remove;
+                            preset-applied(a) => { root.preset-applied(a); }
+                            preset-deleted(a) => { root.preset-deleted(a); }
+                            preset-import => { root.preset-import(); }
+                            preset-save-open => { root.preset-save-open(); }
+                            set-count: root.set-count;
+                            sync-open-asked => { root.sync-open-asked(); }
+                        }
+                            snapshots-section := SnapshotsSection {
+                            selected <=> root.selected;
+                            snapshot-names <=> root.snapshot-names;
+                            snapshot-editing <=> root.snapshot-editing;
+                            snapshot-taken => { root.snapshot-taken(); }
+                            snapshot-restored(a) => { root.snapshot-restored(a); }
+                            snapshot-hovered(a, b) => { root.snapshot-hovered(a, b); }
+                            snapshot-renamed(a, b) => { root.snapshot-renamed(a, b); }
+                            snapshot-deleted(a) => { root.snapshot-deleted(a); }
+                            collapsed-snapshots <=> root.collapsed-snapshots;
+                        }
+                            history-section := HistorySection {
+                            history-rows <=> root.history-rows;
+                            hint: root.history-version;
+                            history-current <=> root.history-current;
+                            history-clicked(a) => { root.history-clicked(a); }
+                            history-hovered(a) => { root.history-hovered(a); }
+                            resettable: root.history-resettable;
+                            reset-asked => { root.history-reset(); }
+                            collapsed-history <=> root.collapsed-history;
+                        }
+                        }
                         if root.shown-tab == "Crop": crop-stack := SectionStack {
                             view: "crop";
                             count: root.crop-order.length;
@@ -5538,13 +5600,17 @@ export component App inherits Window {
                     }
                 }
                 panel-foot := Rectangle {
-                    height: Theme.control-height + 2 * Theme.space-3 + 1px;
+                    // Monocard's has a second row: Copy, Paste, Sync, Reset.
+                    height: Theme.control-height + 2 * Theme.space-3 + 1px
+                        + Theme.control-height + Theme.space-2;
                     background: Theme.surface;
                     Rectangle { y: 0; height: 1px; width: 100%; background: Theme.border; }
-                    HorizontalLayout {
+                    VerticalLayout {
                         padding: Theme.space-3;
                         padding-left: Theme.space-2;
                         padding-right: Theme.space-2;
+                        spacing: Theme.space-2;
+                    HorizontalLayout {
                         spacing: Theme.space-2;
                         // A click fits; the chevron or a right-click
                         // offers the zooms, each about the view's
@@ -5598,16 +5664,40 @@ export component App inherits Window {
                                 }
                             }
                         }
-                        PanelButton {
-                            // File menu
-                            text: root.export-running ? @tr("Stop export") : @tr("Export...");
-                            icon: @image-url("../../greycard-slint/ui/icons/image-down.svg");
-                            primary: !root.export-running;
-                            enabled: root.export-running || (!root.busy && root.selected >= 0 && !root.culling);
-                            clicked => {
-                                if (root.export-running) { root.export-stop(); } else { root.export-open = true; }
+                        // In Monocard Export is at the foot of the left
+                        // pane, beside Import.
+                        // Monocard's view switches, which change the screen
+                        // and not the photo: one menu, in place of rows of
+                        // the panels.
+                        view-button := ViewButton {
+                            warnings: root.warn-shadows || root.warn-highlights;
+                            peaking: root.peaking;
+                            surround: root.canvas-names[root.canvas-choice];
+                            culling: root.cull-mode;
+                            opened => { keys.focus(); }
+                            done => { root.menu-done(); }
+                            warnings-toggled => {
+                                let on = !(root.warn-shadows || root.warn-highlights);
+                                root.warn-shadows = on;
+                                root.warn-highlights = on;
+                                root.warn-changed();
                             }
+                            peaking-toggled => {
+                                root.peaking = !root.peaking;
+                                root.warn-changed();
+                            }
+                            cull => { root.cull-asked(); }
                         }
+                    }
+                    EditFoot {
+                        enabled: root.selected >= 0 && !root.frozen && !root.sheet-open();
+                        can-sync: root.set-count > 1;
+                        copy => { keys.focus(); root.copy-asked(); }
+                        paste => { root.paste-asked(); }
+                        sync => { root.sync-open-asked(); }
+                        sync-now => { root.sync-quick-asked(); }
+                        reset => { keys.focus(); root.menu-reset(); }
+                    }
                     }
                 }
                 }
@@ -6134,21 +6224,12 @@ export component App inherits Window {
                         }
                     }
                 }
-                // Monocard's CAMERA window, from any view: the photos of the
-                // camera or the card, the recipes, and the modes.
-                PanelButton {
-                    vertical-stretch: 0;
-                    text: Mono.camera-button;
-                    icon: @image-url("../../greycard-slint/ui/icons/aperture.svg");
-                    clicked => {
-                        keys.focus();
-                        root.camera-show(Mono.camera-offered ? "Photos" : "Recipes");
-                    }
-                }
                 // The other way a folder fills, from a card, and while
                 // it runs its progress under it: the grid covers the
                 // status plate. Ctrl+Shift+I reaches the same sheet.
-                if root.grid-open: VerticalLayout {
+                // Where the camera window is the import, Import is at the
+                // pane's foot, in every view.
+                if root.grid-open && !Mono.camera-offered: VerticalLayout {
                     vertical-stretch: 0;
                     spacing: 2px;
                     // One button for the ways in: a click opens a menu
@@ -6218,7 +6299,8 @@ export component App inherits Window {
                 // gap for it at the foot either.
                 if root.left-shown-count() > 0: left-stack := SectionStack {
                     vertical-stretch: 1;
-                    view: root.grid-open ? "library" : "loupe";
+                    // The library's lists, in the library's order, in every view.
+                    view: "library";
                     count: root.left-order.length;
                     movable: root.left-movable();
                     viewport-x: left-sections-view.absolute-position.x;
@@ -6248,7 +6330,7 @@ export component App inherits Window {
                         resize-dragged(d) => { root.share-drag(d); }
                         resize-evened => { root.share-even(root.share-index(root.left-before(i)), root.share-index(section)); }
                         // The library's roots, with the grid: a row a root.
-                        if section == "roots" && root.grid-open: RootsSection {
+                        if section == "roots": RootsSection {
                             reorderable: left-stack.movable;
                             reorder-started => { left-stack.start(i); }
                             reorder-moved(x, y) => { left-stack.move(x, y); }
@@ -6314,7 +6396,7 @@ export component App inherits Window {
                         // The collections, beside the roots and the folders.
                         // Its share of the pane's height (see `share-folders`):
                         // the section's own bounds, its weight, how it lies now.
-                        if section == "collections" && root.grid-open: Rectangle {
+                        if section == "collections": Rectangle {
                             min-height: collections-section.min-height;
                             preferred-height: collections-section.preferred-height;
                             max-height: collections-section.max-height;
@@ -6354,7 +6436,7 @@ export component App inherits Window {
                         // first under the collections, rather than among the
                         // roots, since it is no folder; with nothing to fold,
                         // so folding one never hides the one way into its view.
-                        if section == "queue" && root.grid-open: queue-header := QueueHeader {
+                        if section == "queue": queue-header := QueueHeader {
                             reorderable: left-stack.movable;
                             reorder-started => { left-stack.start(i); }
                             reorder-moved(x, y) => { left-stack.move(x, y); }
@@ -6372,7 +6454,7 @@ export component App inherits Window {
                         // the grid is where a set is chosen to be named. Below
                         // the roots, folders, and collections at first, which
                         // say where the user is; this says what is chosen there.
-                        if section == "metadata" && root.grid-open: MetaSection {
+                        if section == "metadata": MetaSection {
                             reorderable: left-stack.movable;
                             reorder-started => { left-stack.start(i); }
                             reorder-moved(x, y) => { left-stack.move(x, y); }
@@ -6402,59 +6484,6 @@ export component App inherits Window {
                         // in culling, as the snapshots and the history.
                         // Its share of the pane's height (see `share-folders`):
                         // the section's own bounds, its weight, how it lies now.
-                        if section == "presets" && !root.grid-open && !root.cull-mode && !root.frozen: Rectangle {
-                            min-height: presets-section.min-height;
-                            preferred-height: presets-section.preferred-height;
-                            max-height: presets-section.max-height;
-                            min-width: presets-section.min-width;
-                            preferred-width: presets-section.preferred-width;
-                            vertical-stretch: root.share-presets;
-                            property <length> grown: self.height - presets-section.preferred-height;
-                            property <length> room: presets-section.max-height - self.height;
-                            // Told only when a gap asks (a hover, a press, or a release): a
-                            // handler on the height itself would lay the section out
-                            // as it is made, and its fold would then move as its list
-                            // first fills.
-                            property <int> asked: root.share-ask;
-                            changed asked => { root.share-laid(2, self.grown, self.room); }
-                            presets-section := PresetsSection {
-                                reorderable: left-stack.movable;
-                                reorder-started => { left-stack.start(i); }
-                                reorder-moved(x, y) => { left-stack.move(x, y); }
-                                reorder-ended(commit) => { return left-stack.end(commit); }
-                                selected <=> root.selected;
-                                collapsed-presets <=> root.collapsed-presets;
-                                preset-names <=> root.preset-names;
-                                rows: root.preset-list-rows;
-                                groups: root.preset-groups;
-                                ctrl-click-menu: root.ctrl-click-menu;
-                                favorite-toggled(i) => { root.preset-favorite-toggled(i); }
-                                fold-toggled(k) => { root.preset-fold-toggled(k); }
-                                // A pick from the Move to group sub-menu, New group...
-                                // too, as the frame menu's New collection...: two
-                                // popups close at once, and `menu-done` gives the keys
-                                // back.
-                                moved(i, g) => { root.preset-moved(i, g); root.menu-done(); }
-                                ungrouped(i) => { root.preset-ungrouped(i); }
-                                // Rename group... is the top menu's: its sheet takes
-                                // the focus itself, which `menu-done`'s timer would
-                                // take back.
-                                group-rename(g) => {
-                                    root.preset-group-rename(g);
-                                    if (!root.preset-group-sheet-open) { root.menu-done(); }
-                                }
-                                focus-keys => { keys.focus(); }
-                                menu-done => { root.menu-done(); }
-                                menu-shown => { return root.menu-shown(); }
-                                confirm-remove <=> root.preset-confirm-remove;
-                                preset-applied(a) => { root.preset-applied(a); }
-                                preset-deleted(a) => { root.preset-deleted(a); }
-                                preset-import => { root.preset-import(); }
-                                preset-save-open => { root.preset-save-open(); }
-                                set-count: root.set-count;
-                                sync-open-asked => { root.sync-open-asked(); }
-                            }
-                        }
                         // The snapshots: whole states kept by name. A
                         // click restores one as a step; a double-click
                         // renames it; the bin removes it.
@@ -6462,73 +6491,12 @@ export component App inherits Window {
                         // frame's and a step is the way out of the mode.
                         // Its share of the pane's height (see `share-folders`):
                         // the section's own bounds, its weight, how it lies now.
-                        if section == "snapshots" && !root.grid-open && !root.cull-mode && !root.frozen: Rectangle {
-                            min-height: snapshots-section.min-height;
-                            preferred-height: snapshots-section.preferred-height;
-                            max-height: snapshots-section.max-height;
-                            min-width: snapshots-section.min-width;
-                            preferred-width: snapshots-section.preferred-width;
-                            vertical-stretch: root.share-snapshots;
-                            property <length> grown: self.height - snapshots-section.preferred-height;
-                            property <length> room: snapshots-section.max-height - self.height;
-                            // Told only when a gap asks (a hover, a press, or a release): a
-                            // handler on the height itself would lay the section out
-                            // as it is made, and its fold would then move as its list
-                            // first fills.
-                            property <int> asked: root.share-ask;
-                            changed asked => { root.share-laid(3, self.grown, self.room); }
-                            snapshots-section := SnapshotsSection {
-                                reorderable: left-stack.movable;
-                                reorder-started => { left-stack.start(i); }
-                                reorder-moved(x, y) => { left-stack.move(x, y); }
-                                reorder-ended(commit) => { return left-stack.end(commit); }
-                                selected <=> root.selected;
-                                snapshot-names <=> root.snapshot-names;
-                                snapshot-editing <=> root.snapshot-editing;
-                                snapshot-taken => { root.snapshot-taken(); }
-                                snapshot-restored(a) => { root.snapshot-restored(a); }
-                                snapshot-hovered(a, b) => { root.snapshot-hovered(a, b); }
-                                snapshot-renamed(a, b) => { root.snapshot-renamed(a, b); }
-                                snapshot-deleted(a) => { root.snapshot-deleted(a); }
-                                collapsed-snapshots <=> root.collapsed-snapshots;
-                            }
-                        }
                         // The history: every step, newest first, the
                         // current one lit and the undone ones muted. A
                         // click makes a step current; what lies past it
                         // stays until the next change.
                         // Its share of the pane's height (see `share-folders`):
                         // the section's own bounds, its weight, how it lies now.
-                        if section == "history" && !root.grid-open && !root.cull-mode && !root.frozen: Rectangle {
-                            min-height: history-section.min-height;
-                            preferred-height: history-section.preferred-height;
-                            max-height: history-section.max-height;
-                            min-width: history-section.min-width;
-                            preferred-width: history-section.preferred-width;
-                            vertical-stretch: root.share-history;
-                            property <length> grown: self.height - history-section.preferred-height;
-                            property <length> room: history-section.max-height - self.height;
-                            // Told only when a gap asks (a hover, a press, or a release): a
-                            // handler on the height itself would lay the section out
-                            // as it is made, and its fold would then move as its list
-                            // first fills.
-                            property <int> asked: root.share-ask;
-                            changed asked => { root.share-laid(4, self.grown, self.room); }
-                            history-section := HistorySection {
-                                reorderable: left-stack.movable;
-                                reorder-started => { left-stack.start(i); }
-                                reorder-moved(x, y) => { left-stack.move(x, y); }
-                                reorder-ended(commit) => { return left-stack.end(commit); }
-                                history-rows <=> root.history-rows;
-                                hint: root.history-version;
-                                history-current <=> root.history-current;
-                                history-clicked(a) => { root.history-clicked(a); }
-                                history-hovered(a) => { root.history-hovered(a); }
-                                resettable: root.history-resettable;
-                                reset-asked => { root.history-reset(); }
-                                collapsed-history <=> root.collapsed-history;
-                            }
-                        }
                     }
                 }
                 // The room the lists leave, at the foot: the least of
@@ -6564,6 +6532,56 @@ export component App inherits Window {
                     width: Theme.control-height;
                     horizontal-stretch: 0;
                     clicked => { root.update-dismissed(); }
+                }
+            }
+            // Monocard's ways in and out, in every view: Import, Export,
+            // and the CAMERA window (the camera's or the card's photos,
+            // the recipes, and the modes).
+            HorizontalLayout {
+                spacing: Theme.space-2;
+                if Mono.camera-offered: PanelButton {
+                    text: root.import-running ? (root.import-stopping ? @tr("Stopping...") : @tr("Stop import"))
+                        : root.lr-running ? @tr("Importing the catalog...") : @tr("Import...");
+                    horizontal-stretch: 1;
+                    enabled: !root.import-stopping && (root.import-running || !root.lr-running);
+                    clicked => {
+                        keys.focus();
+                        if (root.import-running) {
+                            root.import-stop();
+                        } else {
+                            root.camera-show("Photos");
+                        }
+                    }
+                }
+                PanelButton {
+                    text: root.export-running ? @tr("Stop export") : @tr("Export...");
+                    horizontal-stretch: 1;
+                    primary: !root.export-running;
+                    enabled: root.export-running || (!root.busy && root.selected >= 0 && !root.culling);
+                    clicked => {
+                        if (root.export-running) { root.export-stop(); } else { root.export-open = true; }
+                    }
+                }
+            }
+            // Under the camera window its own line says it.
+            if Mono.camera-offered && root.import-status != "" && !root.camera-open: Text {
+                text: root.import-status;
+                color: Theme.text-secondary;
+                font-size: Theme.font-xs;
+                wrap: word-wrap;
+            }
+            if Mono.camera-offered && root.lr-status != "": Text {
+                text: root.lr-status;
+                color: Theme.text-secondary;
+                font-size: Theme.font-xs;
+                wrap: word-wrap;
+            }
+            PanelButton {
+                text: Mono.camera-button;
+                icon: @image-url("../../greycard-slint/ui/icons/camera.svg");
+                clicked => {
+                    keys.focus();
+                    root.camera-show(Mono.camera-offered ? "Photos" : "Recipes");
                 }
             }
             PanelButton {
@@ -7061,6 +7079,14 @@ export component App inherits Window {
     // The export sheet, over everything, until a choice is made.
     if root.export-open: ExportSheet {
         channels-hint: Mono.frame ? Mono.export-hint : "";
+        // The sheet opens short, with its rows under Options.
+        fold-words: Mono.export-fold;
+        file-line: root.export-format
+            + (root.export-format == "JPEG" || root.export-format == "JPEG XL" || root.export-format == "Ultra HDR"
+                ? ", quality " + round(root.export-quality) : "")
+            + (root.export-size == "Full" ? ", full size" : root.export-size == "Custom"
+                ? ", " + root.export-custom + " px on the long edge" : ", " + root.export-size + " px on the long edge")
+            + "." + (Mono.frame ? " " + Mono.export-hint : "");
         file-name: root.file-name;
         set-count: root.set-count;
         export => { root.export(); }

@@ -213,6 +213,14 @@ export component ExportSheet inherits Rectangle {
     /// A line under the profile row on the file's channels; none while
     /// empty.
     in property <string> channels-hint;
+    /// A window may open the sheet short: the preset, `file-line` on what
+    /// file the rows make, the folder, and Export, with the rows under a
+    /// button named by `fold-words` (to show them, to hide them, and what
+    /// a screen reader hears). No fold while the words are none.
+    in property <[string]> fold-words;
+    in property <string> file-line;
+    property <bool> options-open: false;
+    property <bool> body-shown: root.fold-words.length < 3 || root.options-open;
     property <string> new-name;
     property <length> sheet-width: 420px + root.label-column - 68px;
 
@@ -222,7 +230,8 @@ export component ExportSheet inherits Rectangle {
         width: root.sheet-width;
         // The header and the buttons always show; the choices between
         // them scroll when the window is too short for all of them.
-        height: min(header.preferred-height + body.preferred-height + footer.preferred-height + 2px,
+        height: min(header.preferred-height + (root.body-shown ? body.preferred-height : 0px)
+                        + footer.preferred-height + 2px,
                     root.height - 2 * Theme.space-5);
         background: Theme.surface;
         border-radius: Theme.radius-lg;
@@ -348,10 +357,31 @@ export component ExportSheet inherits Rectangle {
                             clicked => { root.naming = false; }
                         }
                     }
+                    if root.fold-words.length >= 3: file-line-text := Text {
+                        text: root.file-line;
+                        wrap: word-wrap;
+                        font-size: Theme.font-sm;
+                        color: Theme.text-secondary;
+                    }
+                    if root.fold-words.length >= 3: HorizontalLayout {
+                        alignment: start;
+                        options-button := PanelButton {
+                            text: root.options-open ? root.fold-words[1] : root.fold-words[0];
+                            accessible-label: root.fold-words[2];
+                            accessible-expandable: true;
+                            accessible-expanded: root.options-open;
+                            clicked => { root.options-open = !root.options-open; }
+                        }
+                    }
                 }
                 Rectangle { height: 1px; background: Theme.border; }
                 ScrollPane {
                     vertical-stretch: 1;
+                    // Folded, the rows are there and take no room, so their
+                    // names and the focus ring's order are as ever.
+                    visible: root.body-shown;
+                    min-height: root.body-shown ? 50px : 0px;
+                    max-height: root.body-shown ? 100000px : 0px;
                     body := VerticalLayout {
                         alignment: start;
                         padding-left: Theme.space-5;

@@ -71,3 +71,37 @@ draws the window to `MONOCARD_CAPTURES`.
 
 The translations are one catalog. `mono-slint/build.rs` sets the domain
 to "greycard" and bundles `translations/`, as `greycard-slint`'s does.
+
+## The frame, built
+
+With a root of its own, the frame of §752 is in Monocard's window, and
+Greycard's is untouched by it.
+
+- **Left pane.** The library's lists show in every view: ROOTS,
+  FOLDERS, COLLECTIONS, EXPORT QUEUE, and METADATA, under the navigator
+  in the Loupe. The pane's model already held the eight lists in one
+  order (`panel::order::pane_order`), and `left-shown` chose by view;
+  Monocard's `left-shown` does not. Import, Export, and Camera are at
+  the pane's foot.
+- **History tab.** PRESETS, SNAPSHOTS, and HISTORY are a fifth tab of
+  the right pane, built there with the bindings they had in the left
+  pane. `panel-tab` takes the name "History" with no change in Rust:
+  the handlers ask what the tab is not.
+- **Marks, View, and the foot.** `mono-ui/ui/frame.slint` is back from
+  commit 1cc5addd: `MarksBar` under the tabs, `ViewButton` and
+  `EditFoot` at the foot. The view switches are rows of
+  `panel::PANELS` under `panel::VIEW`, which is not in `panel::NAMES`,
+  so no panel shows them. Cull is no tab: the last mark, the View
+  menu, and C turn the cull view on.
+- **Export.** The sheet opens short. Greycard's sheet has `fold-words`
+  and `file-line` for it, and folds nothing while a window gives no
+  words. PRESETS has `has-sync`, which Monocard sets off.
+
+Not built: a bar across the top of the window, a toolbar under the
+photo (the marks are under the tabs), tabs Folders, Filter, and
+Metadata in the left pane (its lists fold instead), and the cull view's
+own rows in a menu (the CULLING section shows while the view is on).
+The copied blocks that Monocard never shows, such as the color
+sections, are still in the root, and the keys are not audited chord by
+chord against `keys.rs`.
+

@@ -588,10 +588,9 @@ fn build(app: &App) {
         resettable: false,
         rows: ModelRc::new(VecModel::<MonoRow>::default()),
     };
-    let panels: Vec<MonoPanel> = panel::PANELS
-        .iter()
-        .map(|p| make(p.name, p.title))
-        .collect();
+    // The views' rows are the View menu's, and no panel's.
+    let shown = panel::PANELS.iter().filter(|p| p.name != panel::VIEW);
+    let panels: Vec<MonoPanel> = shown.map(|p| make(p.name, p.title)).collect();
     mono.set_panels(ModelRc::new(VecModel::from(panels)));
     mono.set_mask_panels(ModelRc::new(VecModel::from(vec![make(
         panel::MASK,

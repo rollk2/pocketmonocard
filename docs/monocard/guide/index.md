@@ -58,22 +58,22 @@ Monocard asks GitHub once a day whether there is a new version. It sends only th
 
 | Part | What it holds |
 | --- | --- |
-| Left pane | **Library** and **Loupe** at the top, which switch the view. Below them are **Open folder...**, **Import...**, and the lists of the view. **Settings...**, **Help**, and **Report a problem...** are at the bottom. |
+| Left pane | **Library** and **Loupe** at the top, which switch the view. Below them are **NAVIGATOR**, in the Loupe, **Open folder...**, and the lists of the library, which are the same in every view: **ROOTS**, **FOLDERS**, **COLLECTIONS**, **EXPORT QUEUE**, and **METADATA**. **Import...**, **Export...**, **Camera...**, **Settings...**, **Help**, and **Report a problem...** are at the bottom, in every view. |
 | Middle | The grid of photos in Library. One photo in Loupe. |
-| Right pane | In Loupe, the name of the file, its exposure, the [scopes](develop.md#scopes), and the tabs. **Fit** and **Export...** are at the bottom. |
+| Right pane | In Loupe, the name of the file, its exposure, the [scopes](develop.md#scopes), the tabs, and the [marks row](culling.md#the-marks-row). **Fit**, **View**, **Copy**, **Paste**, **Sync**, and **Reset** are at the bottom. |
 | Filmstrip | In Loupe, the photos of the folder, along the bottom. |
 
 The tabs of the right pane are:
 
 | Tab | Use it to | Chapter |
 | --- | --- | --- |
-| **Cull** | Rate, flag, and label photos | [Culling](culling.md) |
 | **Develop** | Edit the whole photo | [Develop](develop.md) |
-| **Crop** | Crop, rotate, and correct perspective | [Crop and retouch](crop-and-retouch.md) |
+| **Crop** | Crop, rotate, correct perspective, and correct the lens | [Crop and retouch](crop-and-retouch.md) |
 | **Masks** | Edit a part of the photo | [Masks](masks.md) |
 | **Retouch** | Remove spots and objects | [Crop and retouch](crop-and-retouch.md) |
+| **History** | Use presets, snapshots, and the steps of the edit | [Presets and history](presets-and-history.md) |
 
-In Develop, the left pane has **NAVIGATOR**, **PRESETS**, **SNAPSHOTS**, and **HISTORY**. See [Presets and history](presets-and-history.md).
+The **History** tab has **PRESETS**, **SNAPSHOTS**, and **HISTORY**. See [Presets and history](presets-and-history.md).
 
 | Key | What it does |
 | --- | --- |
@@ -93,7 +93,7 @@ The list of all keys is in [Keys](keys.md).
 4. In **BASIC**, move **Exposure**, **Blacks**, and **Whites**.
 5. Press **Z** to see the photo in zones, and press **Z** again to go back.
 6. Press **A** to see the photo as it was, and **B** to go back to your edit.
-7. Click **Export...** or press **Ctrl+Shift+E**. Choose **Grey JPEG** in **Preset**, choose a folder, and click **Export**. See [Export](export.md).
+7. Click **Export...** at the bottom of the left pane, or press **Ctrl+Shift+E**. Choose **Grey JPEG** in **Preset**, choose a folder, and click **Export**. See [Export](export.md).
 
 Monocard saves the edit as you work. There is no Save command. Press **Ctrl+Z** to undo.
 
