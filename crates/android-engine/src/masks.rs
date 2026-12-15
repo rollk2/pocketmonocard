@@ -17,7 +17,7 @@ use crate::curve::{CurvePoint, from_pairs};
 use crate::panels::{RowInfo, Value};
 
 /// The kinds of mask the app makes.
-pub const KINDS: [&str; 2] = ["Linear", "Radial"];
+pub const KINDS: [&str; 3] = ["Linear", "Radial", "Brush"];
 
 /// A point of the GPU view, in its pixels.
 #[derive(uniffi::Record, Debug, Clone, Copy, PartialEq)]
@@ -50,6 +50,10 @@ pub fn new_mask(edit: &Edit, kind: &str, aspect: f32) -> Option<Adjustment> {
             radius: [0.25, 0.25],
             angle: 0.0,
             feather: 0.5,
+        },
+        // Nothing painted yet: the brush's strokes are the app's (§767).
+        "Brush" => Shape::Brush {
+            strokes: Vec::new(),
         },
         _ => return None,
     };
@@ -139,4 +143,15 @@ pub fn with_curve(local: &MonoLocal, points: &[CurvePoint]) -> Option<MonoLocal>
 /// The words a step on mask `a` is recorded under.
 pub fn describe(a: &Adjustment, before: &MonoLocal, after: &MonoLocal) -> Option<String> {
     panel::describe_mask(before, after).map(|w| format!("{}: {w}", a.name))
+}
+
+/// `a`, a brush mask, with `stroke` painted after its strokes; none for a
+/// mask that is not a brush.
+pub fn painted(a: &Adjustment, stroke: &greycard_edit::brush::Stroke) -> Option<Adjustment> {
+    let mut out = a.clone();
+    match &mut out.mask.components.first_mut()?.shape {
+        Shape::Brush { strokes } => strokes.push(stroke.clone()),
+        _ => return None,
+    }
+    Some(out)
 }

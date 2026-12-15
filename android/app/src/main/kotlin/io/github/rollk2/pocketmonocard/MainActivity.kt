@@ -187,6 +187,9 @@ fun Editor(model: EditorModel) {
                     handles = state.maskIndex?.takeIf { state.masksTab }?.let { i ->
                         state.masks.getOrNull(i)?.let { i to it.handles }
                     },
+                    brush = state.maskIndex?.takeIf {
+                        state.masksTab && state.masks.getOrNull(it)?.kind == "Brush"
+                    }?.let { it to state.brushSize },
                 )
                 state.picture != null -> Box(Modifier.fillMaxSize().background(Color.Black)) {
                     ZoomablePicture(state.picture!!, onLoupe = model::loupeAt)
@@ -515,7 +518,9 @@ private fun ViewGestures(
     zoomed: Boolean,
     model: EditorModel,
     handles: Pair<Int, List<ViewPoint>>? = null,
+    brush: Pair<Int, Float>? = null,
 ) {
+    var cursor by remember { mutableStateOf<Offset?>(null) }
     var box by remember { mutableStateOf(IntSize.Zero) }
     // Read by the pinch's detector, which is not made again as it changes.
     val zoomedNow = rememberUpdatedState(zoomed)
@@ -564,6 +569,35 @@ private fun ViewGestures(
                     model.viewGesture(zoom, focus, pan.x to pan.y)
                 }
             }
+            // The brush (§767), nearest the content: one finger that moves
+            // paints; a second finger before it moves leaves the gesture
+            // to the pinch, which saw its first touch unconsumed.
+            .pointerInput(brush?.first) {
+                val mask = brush?.first ?: return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var at = down.position
+                    var painting = false
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        if (!painting && event.changes.size > 1) return@awaitEachGesture
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        if (!painting) {
+                            val d = change.position - down.position
+                            if (d.x * d.x + d.y * d.y < viewConfiguration.touchSlop * viewConfiguration.touchSlop) continue
+                            painting = true
+                            model.beginStroke(mask, down.position.x, down.position.y)
+                        }
+                        at = change.position
+                        cursor = at
+                        change.consume()
+                        model.strokeTo(at.x, at.y)
+                    }
+                    cursor = null
+                    if (painting) model.endStroke()
+                }
+            }
             // A mask's handle, nearest the content so it sees a touch
             // first: a touch near a handle drags it (§766); any other is
             // left to the pinch and the taps.
@@ -593,6 +627,12 @@ private fun ViewGestures(
                 }
             },
     ) {
+        cursor?.let { c ->
+            val size = brush?.second ?: 0f
+            Canvas(Modifier.fillMaxSize()) {
+                drawCircle(Color.White, radius = size / 2f, center = c, style = Stroke(width = 3f))
+            }
+        }
         handles?.second?.let { points ->
             Canvas(Modifier.fillMaxSize()) {
                 points.forEachIndexed { i, p ->
@@ -622,6 +662,7 @@ private fun MasksPanel(state: EditorState, model: EditorModel) {
         }
         TextButton(onClick = { model.addMask("Linear") }) { Text("+ Linear") }
         TextButton(onClick = { model.addMask("Radial") }) { Text("+ Radial") }
+        TextButton(onClick = { model.addMask("Brush") }) { Text("+ Brush") }
     }
     val index = state.maskIndex ?: run {
         Text(
@@ -634,6 +675,7 @@ private fun MasksPanel(state: EditorState, model: EditorModel) {
         return
     }
     TextButton(onClick = { model.deleteMask(index) }) { Text("Delete mask", color = Color(0xFFE57373)) }
+    if (state.masks.getOrNull(index)?.kind == "Brush") BrushControls(state, model)
     val target = remember(index) { model.maskTarget(index) }
     state.maskRows.forEach { row -> Control(row, target) }
 }
@@ -663,4 +705,32 @@ private fun Arrows(state: EditorState, model: EditorModel) {
             Text("›", style = MaterialTheme.typography.headlineMedium)
         }
     }
+}
+
+/** The brush's own controls: what a stroke does, its size, softness and
+ *  flow; one finger paints on the picture, two still zoom (§767). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BrushControls(state: EditorState, model: EditorModel) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("Add", "Subtract", "Erase").forEach { op ->
+            FilterChip(selected = state.brushOp == op, onClick = { model.brush(op = op) }, label = { Text(op) })
+        }
+    }
+    @Composable
+    fun line(label: String, value: Float, range: ClosedFloatingPointRange<Float>, shown: String, set: (Float) -> Unit) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+            Text(shown, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+        }
+        Slider(value = value, onValueChange = set, valueRange = range)
+    }
+    line("Size", state.brushSize, 20f..400f, "%.0f px".format(state.brushSize)) { model.brush(size = it) }
+    line("Softness", state.brushSoft, 0f..1f, "%.0f %%".format(state.brushSoft * 100)) { model.brush(soft = it) }
+    line("Flow", state.brushFlow, 0.05f..1f, "%.0f %%".format(state.brushFlow * 100)) { model.brush(flow = it) }
+    Text(
+        "One finger paints on the picture; two fingers zoom.",
+        color = Color.Gray,
+        style = MaterialTheme.typography.labelSmall,
+    )
 }

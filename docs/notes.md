@@ -778,3 +778,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§764. The reduced develop kept, and on the GPU](notes/764-the-reduced-develop-kept-and-on-the-gpu.md) (2026-12-15)
 - [§765. From one raw to the next](notes/765-from-one-raw-to-the-next.md) (2026-12-15)
 - [§766. Local adjustments: gradients](notes/766-local-adjustments-gradients.md) (2026-12-15)
+- [§767. Local adjustments: the brush](notes/767-local-adjustments-the-brush.md) (2026-12-15)

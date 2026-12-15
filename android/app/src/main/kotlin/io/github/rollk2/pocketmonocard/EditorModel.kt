@@ -23,6 +23,7 @@ import io.github.rollk2.pocketmonocard.engine.Picture
 import io.github.rollk2.pocketmonocard.engine.Point
 import io.github.rollk2.pocketmonocard.engine.RowInfo
 import io.github.rollk2.pocketmonocard.engine.Value
+import io.github.rollk2.pocketmonocard.engine.ViewPoint
 import java.io.File
 import java.nio.ByteBuffer
 import kotlinx.coroutines.Dispatchers
@@ -80,6 +81,12 @@ data class EditorState(
     val masks: List<MaskInfo> = emptyList(),
     val maskIndex: Int? = null,
     val maskRows: List<RowInfo> = emptyList(),
+    /** The brush (§767): its size in view pixels, softness, flow, and
+     *  whether it adds, subtracts or erases. */
+    val brushSize: Float = 90f,
+    val brushSoft: Float = 0.5f,
+    val brushFlow: Float = 1f,
+    val brushOp: String = "Add",
 )
 
 /** A control moved (`record` false) or let go (`record` true): a value
@@ -124,6 +131,23 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val panels = withContext(engineThread) { engine.panels() }
             _state.update { it.copy(panels = panels) }
+            launch {
+                for (first in paints) {
+                    // Points queued meanwhile go together; a begin or an
+                    // end is never merged.
+                    var event = first
+                    while (true) {
+                        val more = paints.tryReceive().getOrNull() ?: break
+                        if (event is Paint.Through && more is Paint.Through) {
+                            event = Paint.Through(event.points + more.points)
+                        } else {
+                            paint(event)
+                            event = more
+                        }
+                    }
+                    paint(event)
+                }
+            }
             launch {
                 for (signal in pinched) {
                     val p = synchronized(this@EditorModel) { pinch.also { pinch = null } } ?: continue
@@ -226,6 +250,54 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
      *  when the finger lifts. */
     fun dragMask(index: Int, handle: Int, x: Float, y: Float, record: Boolean) {
         moves.trySend(Move("drag", null, record, mask = index, drag = Triple(handle, x, y)))
+    }
+
+    /** A brush stroke's events, in order: begun at a point, carried on
+     *  through points, ended. Consecutive points are sent together, none
+     *  dropped, so a stroke keeps its every turn (§767). */
+    private sealed interface Paint {
+        data class Begin(val mask: Int, val x: Float, val y: Float) : Paint
+        data class Through(val points: List<ViewPoint>) : Paint
+        data object End : Paint
+    }
+    private val paints = Channel<Paint>(Channel.UNLIMITED)
+
+    fun beginStroke(mask: Int, x: Float, y: Float) { paints.trySend(Paint.Begin(mask, x, y)) }
+    fun strokeTo(x: Float, y: Float) { paints.trySend(Paint.Through(listOf(ViewPoint(x, y)))) }
+    fun endStroke() { paints.trySend(Paint.End) }
+
+    fun brush(size: Float? = null, soft: Float? = null, flow: Float? = null, op: String? = null) {
+        _state.update {
+            it.copy(
+                brushSize = size ?: it.brushSize,
+                brushSoft = soft ?: it.brushSoft,
+                brushFlow = flow ?: it.brushFlow,
+                brushOp = op ?: it.brushOp,
+            )
+        }
+    }
+
+    private suspend fun paint(event: Paint) {
+        val s = _state.value
+        val result = withContext(engineThread) {
+            runCatching {
+                when (event) {
+                    is Paint.Begin -> engine.beginStroke(
+                        event.mask.toUInt(), s.brushOp, s.brushSize / 2f, s.brushSoft, s.brushFlow, event.x, event.y,
+                    ) to null
+                    is Paint.Through -> engine.extendStroke(event.points) to null
+                    Paint.End -> engine.endStroke() to engine.info()
+                }
+            }
+        }
+        result.fold(
+            { (p, info) ->
+                if (event !is Paint.End) previews++
+                show(p, info, null)
+                if (event is Paint.End && !p.exact) full()
+            },
+            { e -> _state.update { it.copy(message = e.message) } },
+        )
     }
 
     /** The MASKS tab shown or left: the chosen mask hatched on the view

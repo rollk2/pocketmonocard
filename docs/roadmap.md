@@ -932,6 +932,8 @@ under its edit (§753).
       it leaves out (§755)
 - [ ] A press at the curve's left edge puts a second point on input 0,
       in mono-ui's editor too; the app tidies it (§759)
+- [ ] The masks' handles and the brush on the reduced develop's draw,
+      its map checked against the masks' units (§766, §767)
 - [ ] The crash reported to Qualcomm with the smallest cut's SPIR-V
       (§754)
 - [ ] The demosaic under the engine's own layout on Adreno, for color

@@ -351,7 +351,8 @@ fn a_new_gradient_is_monocards_and_its_handles_move_it() {
     assert_eq!(masks::shape(&linear).unwrap().handles().len(), 3);
     let radial = masks::new_mask(&edit, "Radial", 2.0 / 3.0).unwrap();
     assert_eq!(masks::shape(&radial).unwrap().handles().len(), 5);
-    assert!(masks::new_mask(&edit, "Brush", 1.0).is_none());
+    assert!(masks::new_mask(&edit, "Brush", 1.0).is_some());
+    assert!(masks::new_mask(&edit, "Spray", 1.0).is_none());
     let moved = masks::dragged(&radial, 0, (0.3, 0.2)).unwrap();
     assert_eq!(masks::shape(&moved).unwrap().handles()[0], (0.3, 0.2));
 }
@@ -366,6 +367,39 @@ fn a_masks_controls_are_monocards_and_set_by_id() {
     let darker = masks::applied(&local, "mask.exposure", &Value::Number { value: -1.0 }).unwrap();
     assert_eq!(darker.exposure, -1.0);
     assert!(masks::applied(&local, "no.such", &Value::Number { value: 1.0 }).is_none());
+}
+
+#[test]
+fn a_brush_mask_takes_strokes_and_paints_where_they_go() {
+    let edit = Edit::default();
+    let aspect = 2.0 / 3.0;
+    let brush = masks::new_mask(&edit, "Brush", aspect).unwrap();
+    assert!(masks::shape(&brush).unwrap().handles().is_empty());
+    let mut stroke =
+        greycard_edit::brush::Stroke::new(greycard_edit::brush::Op::Add, 0.05, 0.5, 1.0);
+    stroke.points.extend([[0.3, 0.3], [0.4, 0.3]]);
+    let painted = masks::painted(&brush, &stroke).unwrap();
+    let rasters = greycard_render::finish::rasterize(&painted.mask, aspect, |_| None);
+    let at = |u: f32, v: f32| {
+        painted.mask.at_with(u, v, |i, u, v| {
+            rasters
+                .get(i)
+                .cloned()
+                .flatten()
+                .map_or(0.0, |r| r.0.at(u, v))
+        })
+    };
+    assert!(
+        at(0.35, 0.3) > 0.9,
+        "painted under the stroke: {}",
+        at(0.35, 0.3)
+    );
+    assert!(at(0.8, 0.1) < 0.01, "nothing far from it: {}", at(0.8, 0.1));
+    let linear = masks::new_mask(&edit, "Linear", aspect).unwrap();
+    assert!(
+        masks::painted(&linear, &stroke).is_none(),
+        "a gradient takes no stroke"
+    );
 }
 
 /// The whole round on a real raw: `MONOCARD_DNG` names a monochrome DNG.

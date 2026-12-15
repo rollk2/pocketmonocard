@@ -230,6 +230,11 @@ impl Map {
         )
     }
 
+    /// A length of the view, in its pixels, in the masks' units.
+    pub fn length_to_source(&self, pixels: f32) -> f32 {
+        pixels / self.zoom / self.source.0
+    }
+
     /// A point of the view, in its pixels, in the masks' units.
     pub fn to_source(&self, x: f32, y: f32) -> (f32, f32) {
         let (sw, sh) = self.source;

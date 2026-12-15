@@ -157,6 +157,8 @@ struct Session {
     /// A mask moved and not yet recorded (a handle under a finger), whose
     /// handles the app draws until the release.
     moving: Option<Edit>,
+    /// A brush stroke under a finger (§767): its mask, and the stroke.
+    stroke: Option<(u32, greycard_edit::brush::Stroke)>,
     /// The loupe's last develop: its region, its steps, and what it made.
     loupe_developed: Option<(greycard_core::raw::Rect, Steps, FinishInput)>,
     /// The loupe's region as the walk reads it, and what its walks kept.
@@ -586,6 +588,7 @@ impl Engine {
             loupe: None,
             show_mask: None,
             moving: None,
+            stroke: None,
             loupe_developed: None,
             loupe_input: None,
         };
@@ -869,6 +872,70 @@ impl Engine {
         })
     }
 
+    /// A brush stroke begun on mask `index` at `(x, y)`, pixels of the GPU
+    /// view (§767): `op` `Add`, `Subtract` or `Erase`, a brush of
+    /// `radius` view pixels, `feather` and `flow` 0 to 1. Shown, not yet
+    /// recorded.
+    #[allow(clippy::too_many_arguments)]
+    pub fn begin_stroke(
+        &self,
+        index: u32,
+        op: String,
+        radius: f32,
+        feather: f32,
+        flow: f32,
+        x: f32,
+        y: f32,
+    ) -> Result<Picture> {
+        self.with(|s| {
+            let map = self.exact_map()?;
+            let op = greycard_edit::brush::Op::from_name(&op)
+                .ok_or_else(|| EngineError::Failed(format!("no brush {op}")))?;
+            let mut stroke = greycard_edit::brush::Stroke::new(
+                op,
+                map.length_to_source(radius).clamp(0.002, 0.5),
+                feather.clamp(0.0, 1.0),
+                flow.clamp(0.0, 1.0),
+            );
+            let (u, v) = map.to_source(x, y);
+            stroke.points.push([u, v]);
+            let edit = s.with_mask(index, |a| masks::painted(a, &stroke))?;
+            s.stroke = Some((index, stroke));
+            self.mask_step(s, edit, false, |a| a.name.clone())
+        })
+    }
+
+    /// The stroke under the finger carried on through `points`, pixels of
+    /// the GPU view, every one the finger passed since the last call.
+    pub fn extend_stroke(&self, points: Vec<ViewPoint>) -> Result<Picture> {
+        self.with(|s| {
+            let map = self.exact_map()?;
+            let (index, mut stroke) = s
+                .stroke
+                .take()
+                .ok_or_else(|| EngineError::Failed("no stroke begun".into()))?;
+            for p in points {
+                let (u, v) = map.to_source(p.x, p.y);
+                stroke.points.push([u, v]);
+            }
+            let edit = s.with_mask(index, |a| masks::painted(a, &stroke))?;
+            s.stroke = Some((index, stroke));
+            self.mask_step(s, edit, false, |a| a.name.clone())
+        })
+    }
+
+    /// The stroke under the finger recorded as a step, the finger lifted.
+    pub fn end_stroke(&self) -> Result<Picture> {
+        self.with(|s| {
+            let (index, stroke) = s
+                .stroke
+                .take()
+                .ok_or_else(|| EngineError::Failed("no stroke begun".into()))?;
+            let edit = s.with_mask(index, |a| masks::painted(a, &stroke))?;
+            self.mask_step(s, edit, true, |a| format!("{}: painted", a.name))
+        })
+    }
+
     /// Mask `index`'s adjustment controls.
     pub fn mask_rows(&self, index: u32) -> Result<Vec<RowInfo>> {
         self.with(|s| {
@@ -1118,6 +1185,18 @@ impl Engine {
             on_view: true,
             zoomed,
         }))
+    }
+
+    /// The GPU view's map of a full develop's draw, which the masks are
+    /// placed by (§766).
+    fn exact_map(&self) -> Result<view::Map> {
+        self.gpu
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .as_ref()
+            .and_then(|g| g.map().cloned())
+            .filter(|m| m.exact)
+            .ok_or_else(|| EngineError::Failed("no full develop on the view to work on".into()))
     }
 
     /// `edit`, a mask changed in it: shown, or recorded under `words` of
