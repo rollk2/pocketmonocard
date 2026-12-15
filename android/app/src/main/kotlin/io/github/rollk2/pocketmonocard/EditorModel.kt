@@ -118,13 +118,14 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
             val result = withContext(engineThread) {
                 runCatching {
                     val info = openUri(app, uri, name)
-                    Triple(engine.picture(), info, rowsNow())
+                    Triple(engine.quickPicture(), info, rowsNow())
                 }
             }
             result.fold(
                 { (p, info, rows) ->
                     _state.update { it.copy(name = name) }
                     show(p, info, rows)
+                    if (!p.exact) full()
                 },
                 { e -> _state.update { it.copy(busy = null, message = "Cannot open $name: ${e.message}") } },
             )
@@ -177,23 +178,43 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
         step { engine.setLoupe(Point(x, y)) }
     }
 
-    /** Back to the whole frame, developed in full under the edit. */
+    /** Back to the whole frame: the reduced develop's picture at once,
+     *  then the full develop's. */
     fun fit() {
-        _state.update { it.copy(busy = "Developing the whole frame") }
-        step { engine.setLoupe(null) }
+        step(then = ::full) { engine.setLoupe(null) }
+    }
+
+    /** The full develop of the edit as it stands, after a picture of the
+     *  reduced one was shown (§758). Queued behind the engine's work in
+     *  hand, as every call is. */
+    private fun full() {
+        viewModelScope.launch {
+            val result = withContext(engineThread) {
+                runCatching { engine.picture() to engine.info() }
+            }
+            result.fold(
+                { (p, info) -> show(p, info, null) },
+                { e -> _state.update { it.copy(message = e.message) } },
+            )
+        }
     }
 
     fun undo() = step { engine.undo() }
 
     fun redo() = step { engine.redo() }
 
-    private fun step(call: () -> Picture?) {
+    private fun step(then: (() -> Unit)? = null, call: () -> Picture?) {
         viewModelScope.launch {
             val result = withContext(engineThread) {
                 runCatching { call()?.let { Triple(it, engine.info(), rowsNow()) } }
             }
             result.fold(
-                { it?.let { (p, info, rows) -> show(p, info, rows) } ?: _state.update { s -> s.copy(busy = null) } },
+                {
+                    it?.let { (p, info, rows) ->
+                        show(p, info, rows)
+                        if (!p.exact) then?.invoke()
+                    } ?: _state.update { s -> s.copy(busy = null) }
+                },
                 { e -> _state.update { it.copy(busy = null, message = e.message) } },
             )
         }

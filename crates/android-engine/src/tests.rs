@@ -257,7 +257,12 @@ fn a_raw_opens_edits_undoes_exports_and_reopens_under_its_edit() {
         .open(raw.clone(), "key".into(), "raw.dng".into())
         .unwrap();
     assert!(!info.can_undo);
+    let quick = engine.quick_picture().unwrap();
+    assert!(!quick.exact, "an open shows the reduced develop first");
+    assert_eq!(quick.width.max(quick.height), PREVIEW);
     let first = engine.picture().unwrap();
+    assert!(first.exact);
+    assert!(engine.quick_picture().unwrap().exact, "then the kept one");
     assert_eq!(first.width.max(first.height), PREVIEW);
     assert_eq!(first.rgba.len(), (first.width * first.height * 4) as usize);
 
@@ -313,7 +318,12 @@ fn a_raw_opens_edits_undoes_exports_and_reopens_under_its_edit() {
         moved.loupe,
         "a step under the loupe develops the region alone"
     );
-    let whole = engine.set_loupe(None).unwrap();
+    let back = engine.set_loupe(None).unwrap();
+    assert!(
+        !back.loupe && !back.exact,
+        "back from the loupe, reduced first"
+    );
+    let whole = engine.picture().unwrap();
     assert!(!whole.loupe && whole.exact);
 
     let out = dir.join("out.jpg");

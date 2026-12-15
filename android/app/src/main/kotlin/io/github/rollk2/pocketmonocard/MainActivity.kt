@@ -199,7 +199,7 @@ private fun Tools(state: EditorState, model: EditorModel) {
             buildString {
                 state.seconds?.let { append("preview in %.2f s".format(it)) }
                 if (state.loupeOn) append(" · 100%, the region alone")
-                if (!state.exact) append(" · reduced, developing on release")
+                if (!state.exact) append(" · reduced, the full develop follows")
             },
             Modifier.padding(horizontal = 16.dp),
             color = Color.Gray,

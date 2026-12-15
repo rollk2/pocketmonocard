@@ -87,5 +87,14 @@ fn main() -> anyhow::Result<()> {
         engine.close_frame();
         Ok(())
     })?;
+    step("open again, its edit under the denoise", &mut || {
+        Ok(engine
+            .open(raw.clone(), "mem".into(), "raw".into())
+            .map(drop)?)
+    })?;
+    step("quick picture (reduced)", &mut || {
+        Ok(engine.quick_picture().map(drop)?)
+    })?;
+    step("full picture", &mut || Ok(engine.picture().map(drop)?))?;
     Ok(())
 }

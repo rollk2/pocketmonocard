@@ -168,6 +168,18 @@ impl Session {
         self.shown(&edit)
     }
 
+    /// The current edit's picture without waiting on a full develop:
+    /// the exact one where the kept develop serves it or the loupe is
+    /// on, else the reduced develop's (§758).
+    fn quick(&mut self) -> Result<Picture> {
+        let edit = self.edit().clone();
+        if self.loupe.is_some() || self.kept_for(&edit) {
+            self.shown(&edit)
+        } else {
+            self.reduced_picture(&edit)
+        }
+    }
+
     fn shown(&mut self, edit: &Edit) -> Result<Picture> {
         match self.loupe {
             Some(at) => self.loupe_picture(edit, at),
@@ -442,6 +454,14 @@ impl Engine {
         Ok(info)
     }
 
+    /// The open frame's picture under its edit, without waiting on a
+    /// full develop: the reduced develop's ([`Picture::exact`] false)
+    /// where a full one is wanted, which [`Self::picture`] then makes.
+    /// What the app shows first at an open and back from the loupe.
+    pub fn quick_picture(&self) -> Result<Picture> {
+        self.with(|s| s.quick())
+    }
+
     /// The open frame's picture under its edit.
     pub fn picture(&self) -> Result<Picture> {
         self.with(|s| s.picture())
@@ -471,7 +491,8 @@ impl Engine {
 
     /// The loupe on at `at` (§756), or off for none: every picture after
     /// is the region's at full size until it is off again, and a step
-    /// recorded meanwhile develops the region alone.
+    /// recorded meanwhile develops the region alone. Off, the picture is
+    /// [`Self::quick_picture`]'s.
     pub fn set_loupe(&self, at: Option<Point>) -> Result<Picture> {
         self.with(|s| {
             s.loupe = at;
@@ -479,7 +500,7 @@ impl Engine {
                 s.loupe_developed = None;
                 s.loupe_input = None;
             }
-            s.picture()
+            s.quick()
         })
     }
 
