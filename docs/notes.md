@@ -784,3 +784,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§770. The profiled denoise given up part way](notes/770-the-profiled-denoise-given-up-part-way.md) (2026-12-15)
 - [§771. An installable release](notes/771-an-installable-release.md) (2026-12-15)
 - [§772. Two destinations, and the card](notes/772-two-destinations-and-the-card.md) (2026-12-15)
+- [§773. The GR IV Monochrome's Wi-Fi](notes/773-the-gr-iv-monochromes-wi-fi.md) (2026-12-15)
