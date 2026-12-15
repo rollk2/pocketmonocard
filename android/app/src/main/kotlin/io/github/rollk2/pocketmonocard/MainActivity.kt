@@ -69,6 +69,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import io.github.rollk2.pocketmonocard.engine.RowInfo
 import io.github.rollk2.pocketmonocard.engine.Value
@@ -172,9 +173,13 @@ fun Editor(model: EditorModel) {
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             val loupe = state.loupe
+            if (state.info != null) GpuView(model)
             when {
                 loupe != null && state.loupeOn -> LoupePicture(loupe, onFit = model::fit)
-                state.picture != null -> ZoomablePicture(state.picture!!, onLoupe = model::loupeAt)
+                state.onView -> ViewGestures(state.viewSize, onLoupe = model::loupeAt)
+                state.picture != null -> Box(Modifier.fillMaxSize().background(Color.Black)) {
+                    ZoomablePicture(state.picture!!, onLoupe = model::loupeAt)
+                }
                 state.busy == null -> Button(onClick = { pick.launch(RAW_TYPES) }) { Text("Open a DNG") }
             }
             if (state.picture != null) {
@@ -268,6 +273,7 @@ private fun Tools(state: EditorState, model: EditorModel) {
         Text(
             buildString {
                 state.seconds?.let { append("preview in %.2f s".format(it)) }
+                if (state.onView) append(" · GPU")
                 if (state.loupeOn) append(" · 100%, the region alone")
                 if (!state.exact) append(" · reduced, the full develop follows")
             },
@@ -461,4 +467,52 @@ private fun CurveEditor(row: RowInfo, model: EditorModel) {
             drawCircle(if (held?.toInt() == i) accent else Color.White, radius = 12f, center = c)
         }
     }
+}
+
+/** The engine's GPU view (§762): a SurfaceView whose surface the engine
+ *  draws the frame on, behind the app's own pictures. */
+@Composable
+private fun GpuView(model: EditorModel) {
+    AndroidView(
+        factory = { context ->
+            android.view.SurfaceView(context).apply {
+                holder.addCallback(object : android.view.SurfaceHolder.Callback {
+                    override fun surfaceCreated(holder: android.view.SurfaceHolder) {
+                        val frame = holder.surfaceFrame
+                        model.viewUp(holder.surface, frame.width(), frame.height())
+                    }
+
+                    override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) {
+                        model.viewResized(width, height)
+                    }
+
+                    override fun surfaceDestroyed(holder: android.view.SurfaceHolder) {
+                        model.viewDown()
+                    }
+                })
+            }
+        },
+        modifier = Modifier.fillMaxSize(),
+    )
+}
+
+/** Over the GPU view: a double tap puts the loupe on the point of the
+ *  picture under it, the picture `size` and centred in the view. */
+@Composable
+private fun ViewGestures(size: Pair<Int, Int>, onLoupe: (Float, Float) -> Unit) {
+    var box by remember { mutableStateOf(IntSize.Zero) }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onSizeChanged { box = it }
+            .pointerInput(size) {
+                detectTapGestures(onDoubleTap = { tap ->
+                    val (w, h) = size.first.toFloat() to size.second.toFloat()
+                    if (w <= 0f || h <= 0f) return@detectTapGestures
+                    val x = (tap.x - (box.width - w) / 2) / w
+                    val y = (tap.y - (box.height - h) / 2) / h
+                    if (x in 0f..1f && y in 0f..1f) onLoupe(x, y)
+                })
+            },
+    )
 }

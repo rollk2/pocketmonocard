@@ -32,6 +32,7 @@ pub mod curve;
 pub mod gallery;
 pub mod loupe;
 pub mod panels;
+pub mod view;
 
 pub use controls::Controls;
 pub use curve::{CurvePoint, CurvePress};
@@ -78,6 +79,8 @@ pub struct Picture {
     pub exact: bool,
     /// The loupe's region at full size (§756), not the whole frame.
     pub loupe: bool,
+    /// Drawn on the app's GPU view (§762), not in `rgba`, which is empty.
+    pub on_view: bool,
 }
 
 #[derive(uniffi::Record, Debug, Clone)]
@@ -239,6 +242,7 @@ impl Session {
             seconds: started.elapsed().as_secs_f64(),
             exact: true,
             loupe: true,
+            on_view: false,
         })
     }
 
@@ -306,6 +310,7 @@ impl Session {
             seconds: started.elapsed().as_secs_f64(),
             exact: false,
             loupe: false,
+            on_view: false,
         })
     }
 
@@ -334,6 +339,7 @@ impl Session {
             seconds: started.elapsed().as_secs_f64(),
             exact: true,
             loupe: false,
+            on_view: false,
         })
     }
 
@@ -414,6 +420,8 @@ pub struct Engine {
     looks: Vec<Look>,
     open: Mutex<Option<Session>>,
     background: background::Background,
+    /// The app's GPU view, while its surface is up (§762).
+    gpu: Mutex<Option<view::Gpu>>,
 }
 
 #[uniffi::export]
@@ -439,6 +447,7 @@ impl Engine {
             edits: PathBuf::from(dirs.edits),
             looks: looks::builtin(),
             open: Mutex::new(None),
+            gpu: Mutex::new(None),
             // The full develop's pool beside the app's: half the cores,
             // which on the phone are its four big ones; the little ones
             // add a second to the develop and take it from the moves
@@ -508,7 +517,40 @@ impl Engine {
     /// where a full one is wanted, which [`Self::picture`] then makes.
     /// What the app shows first at an open and back from the loupe.
     pub fn quick_picture(&self) -> Result<Picture> {
-        self.with(|s| s.quick())
+        self.with(|s| self.quick_on(s))
+    }
+
+    /// The app's GPU view on `window`, an `ANativeWindow` the app took
+    /// from its `SurfaceView` (`NativeWindow.fromSurface`) and keeps
+    /// until [`Self::detach_view`]; `width` by `height` pixels. What it
+    /// found, for the app to say.
+    pub fn attach_view(&self, window: u64, width: u32, height: u32) -> Result<String> {
+        // Safety: the app keeps the window's reference until the detach.
+        let view = unsafe { view::View::on(window as *mut std::ffi::c_void, width, height) }?;
+        let adapter = view.adapter.clone();
+        *self.gpu.lock().unwrap_or_else(|p| p.into_inner()) = Some(view::Gpu::new(view));
+        Ok(adapter)
+    }
+
+    pub fn resize_view(&self, width: u32, height: u32) {
+        if let Some(g) = self.gpu.lock().unwrap_or_else(|p| p.into_inner()).as_mut() {
+            g.view.resize(width, height);
+        }
+    }
+
+    /// The view's surface let go, before the app gives its window back.
+    pub fn detach_view(&self) {
+        *self.gpu.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    }
+
+    /// The open frame drawn on the GPU view, where its full develop is
+    /// kept and the view is up; false otherwise, the picture being then
+    /// the app's to show from [`Self::quick_picture`].
+    pub fn draw_view(&self) -> Result<bool> {
+        self.with(|s| {
+            let edit = s.edit().clone();
+            Ok(self.on_gpu(s, &edit).transpose()?.is_some())
+        })
     }
 
     /// The open frame's picture under its edit as the full develop makes
@@ -519,7 +561,7 @@ impl Engine {
         let asked = self.with(|s| {
             let edit = s.edit().clone();
             if s.loupe.is_some() || s.kept_for(&edit) {
-                return s.shown(&edit).map(Ok);
+                return self.gpu_or(s, &edit, Session::shown).map(Ok);
             }
             let steps = s.steps_now();
             self.background.ask(background::Job {
@@ -547,7 +589,7 @@ impl Engine {
             }
             s.developed = Some((done.steps, made));
             let edit = s.edit().clone();
-            s.picture_of(&edit).map(Some)
+            self.gpu_or(s, &edit, Session::picture_of).map(Some)
         })
     }
 
@@ -575,7 +617,7 @@ impl Engine {
                 s.record(edit)?;
                 s.generation = self.background.supersede(Some(s.steps_now()));
             }
-            s.quick()
+            self.quick_on(s)
         })
     }
 
@@ -590,7 +632,7 @@ impl Engine {
                 s.loupe_developed = None;
                 s.loupe_input = None;
             }
-            s.quick()
+            self.quick_on(s)
         })
     }
 
@@ -613,7 +655,7 @@ impl Engine {
             let edit = s.with_value(&id, &value)?;
             match s.loupe {
                 Some(at) => s.loupe_picture(&edit, at),
-                None if s.kept_for(&edit) => s.picture_of(&edit),
+                None if s.kept_for(&edit) => self.gpu_or(s, &edit, Session::picture_of),
                 None => s.reduced_picture(&edit),
             }
         })
@@ -625,7 +667,7 @@ impl Engine {
     pub fn preview_curve(&self, points: Vec<CurvePoint>) -> Result<Picture> {
         self.with(|s| {
             let edit = s.with_curve(&points)?;
-            s.shown(&edit)
+            self.gpu_or(s, &edit, Session::shown)
         })
     }
 
@@ -637,7 +679,7 @@ impl Engine {
                 s.record(edit)?;
                 s.generation = self.background.supersede(Some(s.steps_now()));
             }
-            s.quick()
+            self.quick_on(s)
         })
     }
 
@@ -650,7 +692,7 @@ impl Engine {
                 s.record(edit)?;
                 s.generation = self.background.supersede(Some(s.steps_now()));
             }
-            s.quick()
+            self.quick_on(s)
         })
     }
 
@@ -662,7 +704,7 @@ impl Engine {
             }
             s.save()?;
             s.generation = self.background.supersede(Some(s.steps_now()));
-            s.quick().map(Some)
+            self.quick_on(s).map(Some)
         })
     }
 
@@ -673,7 +715,7 @@ impl Engine {
             }
             s.save()?;
             s.generation = self.background.supersede(Some(s.steps_now()));
-            s.quick().map(Some)
+            self.quick_on(s).map(Some)
         })
     }
 
@@ -743,6 +785,49 @@ impl Engine {
 }
 
 impl Engine {
+    /// `edit` drawn on the GPU view, where the view is up, the loupe off,
+    /// and the kept develop serves the edit; none otherwise.
+    fn on_gpu(&self, s: &mut Session, edit: &Edit) -> Option<Result<Picture>> {
+        if s.loupe.is_some() || !s.kept_for(edit) {
+            return None;
+        }
+        let mut gpu = self.gpu.lock().unwrap_or_else(|p| p.into_inner());
+        let g = gpu.as_mut()?;
+        let (_, made) = s.developed.as_ref()?;
+        let frame = made.mono.as_ref()?;
+        Some(
+            g.draw(frame, edit, made.camera)
+                .map(|(seconds, width, height)| Picture {
+                    width,
+                    height,
+                    rgba: Vec::new(),
+                    seconds,
+                    exact: true,
+                    loupe: false,
+                    on_view: true,
+                }),
+        )
+    }
+
+    /// `edit` on the GPU view where it can be, else as `cpu` makes it.
+    fn gpu_or(
+        &self,
+        s: &mut Session,
+        edit: &Edit,
+        cpu: impl FnOnce(&mut Session, &Edit) -> Result<Picture>,
+    ) -> Result<Picture> {
+        match self.on_gpu(s, edit) {
+            Some(drawn) => drawn,
+            None => cpu(s, edit),
+        }
+    }
+
+    /// [`Session::quick`], on the GPU view where it can be.
+    fn quick_on(&self, s: &mut Session) -> Result<Picture> {
+        let edit = s.edit().clone();
+        self.gpu_or(s, &edit, |s, _| s.quick())
+    }
+
     /// The open frame's lock. A call that panicked under it (UniFFI hands
     /// the app the panic as an error) leaves it poisoned; the frame is
     /// let go then, so the app can open it again rather than fail every

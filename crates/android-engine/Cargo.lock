@@ -70,14 +70,18 @@ dependencies = [
  "greycard-engine",
  "greycard-gpu",
  "greycard-render",
+ "greycard-viewport",
  "image",
+ "jni-sys 0.3.1",
  "mono-core",
  "mono-decode",
  "mono-look",
  "mono-tone",
  "mono-ui",
  "naga",
+ "ndk-sys",
  "pollster",
+ "raw-window-handle",
  "rayon",
  "sha2",
  "thiserror",
@@ -1150,6 +1154,26 @@ dependencies = [
  "unicode-script",
  "zune-core",
  "zune-jpegxl",
+]
+
+[[package]]
+name = "greycard-viewport"
+version = "0.12.0"
+dependencies = [
+ "anyhow",
+ "bytemuck",
+ "greycard-core",
+ "greycard-edit",
+ "greycard-gpu",
+ "greycard-render",
+ "half",
+ "image",
+ "lcms2",
+ "mono-core",
+ "mono-look",
+ "mono-tone",
+ "rayon",
+ "tracing",
 ]
 
 [[package]]

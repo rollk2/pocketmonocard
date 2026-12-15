@@ -60,6 +60,10 @@ data class EditorState(
     val trash: IntentSender? = null,
     val message: String? = null,
     val seconds: Double? = null,
+    /** The picture is on the GPU view (§762), not in `picture`; its size
+     *  there, centred in the view. */
+    val onView: Boolean = false,
+    val viewSize: Pair<Int, Int> = 0 to 0,
 )
 
 /** A control moved (`record` false) or let go (`record` true): a value
@@ -284,6 +288,54 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
         moves.trySend(Move("curve", null, record = true, points = points))
     }
 
+    /** The GPU view's window, while its surface is up. */
+    private var window = 0L
+
+    /** The SurfaceView's surface came up: the engine's GPU view on it,
+     *  and the frame drawn there where its full develop is kept. */
+    fun viewUp(surface: android.view.Surface, width: Int, height: Int) {
+        viewModelScope.launch {
+            val drawn = withContext(engineThread) {
+                runCatching {
+                    window = NativeWindow.fromSurface(surface)
+                    engine.attachView(window.toULong(), width.toUInt(), height.toUInt())
+                    engine.drawView()
+                }
+            }
+            drawn.exceptionOrNull()?.let { e -> _state.update { it.copy(message = "No GPU view: ${e.message}") } }
+            if (drawn.getOrNull() == true) redrawn()
+        }
+    }
+
+    fun viewResized(width: Int, height: Int) {
+        viewModelScope.launch {
+            val drawn = withContext(engineThread) {
+                runCatching {
+                    engine.resizeView(width.toUInt(), height.toUInt())
+                    engine.drawView()
+                }
+            }
+            if (drawn.getOrNull() == true) redrawn()
+        }
+    }
+
+    /** The surface going: the engine lets it go before the window is
+     *  given back, both before this returns, as Android asks. */
+    fun viewDown() {
+        kotlinx.coroutines.runBlocking(engineThread) { runCatching { engine.detachView() } }
+        if (window != 0L) NativeWindow.release(window)
+        window = 0L
+        _state.update { it.copy(onView = false) }
+    }
+
+    /** After a draw on the view outside a move: its size and state. */
+    private fun redrawn() {
+        viewModelScope.launch {
+            val p = withContext(engineThread) { runCatching { engine.quickPicture() }.getOrNull() }
+            if (p != null) show(p, null, null)
+        }
+    }
+
     /** The loupe on the point at `x`, `y` of the whole picture. */
     fun loupeAt(x: Float, y: Float) {
         _state.update { it.copy(busy = "Developing at 100%") }
@@ -370,6 +422,21 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun show(p: Picture, info: FrameInfo?, rows: Map<String, List<RowInfo>>?) {
+        if (p.onView) {
+            _state.update {
+                it.copy(
+                    onView = true,
+                    viewSize = p.width.toInt() to p.height.toInt(),
+                    loupeOn = false,
+                    exact = true,
+                    info = info ?: it.info,
+                    rows = rows ?: it.rows,
+                    busy = null,
+                    seconds = p.seconds,
+                )
+            }
+            return
+        }
         val bitmap = Bitmap.createBitmap(p.width.toInt(), p.height.toInt(), Bitmap.Config.ARGB_8888)
         bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(p.rgba))
         _state.update {
@@ -377,6 +444,7 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
                 picture = if (p.loupe) it.picture else bitmap,
                 loupe = if (p.loupe) bitmap else it.loupe,
                 loupeOn = p.loupe,
+                onView = false,
                 exact = p.exact,
                 info = info ?: it.info,
                 rows = rows ?: it.rows,

@@ -28,5 +28,6 @@ pub fn thumbnail(path: String, size: u32) -> Result<Picture, EngineError> {
         seconds: started.elapsed().as_secs_f64(),
         exact: false,
         loupe: false,
+        on_view: false,
     })
 }

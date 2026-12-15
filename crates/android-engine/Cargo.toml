@@ -28,16 +28,25 @@ mono-tone = { path = "../mono-tone" }
 anyhow = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
 rayon = "1"
+# The picture on the GPU (§762): the viewport's renderer on a surface of
+# the app's view.
+greycard-viewport = { path = "../greycard-viewport", features = ["mono"] }
+greycard-gpu = { path = "../greycard-gpu" }
+wgpu = "30"
+pollster = "0.4"
+raw-window-handle = "0.6"
 sha2 = "0.10"
 thiserror = "2"
 uniffi = "0.33"
 
+# The view's window, from an Android `Surface` through JNI.
+[target.'cfg(target_os = "android")'.dependencies]
+jni-sys = "0.3"
+ndk-sys = "0.6"
+
 [dev-dependencies]
 greycard-core = { path = "../greycard-core", features = ["testing"] }
 # The shader probe's (examples/shader_probe.rs).
-greycard-gpu = { path = "../greycard-gpu" }
-wgpu = "30"
-pollster = "0.4"
 naga = { version = "30", features = ["wgsl-in", "spv-out"] }
 
 [features]

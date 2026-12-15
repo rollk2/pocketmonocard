@@ -1,0 +1,255 @@
+//! The app's picture on the GPU (§762): a wgpu surface on the window of
+//! an Android `SurfaceView`, with a device of its own. The window comes
+//! from the view through JNI (`NativeWindow` in the app), as a pointer
+//! UniFFI hands back here; the app keeps a reference on it while the
+//! surface lives.
+//!
+//! Copyright (C) 2026 rollk2. GPL-3.0-or-later.
+
+use std::ffi::c_void;
+use std::ptr::NonNull;
+
+use raw_window_handle::{
+    AndroidDisplayHandle, AndroidNdkWindowHandle, RawDisplayHandle, RawWindowHandle,
+};
+
+use crate::EngineError;
+
+/// The window of a `android.view.Surface`, with a reference the caller
+/// gives back through `release`; 0 where the surface has none.
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_rollk2_pocketmonocard_NativeWindow_fromSurface(
+    env: *mut jni_sys::JNIEnv,
+    _class: jni_sys::jclass,
+    surface: jni_sys::jobject,
+) -> jni_sys::jlong {
+    // Safety: the JVM calls this with its own environment and a live
+    // `Surface`.
+    unsafe { ndk_sys::ANativeWindow_fromSurface(env, surface) as jni_sys::jlong }
+}
+
+/// The reference `fromSurface` took, given back.
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_rollk2_pocketmonocard_NativeWindow_release(
+    _env: *mut jni_sys::JNIEnv,
+    _class: jni_sys::jclass,
+    window: jni_sys::jlong,
+) {
+    if window != 0 {
+        // Safety: a window `fromSurface` made, released once.
+        unsafe { ndk_sys::ANativeWindow_release(window as *mut ndk_sys::ANativeWindow) }
+    }
+}
+
+/// A surface on the view's window, and the device that draws on it.
+pub struct View {
+    surface: wgpu::Surface<'static>,
+    pub device: wgpu::Device,
+    pub queue: wgpu::Queue,
+    pub config: wgpu::SurfaceConfiguration,
+    /// The adapter, as the app shows it.
+    pub adapter: String,
+}
+
+fn failed(e: impl std::fmt::Display) -> EngineError {
+    EngineError::Failed(format!("the GPU view: {e}"))
+}
+
+impl View {
+    /// A surface on `window`, `width` by `height` pixels.
+    ///
+    /// # Safety
+    ///
+    /// `window` is an `ANativeWindow` that stays valid until the view is
+    /// dropped.
+    pub unsafe fn on(window: *mut c_void, width: u32, height: u32) -> Result<Self, EngineError> {
+        let window = NonNull::new(window).ok_or_else(|| failed("no window"))?;
+        let instance = greycard_gpu::instance();
+        // Safety: the caller's.
+        let surface = unsafe {
+            instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::RawHandle {
+                raw_display_handle: Some(RawDisplayHandle::Android(AndroidDisplayHandle::new())),
+                raw_window_handle: RawWindowHandle::AndroidNdk(AndroidNdkWindowHandle::new(window)),
+            })
+        }
+        .map_err(failed)?;
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            compatible_surface: Some(&surface),
+            ..Default::default()
+        }))
+        .map_err(failed)?;
+        let info = adapter.get_info();
+        let limits = wgpu::Limits {
+            max_texture_dimension_2d: 16384.min(adapter.limits().max_texture_dimension_2d),
+            ..wgpu::Limits::default()
+        };
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            label: Some("pocket monocard view"),
+            required_limits: limits,
+            ..Default::default()
+        }))
+        .map_err(failed)?;
+        let caps = surface.get_capabilities(&adapter);
+        // The viewport's target is plain Rgba8Unorm, its bytes encoded
+        // already, and a copy wants the same format on both sides.
+        let format = wgpu::TextureFormat::Rgba8Unorm;
+        if !caps.formats.contains(&format) {
+            return Err(failed(format!(
+                "the surface takes no Rgba8Unorm: {:?}",
+                caps.formats
+            )));
+        }
+        // The viewport draws into a texture of its own, copied onto the
+        // surface's; a surface that cannot take a copy is refused.
+        if !caps.usages.contains(wgpu::TextureUsages::COPY_DST) {
+            return Err(failed("the surface takes no copy"));
+        }
+        let config = wgpu::SurfaceConfiguration {
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST,
+            format,
+            width: width.max(1),
+            height: height.max(1),
+            present_mode: wgpu::PresentMode::Fifo,
+            desired_maximum_frame_latency: 2,
+            alpha_mode: caps
+                .alpha_modes
+                .first()
+                .copied()
+                .unwrap_or(wgpu::CompositeAlphaMode::Auto),
+            view_formats: vec![],
+            color_space: wgpu::SurfaceColorSpace::Auto,
+        };
+        surface.configure(&device, &config);
+        Ok(Self {
+            surface,
+            device,
+            queue,
+            config,
+            adapter: format!("{} ({:?}, {:?})", info.name, info.backend, format),
+        })
+    }
+
+    pub fn resize(&mut self, width: u32, height: u32) {
+        self.config.width = width.max(1);
+        self.config.height = height.max(1);
+        self.surface.configure(&self.device, &self.config);
+    }
+
+    /// The surface's next texture to draw into, and present after.
+    pub fn frame(&mut self) -> Result<wgpu::SurfaceTexture, EngineError> {
+        use wgpu::CurrentSurfaceTexture as Got;
+        match self.surface.get_current_texture() {
+            Got::Success(t) | Got::Suboptimal(t) => Ok(t),
+            Got::Outdated | Got::Lost => {
+                self.surface.configure(&self.device, &self.config);
+                match self.surface.get_current_texture() {
+                    Got::Success(t) | Got::Suboptimal(t) => Ok(t),
+                    other => Err(failed(format!("{other:?}"))),
+                }
+            }
+            other => Err(failed(format!("{other:?}"))),
+        }
+    }
+
+    /// The whole surface one grey, `level` 0 to 1: the surface's own
+    /// test, before anything is drawn on it.
+    pub fn clear(&mut self, level: f64) -> Result<(), EngineError> {
+        let frame = self.frame()?;
+        let view = frame.texture.create_view(&Default::default());
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        {
+            let _pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("clear"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color {
+                            r: level,
+                            g: level,
+                            b: level,
+                            a: 1.0,
+                        }),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+        }
+        self.queue.submit([encoder.finish()]);
+        self.queue.present(frame);
+        Ok(())
+    }
+}
+
+/// The view and the viewport's renderer on its device: the mono develop
+/// finished by the shader, fitted to the view (§762).
+pub struct Gpu {
+    pub view: View,
+    renderer: greycard_viewport::render::Renderer,
+}
+
+impl Gpu {
+    pub fn new(view: View) -> Self {
+        let renderer = greycard_viewport::render::Renderer::new(&view.device, &view.queue);
+        Self { view, renderer }
+    }
+
+    /// `frame` under `edit`, fitted to the view and shown: the seconds it
+    /// took on this side (the planes sent up only where they changed), and
+    /// the picture's size on the view, centred in it.
+    pub fn draw(
+        &mut self,
+        frame: &mono_core::MonoFrame,
+        edit: &greycard_edit::Edit,
+        camera: Option<greycard_edit::geometry::Crop>,
+    ) -> Result<(f64, u32, u32), EngineError> {
+        use greycard_viewport::render::View as Look;
+        let started = std::time::Instant::now();
+        self.renderer.set_mono(frame);
+        let (w, h) = (frame.base.width as f32, frame.base.height as f32);
+        let g = &edit.geometry;
+        let shown = g.frame(w, h, camera);
+        let (vw, vh) = (self.view.config.width, self.view.config.height);
+        let zoom = (vw as f32 / shown.size.0)
+            .min(vh as f32 / shown.size.1)
+            .min(1.0);
+        let look = Look {
+            zoom,
+            pixel: 1.0,
+            center: (shown.size.0 / 2.0, shown.size.1 / 2.0),
+            matrix: g.matrix(),
+            persp: g.perspective(w, h),
+            plane: g.plane_size(w, h),
+            cubic: g.resamples(),
+            frame_origin: shown.origin,
+            frame_size: shown.size,
+            canvas: [0.0, 0.0, 0.0],
+            ..Look::with_look(edit)
+        };
+        let (drawn, _) = self.renderer.render(vw, vh, &look);
+        let out = self.view.frame()?;
+        let mut encoder = self.view.device.create_command_encoder(&Default::default());
+        encoder.copy_texture_to_texture(
+            drawn.as_image_copy(),
+            out.texture.as_image_copy(),
+            wgpu::Extent3d {
+                width: vw,
+                height: vh,
+                depth_or_array_layers: 1,
+            },
+        );
+        self.view.queue.submit([encoder.finish()]);
+        self.view.queue.present(out);
+        let fitted = |v: f32| (v * zoom).round() as u32;
+        Ok((
+            started.elapsed().as_secs_f64(),
+            fitted(shown.size.0),
+            fitted(shown.size.1),
+        ))
+    }
+}
