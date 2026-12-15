@@ -913,6 +913,27 @@ touches.
 - [ ] `history` and `redo` made crate-private, as the other state
       fields are (§734)
 
+### Android (Pocket Monocard)
+
+On the phone, a GR IV Monochrome DNG picked from the gallery opens
+developed, follows Exposure, Contrast, and a look with its strength,
+undoes, exports a JPEG to Pictures/Pocket Monocard, and opens again
+under its edit (§753).
+
+- [ ] The stock viewport's nine tests that fail on Adreno, the random
+      edits and the output sharpen among them (§754)
+- [ ] The mono viewport on the GPU in the app, in place of the CPU
+      finish at 2048 (§753)
+- [ ] A look that changes the develop shown from the reduced develop
+      while the full one runs, not 7 s of nothing (§753)
+- [ ] The reopen under the edit checked on the phone (§753)
+- [ ] The app's tools from mono-ui's panel description, not a list of
+      its own (§753)
+- [ ] The crash reported to Qualcomm with the smallest cut's SPIR-V
+      (§754)
+- [ ] The demosaic under the engine's own layout on Adreno, for color
+      raws (§754)
+
 ---
 
 ## Pool

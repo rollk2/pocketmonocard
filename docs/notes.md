@@ -765,3 +765,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§751. A card in the camera window, and a zoom held to fit](notes/751-a-card-in-the-camera-window-and-a-zoom-held-to-fit.md) (2026-12-13)
 - [§752. The engine on an Android phone](notes/752-the-engine-on-an-android-phone.md) (2026-12-14)
 - [§753. Pocket Monocard: the app's shape](notes/753-pocket-monocard-the-apps-shape.md) (2026-12-14)
+- [§754. The viewport shader on Adreno](notes/754-the-viewport-shader-on-adreno.md) (2026-12-14)

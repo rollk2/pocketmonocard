@@ -563,15 +563,26 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     look.vibrance = select(0.0, p.vibrance, look.color);
     look.bw = p.bw.x > 0.5;
     look.tint = p.tint.xy;
+    // `look`'s arrays are filled from plain ones and read through
+    // `at8`: Qualcomm's compiler (Adreno, driver 0800.79) dies on an
+    // array inside a function's struct indexed at run time (§754).
+    var bw_w: array<f32, 8>;
+    var hue: array<f32, 8>;
+    var sat: array<f32, 8>;
+    var lum: array<f32, 8>;
     for (var b = 0u; b < 8u; b = b + 1u) {
         // The strength is one scalar on the summed gain
         // (`BlackWhite::stops`), and nothing but the picture's own
         // section writes these, so it rides on the weights here.
-        look.bw_w[b] = select(0.0, band_value(p.bw_w0, p.bw_w1, b) * p.bw.y, look.bw);
-        look.hue[b] = select(0.0, band_value(p.mix_hue0, p.mix_hue1, b), look.mixer);
-        look.sat[b] = select(0.0, band_value(p.mix_sat0, p.mix_sat1, b), look.mixer);
-        look.lum[b] = select(0.0, band_value(p.mix_lum0, p.mix_lum1, b), look.mixer);
+        bw_w[b] = select(0.0, band_value(p.bw_w0, p.bw_w1, b) * p.bw.y, look.bw);
+        hue[b] = select(0.0, band_value(p.mix_hue0, p.mix_hue1, b), look.mixer);
+        sat[b] = select(0.0, band_value(p.mix_sat0, p.mix_sat1, b), look.mixer);
+        lum[b] = select(0.0, band_value(p.mix_lum0, p.mix_lum1, b), look.mixer);
     }
+    look.bw_w = bw_w;
+    look.hue = hue;
+    look.sat = sat;
+    look.lum = lum;
     let count = min(u32(p.locals), MAX_LOCALS);
     var weights: array<f32, 16>;
     let uv = at / p.image.x;
@@ -663,11 +674,17 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
         look.blacks = look.blacks + w * l.blacks;
         if (l.mixer > 0.5) {
             look.mixer = true;
+            var hue = look.hue;
+            var sat = look.sat;
+            var lum = look.lum;
             for (var b = 0u; b < 8u; b = b + 1u) {
-                look.hue[b] = look.hue[b] + w * band_value(l.mix_hue0, l.mix_hue1, b);
-                look.sat[b] = look.sat[b] + w * band_value(l.mix_sat0, l.mix_sat1, b);
-                look.lum[b] = look.lum[b] + w * band_value(l.mix_lum0, l.mix_lum1, b);
+                hue[b] = hue[b] + w * band_value(l.mix_hue0, l.mix_hue1, b);
+                sat[b] = sat[b] + w * band_value(l.mix_sat0, l.mix_sat1, b);
+                lum[b] = lum[b] + w * band_value(l.mix_lum0, l.mix_lum1, b);
             }
+            look.hue = hue;
+            look.sat = sat;
+            look.lum = lum;
         }
         if (l.color > 0.5) {
             look.color = true;
@@ -730,7 +747,7 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     // `oklab_pass_acts` in `finish.rs`: not for the switches alone.
     var mixer_acts = false;
     for (var b = 0u; b < 8u; b = b + 1u) {
-        if (look.hue[b] != 0.0 || look.sat[b] != 0.0 || look.lum[b] != 0.0) {
+        if (at8(look.hue, b) != 0.0 || at8(look.sat, b) != 0.0 || at8(look.lum, b) != 0.0) {
             mixer_acts = true;
         }
     }
@@ -1522,6 +1539,12 @@ fn black_point(c: vec3<f32>, blacks: f32) -> vec3<f32> {
     return max(c, vec3<f32>(0.0)) * exp2(BLACKS_LIFT * blacks / BLACKS_TOP * fade);
 }
 
+// An entry of a copy of `a`, for a runtime index into `Look`'s arrays,
+// which Adreno's compiler cannot take in place (§754).
+fn at8(a: array<f32, 8>, i: u32) -> f32 {
+    return a[i];
+}
+
 fn band_value(v0: vec4<f32>, v1: vec4<f32>, i: u32) -> f32 {
     if (i < 4u) { return v0[i]; }
     return v1[i - 4u];
@@ -1681,9 +1704,9 @@ fn mix_color(c: vec3<f32>, look: Look, ab: vec2<f32>, by_mean: bool) -> vec3<f32
     let below = (above + 7u) % 8u;
     let span = wrap360(BAND_CENTERS[above] - BAND_CENTERS[below]);
     let t = clamp(wrap360(seen - BAND_CENTERS[below]) / max(span, 1e-3), 0.0, 1.0);
-    let shift = trust * mix(look.hue[below], look.hue[above], t);
-    let sat = trust * mix(look.sat[below], look.sat[above], t);
-    let lum = trust * mix(look.lum[below], look.lum[above], t);
+    let shift = trust * mix(at8(look.hue, below), at8(look.hue, above), t);
+    let sat = trust * mix(at8(look.sat, below), at8(look.sat, above), t);
+    let lum = trust * mix(at8(look.lum, below), at8(look.lum, above), t);
     let light = exp2(lum / 3.0);
     let chroma2 = chroma * max(1.0 + sat, 0.0) * light;
     let chroma3 = select(chroma2, chroma2 * color_scale(chroma2, hue + shift, look), look.color);
@@ -1707,7 +1730,7 @@ fn mix_color(c: vec3<f32>, look: Look, ab: vec2<f32>, by_mean: bool) -> vec3<f32
     }
     var lab2 = vec3<f32>(lab.x * light, ab2);
     if (look.bw) {
-        let bw = trust * mix(look.bw_w[below], look.bw_w[above], t) * BW_RANGE;
+        let bw = trust * mix(at8(look.bw_w, below), at8(look.bw_w, above), t) * BW_RANGE;
         lab2 = vec3<f32>(lab.x * light * exp2(bw / 3.0), 0.0, 0.0);
     }
     // The tint last, after the conversion and by addition, as
