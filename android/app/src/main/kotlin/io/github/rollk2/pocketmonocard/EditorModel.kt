@@ -3,12 +3,16 @@
 package io.github.rollk2.pocketmonocard
 
 import android.app.Application
-import android.content.ContentValues
 import android.content.IntentSender
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Environment
 import android.os.ParcelFileDescriptor
+import androidx.core.content.ContextCompat
+import android.os.storage.StorageManager
+import android.content.IntentFilter
+import android.content.Intent
+import android.content.Context
+import android.content.BroadcastReceiver
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
@@ -131,9 +135,51 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
     private var held: ParcelFileDescriptor? = null
     private var copy: File? = null
 
+    /** The MediaStore volume the open raw is on, none for a copy. */
+    @Volatile private var heldVolume: String? = null
+
+    /** A card going out (§772): Android kills a process that keeps a file
+     *  of it open, about half a second after it says the card goes. The
+     *  open raw's descriptor is let go at once, the frame closed, and the
+     *  gallery shown; the edit, saved at every step, stays. */
+    private val ejected = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val path = intent.data?.path ?: return
+            val storage = context.getSystemService(StorageManager::class.java)
+            val volume = runCatching { storage.getStorageVolume(File(path))?.mediaStoreVolumeName }.getOrNull()
+            if (volume == null || volume != heldVolume) return
+            val name = _state.value.name ?: "The raw"
+            held?.close()
+            held = null
+            heldVolume = null
+            viewModelScope.launch {
+                withContext(engineThread) { runCatching { engine.closeFrame() } }
+                _state.update {
+                    it.copy(
+                        inGallery = true,
+                        busy = null,
+                        message = "The microSD card was taken out: $name closed. Its edit is kept.",
+                    )
+                }
+                loadGallery()
+            }
+        }
+    }
+
     private val engine: Engine by lazy { Engines.of(app) }
 
     init {
+        ContextCompat.registerReceiver(
+            app,
+            ejected,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_MEDIA_EJECT)
+                addAction(Intent.ACTION_MEDIA_UNMOUNTED)
+                addAction(Intent.ACTION_MEDIA_BAD_REMOVAL)
+                addDataScheme("file")
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         viewModelScope.launch {
             val panels = withContext(engineThread) { engine.panels() }
             _state.update { it.copy(panels = panels) }
@@ -543,6 +589,13 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
             val opened = runCatching { engine.open("/proc/self/fd/${fd.fd}", key, name) }
             if (opened.isSuccess) {
                 held = fd
+                heldVolume = runCatching {
+                    app.contentResolver.query(
+                        Uri.parse(key),
+                        arrayOf(MediaStore.MediaColumns.VOLUME_NAME),
+                        null, null, null,
+                    )?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                }.getOrNull()
                 return opened.getOrThrow()
             }
             fd.close()
@@ -558,6 +611,7 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
     private fun release() {
         held?.close()
         held = null
+        heldVolume = null
         copy?.delete()
         copy = null
     }
@@ -725,21 +779,28 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         val base = (_state.value.name ?: "photo").substringBeforeLast('.')
         _state.update { it.copy(busy = "Exporting", message = null) }
+        val to = Destinations.exports(app)
         viewModelScope.launch {
             val result = withContext(engineThread) {
                 runCatching {
+                    // Checked before the develop: a card taken out fails
+                    // at once, not after seconds of work.
+                    if (to.volume !in MediaStore.getExternalVolumeNames(app)) throw VolumeGone(to.volume)
                     val out = File(app.cacheDir, "export.jpg")
-                    val made = engine.export(out.path)
-                    publish(app, out, "$base-pm.jpg")
-                    out.delete()
-                    made
+                    try {
+                        val made = engine.export(out.path)
+                        Destinations.write(app, to, out, "$base-pm.jpg", "image/jpeg")
+                        made
+                    } finally {
+                        out.delete()
+                    }
                 }
             }
             _state.update {
                 it.copy(
                     busy = null,
                     message = result.fold(
-                        { m -> "Exported ${m.width}x${m.height} to Pictures/Pocket Monocard in %.1f s".format(m.seconds) },
+                        { m -> "Exported ${m.width}x${m.height} to ${Destinations.describe(app, to)} in %.1f s".format(m.seconds) },
                         { e -> "Export failed: ${e.message}" },
                     ),
                 )
@@ -791,24 +852,8 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
             .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
 
-    /** The JPEG into the shared Pictures/Pocket Monocard folder. */
-    private fun publish(app: Application, file: File, name: String) {
-        val resolver = app.contentResolver
-        val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, name)
-            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-            put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Pocket Monocard")
-            put(MediaStore.Images.Media.IS_PENDING, 1)
-        }
-        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            ?: error("the gallery refused the file")
-        resolver.openOutputStream(uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
-        values.clear()
-        values.put(MediaStore.Images.Media.IS_PENDING, 0)
-        resolver.update(uri, values, null, null)
-    }
-
     override fun onCleared() {
+        getApplication<Application>().unregisterReceiver(ejected)
         moves.close()
         // The engine outlives the model; the frame, read through the
         // descriptor let go here, does not.

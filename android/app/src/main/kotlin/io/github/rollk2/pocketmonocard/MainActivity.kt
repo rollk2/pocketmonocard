@@ -125,10 +125,15 @@ fun Editor(model: EditorModel) {
         state.trash?.let { trash.launch(IntentSenderRequest.Builder(it).build()) }
     }
     var about by remember { mutableStateOf(false) }
-    BackHandler(enabled = about) { about = false }
-    BackHandler(enabled = !about && !state.inGallery) { model.toGallery() }
+    var settings by remember { mutableStateOf(false) }
+    BackHandler(enabled = about || settings) { about = false; settings = false }
+    BackHandler(enabled = !about && !settings && !state.inGallery) { model.toGallery() }
     if (about) {
         About(onBack = { about = false })
+        return
+    }
+    if (settings) {
+        Settings(onBack = { settings = false })
         return
     }
     state.choosing?.takeIf { state.trash == null }?.let { entry ->
@@ -144,6 +149,7 @@ fun Editor(model: EditorModel) {
                     color = Color.LightGray,
                 )
                 TextButton(onClick = model::loadGallery) { Text("Refresh") }
+                TextButton(onClick = { settings = true }) { Text("Settings") }
                 TextButton(onClick = { about = true }) { Text("About") }
                 TextButton(onClick = { pick.launch(RAW_TYPES) }) { Text("Files") }
             }

@@ -783,3 +783,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§769. The contrast equalizer's curve by scale](notes/769-the-contrast-equalizers-curve-by-scale.md) (2026-12-15)
 - [§770. The profiled denoise given up part way](notes/770-the-profiled-denoise-given-up-part-way.md) (2026-12-15)
 - [§771. An installable release](notes/771-an-installable-release.md) (2026-12-15)
+- [§772. Two destinations, and the card](notes/772-two-destinations-and-the-card.md) (2026-12-15)
