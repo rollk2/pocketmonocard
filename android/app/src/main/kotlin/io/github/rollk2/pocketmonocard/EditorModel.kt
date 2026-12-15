@@ -12,6 +12,7 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.rollk2.pocketmonocard.engine.CurvePoint
 import io.github.rollk2.pocketmonocard.engine.Dirs
 import io.github.rollk2.pocketmonocard.engine.Engine
 import io.github.rollk2.pocketmonocard.engine.FrameInfo
@@ -48,8 +49,14 @@ data class EditorState(
     val seconds: Double? = null,
 )
 
-/** A control moved (`record` false) or let go (`record` true). */
-private data class Move(val id: String, val value: Value, val record: Boolean)
+/** A control moved (`record` false) or let go (`record` true): a value
+ *  by its control's id, or the tone curve's points. */
+private data class Move(
+    val id: String,
+    val value: Value?,
+    val record: Boolean,
+    val points: List<CurvePoint>? = null,
+)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class EditorModel(app: Application) : AndroidViewModel(app) {
@@ -93,11 +100,13 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
     private suspend fun run(move: Move) {
         val result = withContext(engineThread) {
             runCatching {
+                val points = move.points
                 if (move.record) {
-                    val p = engine.setValue(move.id, move.value)
+                    val p = if (points != null) engine.setCurve(points) else engine.setValue(move.id, move.value!!)
                     Triple(p, engine.info(), rowsNow())
                 } else {
-                    Triple(engine.previewValue(move.id, move.value), null, null)
+                    val p = if (points != null) engine.previewCurve(points) else engine.previewValue(move.id, move.value!!)
+                    Triple(p, null, null)
                 }
             }
         }
@@ -170,6 +179,16 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
     /** Set control `id` to `value` and record the step. */
     fun set(id: String, value: Value) {
         moves.trySend(Move(id, value, record = true))
+    }
+
+    /** Show the tone curve through `points`, a point still moving. */
+    fun previewCurve(points: List<CurvePoint>) {
+        moves.trySend(Move("curve", null, record = false, points = points))
+    }
+
+    /** The tone curve through `points`, recorded as a step. */
+    fun setCurve(points: List<CurvePoint>) {
+        moves.trySend(Move("curve", null, record = true, points = points))
     }
 
     /** The loupe on the point at `x`, `y` of the whole picture. */

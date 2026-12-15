@@ -236,6 +236,43 @@ fn the_loupes_middle_is_cut_from_its_margin() {
     assert_eq!(&cut[..2], &[loupe::MARGIN as u8, loupe::MARGIN as u8]);
 }
 
+#[test]
+fn the_curve_row_carries_its_points_and_its_editor_is_the_desktops() {
+    let rows = panels::rows("mono-basic", &MonoEdit::default());
+    let row = rows
+        .iter()
+        .find(|r| r.kind == "curve")
+        .expect("a curve row");
+    assert_eq!(row.points.len(), MonoEdit::default().curve.points.len());
+    let line = vec![CurvePoint { x: 0.0, y: 0.0 }, CurvePoint { x: 1.0, y: 1.0 }];
+    let pressed = curve::curve_press(line.clone(), 0.5, 0.7);
+    assert_eq!((pressed.index, pressed.points.len()), (Some(1), 3));
+    let moved = curve::curve_move(pressed.points.clone(), 1, 0.4, 0.6);
+    assert_eq!(moved[1], CurvePoint { x: 0.4, y: 0.6 });
+    assert_eq!(
+        curve::curve_remove(moved.clone(), 0.0, 0.0),
+        None,
+        "an end stays"
+    );
+    assert_eq!(curve::curve_remove(moved, 0.4, 0.6), Some(line.clone()));
+    let samples = curve::curve_line(line.clone(), 5);
+    assert_eq!(samples, [0.0, 0.25, 0.5, 0.75, 1.0]);
+    let set = panels::with_curve(&MonoEdit::default(), &pressed.points).unwrap();
+    assert_eq!(set.curve.points.len(), 3);
+    let backwards = [line[1], line[0]];
+    let tidied = panels::with_curve(&MonoEdit::default(), &backwards).unwrap();
+    assert_eq!(tidied.curve.points, [[0.0, 0.0], [1.0, 1.0]]);
+    // A press at the left edge, away from the first point, puts a second
+    // point on its input; the curve keeps the pressed one, which the
+    // finger holds.
+    let edge = curve::curve_press(line.clone(), 0.0, 0.5);
+    assert_eq!((edge.index, edge.points.len()), (Some(0), 3));
+    let kept = panels::with_curve(&MonoEdit::default(), &edge.points).unwrap();
+    assert_eq!(kept.curve.points, [[0.0, 0.5], [1.0, 1.0]]);
+    assert!(kept.curve.points.windows(2).all(|w| w[0][0] < w[1][0]));
+    assert_eq!(panels::with_curve(&MonoEdit::default(), &line[..1]), None);
+}
+
 /// The whole round on a real raw: `MONOCARD_DNG` names a monochrome DNG.
 #[test]
 #[ignore]
@@ -303,6 +340,21 @@ fn a_raw_opens_edits_undoes_exports_and_reopens_under_its_edit() {
     let undone = engine.undo().unwrap().expect("the local contrast to undo");
     assert!(undone.exact);
     engine.redo().unwrap().expect("and to redo");
+
+    let s = vec![
+        CurvePoint { x: 0.0, y: 0.0 },
+        CurvePoint { x: 0.25, y: 0.17 },
+        CurvePoint { x: 0.75, y: 0.83 },
+        CurvePoint { x: 1.0, y: 1.0 },
+    ];
+    let shaped = engine.preview_curve(s.clone()).unwrap();
+    assert!(
+        shaped.exact,
+        "the curve is the finish's, from the kept develop"
+    );
+    engine.set_curve(s.clone()).unwrap();
+    let rows = engine.rows("mono-basic".into()).unwrap();
+    assert_eq!(rows.iter().find(|r| r.kind == "curve").unwrap().points, s);
 
     let near = engine.set_loupe(Some(Point { x: 0.5, y: 0.5 })).unwrap();
     assert!(near.loupe);

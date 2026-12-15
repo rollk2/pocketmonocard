@@ -24,6 +24,7 @@ mono-core = { path = "../mono-core" }
 mono-look = { path = "../mono-look" }
 mono-decode = { path = "../mono-decode" }
 mono-ui = { path = "../mono-ui" }
+mono-tone = { path = "../mono-tone" }
 anyhow = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
 sha2 = "0.10"

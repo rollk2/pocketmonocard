@@ -8,9 +8,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -50,7 +53,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -59,6 +64,10 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.rollk2.pocketmonocard.engine.RowInfo
 import io.github.rollk2.pocketmonocard.engine.Value
+import io.github.rollk2.pocketmonocard.engine.curveLine
+import io.github.rollk2.pocketmonocard.engine.curveMove
+import io.github.rollk2.pocketmonocard.engine.curvePress
+import io.github.rollk2.pocketmonocard.engine.curveRemove
 
 class MainActivity : ComponentActivity() {
     private val model: EditorModel by viewModels()
@@ -177,13 +186,13 @@ private fun ZoomablePicture(bitmap: android.graphics.Bitmap, onLoupe: (Float, Fl
 @Composable
 private fun Tools(state: EditorState, model: EditorModel) {
     var tab by remember { mutableIntStateOf(0) }
-    val panels = state.panels
-    if (panels.isEmpty()) return
-    val panel = panels[tab.coerceIn(0, panels.size - 1)]
+    val tabs = tabsOf(state)
+    if (tabs.isEmpty()) return
+    val (_, rows) = tabs[tab.coerceIn(0, tabs.size - 1)]
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         SecondaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
-            panels.forEachIndexed { i, p ->
-                Tab(selected = tab == i, onClick = { tab = i }, text = { Text(p.title) })
+            tabs.forEachIndexed { i, (title, _) ->
+                Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) })
             }
         }
         Column(
@@ -193,7 +202,7 @@ private fun Tools(state: EditorState, model: EditorModel) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 4.dp),
         ) {
-            state.rows[panel.name].orEmpty().forEach { row -> Control(row, model) }
+            rows.forEach { row -> Control(row, model) }
         }
         Text(
             buildString {
@@ -207,6 +216,26 @@ private fun Tools(state: EditorState, model: EditorModel) {
         )
     }
 }
+
+/** The tabs: a panel each, but the tone curve, from its heading on,
+ *  in a tab of its own with the curve on top, so it shows whole and a
+ *  drag on it is never taken for a scroll of the panel (§759). */
+private fun tabsOf(state: EditorState): List<Pair<String, List<RowInfo>>> =
+    state.panels.flatMap { p ->
+        val rows = state.rows[p.name].orEmpty()
+        val at = rows.indexOfFirst { it.kind == "curve" }.let { c ->
+            if (c < 0) -1 else (c downTo 0).firstOrNull { rows[it].kind == "heading" } ?: c
+        }
+        if (at < 0) {
+            listOf(p.title to rows)
+        } else {
+            val curve = rows.drop(at).filter { it.kind != "heading" }
+            listOf(
+                p.title to rows.take(at),
+                "CURVE" to curve.filter { it.kind == "curve" } + curve.filter { it.kind != "curve" },
+            )
+        }
+    }
 
 /** A slider's number as the desktop shows it. */
 private fun shown(row: RowInfo, v: Float): String =
@@ -253,6 +282,7 @@ private fun Control(row: RowInfo, model: EditorModel) {
                 enabled = row.enabled,
             )
         }
+        "curve" -> CurveEditor(row, model)
         "toggle" -> Row(verticalAlignment = Alignment.CenterVertically) {
             Text(row.label, Modifier.weight(1f), color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
             Switch(
@@ -295,4 +325,79 @@ private fun LoupePicture(bitmap: android.graphics.Bitmap, onFit: () -> Unit) {
             .fillMaxSize()
             .pointerInput(Unit) { detectTapGestures(onDoubleTap = { onFit() }) },
     )
+}
+
+/** The tone curve: a drag takes the point under the finger, or puts one
+ *  there, and moves it; a double tap takes a point out. Monocard's own
+ *  rules, from the engine (§759). Input across, output up. */
+@Composable
+private fun CurveEditor(row: RowInfo, model: EditorModel) {
+    var points by remember(row.points) { mutableStateOf(row.points) }
+    var held by remember { mutableStateOf<UInt?>(null) }
+    val line = remember(points) { curveLine(points, 65u) }
+    val on = { o: Offset, size: IntSize ->
+        (o.x / size.width).coerceIn(0f, 1f) to (1f - o.y / size.height).coerceIn(0f, 1f)
+    }
+    val accent = MaterialTheme.colorScheme.primary
+    // Square, and short enough to show whole in the tools' panel.
+    Canvas(
+        Modifier
+            .padding(vertical = 6.dp)
+            .size(200.dp)
+            .background(Color(0xFF151515))
+            .pointerInput(row.points) {
+                detectTapGestures(onDoubleTap = { o ->
+                    val (x, y) = on(o, size)
+                    curveRemove(points, x, y)?.let {
+                        points = it
+                        model.setCurve(it)
+                    }
+                })
+            }
+            .pointerInput(row.points) {
+                detectDragGestures(
+                    onDragStart = { o ->
+                        val (x, y) = on(o, size)
+                        val press = curvePress(points, x, y)
+                        points = press.points
+                        held = press.index
+                        model.previewCurve(points)
+                    },
+                    onDrag = { change, _ ->
+                        change.consume()
+                        val i = held ?: return@detectDragGestures
+                        val (x, y) = on(change.position, size)
+                        points = curveMove(points, i, x, y)
+                        model.previewCurve(points)
+                    },
+                    onDragEnd = {
+                        held = null
+                        model.setCurve(points)
+                    },
+                    onDragCancel = {
+                        held = null
+                        model.setCurve(points)
+                    },
+                )
+            },
+    ) {
+        val (w, h) = size.width to size.height
+        val grid = Color(0xFF333333)
+        for (k in 1..3) {
+            drawLine(grid, Offset(w * k / 4, 0f), Offset(w * k / 4, h), 1f)
+            drawLine(grid, Offset(0f, h * k / 4), Offset(w, h * k / 4), 1f)
+        }
+        drawLine(grid, Offset(0f, h), Offset(w, 0f), 1f)
+        val path = Path()
+        line.forEachIndexed { k, y ->
+            val px = w * k / (line.size - 1)
+            val py = h * (1f - y)
+            if (k == 0) path.moveTo(px, py) else path.lineTo(px, py)
+        }
+        drawPath(path, Color.LightGray, style = Stroke(width = 3f))
+        points.forEachIndexed { i, p ->
+            val c = Offset(w * p.x, h * (1f - p.y))
+            drawCircle(if (held?.toInt() == i) accent else Color.White, radius = 12f, center = c)
+        }
+    }
 }

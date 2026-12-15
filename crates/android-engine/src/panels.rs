@@ -11,12 +11,14 @@ use mono_core::MonoEdit;
 use mono_ui::MonoUiState;
 use mono_ui::panel::{self, Kind, PANELS, Row};
 
+use crate::curve::{CurvePoint, from_pairs};
+
 /// The panels of the develop proper, in pipeline order: not the look,
 /// the film, or the finish.
 pub const DEVELOP: [&str; 4] = ["mono-basic", "mono-light", "mono-detail", "mono-highlights"];
 
 /// The kinds of row the app draws.
-const DRAWN: [&str; 5] = ["slider", "toggle", "choice", "fold", "heading"];
+const DRAWN: [&str; 6] = ["slider", "toggle", "choice", "curve", "fold", "heading"];
 
 /// The learned denoisers' modes, which need ONNX Runtime, which the
 /// app does not ship (§752).
@@ -50,6 +52,8 @@ pub struct RowInfo {
     pub current: String,
     pub options: Vec<String>,
     pub enabled: bool,
+    /// A curve's points (`kind` `curve`); empty for every other row.
+    pub points: Vec<CurvePoint>,
 }
 
 /// What a control is set to.
@@ -127,6 +131,11 @@ pub fn rows(name: &str, edit: &MonoEdit) -> Vec<RowInfo> {
                 current: r.current.into(),
                 options,
                 enabled: r.enabled,
+                points: if r.kind == "curve" {
+                    from_pairs(&edit.curve.points)
+                } else {
+                    Vec::new()
+                },
             }
         })
         .collect();
@@ -159,6 +168,30 @@ pub fn applied(edit: &MonoEdit, id: &str, value: &Value) -> Option<MonoEdit> {
         Value::Choice { name } => panel::Value::Choice(name),
     };
     panel::set(id, &mut out, &mut state, set).then_some(out)
+}
+
+/// `edit` with its tone curve through `points`, tidied as a curve must
+/// be: inside the unit square, its inputs rising. A press at an edge
+/// can put a second point on an end's input (`mono_ui::curve::press`
+/// holds a new point between its neighbours, and before the first there
+/// is no room); of points on one input the first in order is kept, which
+/// at the left edge is the point the press put there and the finger
+/// holds. None for fewer than two inputs, or more points than the editor
+/// takes.
+pub fn with_curve(edit: &MonoEdit, points: &[CurvePoint]) -> Option<MonoEdit> {
+    let mut pairs: Vec<[f32; 2]> = crate::curve::to_pairs(points)
+        .into_iter()
+        .filter(|p| p.iter().all(|v| v.is_finite()))
+        .map(|[x, y]| [x.clamp(0.0, 1.0), y.clamp(0.0, 1.0)])
+        .collect();
+    pairs.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    pairs.dedup_by(|later, first| later[0] == first[0]);
+    if pairs.len() < 2 || pairs.len() > mono_ui::curve::MAX_POINTS {
+        return None;
+    }
+    let mut out = edit.clone();
+    out.curve.points = pairs;
+    Some(out)
 }
 
 /// The words a step from `before` to `after` is recorded under.

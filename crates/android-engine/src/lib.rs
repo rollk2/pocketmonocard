@@ -27,10 +27,12 @@ use mono_core::MonoEdit;
 use mono_look::looks::{self, Look};
 
 pub mod controls;
+pub mod curve;
 pub mod loupe;
 pub mod panels;
 
 pub use controls::Controls;
+pub use curve::{CurvePoint, CurvePress};
 pub use loupe::Point;
 pub use panels::{PanelInfo, RowInfo, Value};
 
@@ -236,6 +238,16 @@ impl Session {
     fn with_value(&self, id: &str, value: &Value) -> Result<Edit> {
         let mono = panels::applied(&self.mono(), id, value)
             .ok_or_else(|| EngineError::Failed(format!("no control {id} takes {value:?}")))?;
+        Ok(Edit {
+            mono: Some(Box::new(mono)),
+            ..self.edit().clone()
+        })
+    }
+
+    /// The edit with its tone curve through `points`.
+    fn with_curve(&self, points: &[CurvePoint]) -> Result<Edit> {
+        let mono = panels::with_curve(&self.mono(), points)
+            .ok_or_else(|| EngineError::Failed("not a curve: fewer than two inputs".into()))?;
         Ok(Edit {
             mono: Some(Box::new(mono)),
             ..self.edit().clone()
@@ -526,6 +538,27 @@ impl Engine {
                 None if s.kept_for(&edit) => s.picture_of(&edit),
                 None => s.reduced_picture(&edit),
             }
+        })
+    }
+
+    /// The open frame with its tone curve through `points`, nothing
+    /// recorded: a point on the move. The curve is the finish's, so the
+    /// picture comes from the kept develop.
+    pub fn preview_curve(&self, points: Vec<CurvePoint>) -> Result<Picture> {
+        self.with(|s| {
+            let edit = s.with_curve(&points)?;
+            s.shown(&edit)
+        })
+    }
+
+    /// The tone curve through `points`, recorded as a step.
+    pub fn set_curve(&self, points: Vec<CurvePoint>) -> Result<Picture> {
+        self.with(|s| {
+            let edit = s.with_curve(&points)?;
+            if edit != *s.edit() {
+                s.record(edit)?;
+            }
+            s.picture()
         })
     }
 
