@@ -7,16 +7,18 @@ import android.content.ContentValues
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Environment
+import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.rollk2.pocketmonocard.engine.Controls
 import io.github.rollk2.pocketmonocard.engine.Dirs
 import io.github.rollk2.pocketmonocard.engine.Engine
 import io.github.rollk2.pocketmonocard.engine.FrameInfo
-import io.github.rollk2.pocketmonocard.engine.LookInfo
+import io.github.rollk2.pocketmonocard.engine.PanelInfo
 import io.github.rollk2.pocketmonocard.engine.Picture
+import io.github.rollk2.pocketmonocard.engine.RowInfo
+import io.github.rollk2.pocketmonocard.engine.Value
 import java.io.File
 import java.nio.ByteBuffer
 import kotlinx.coroutines.Dispatchers
@@ -32,13 +34,18 @@ import kotlinx.coroutines.withContext
 data class EditorState(
     val name: String? = null,
     val info: FrameInfo? = null,
-    val controls: Controls? = null,
     val picture: Bitmap? = null,
-    val looks: List<LookInfo> = emptyList(),
+    /** False while the picture is the reduced develop's. */
+    val exact: Boolean = true,
+    val panels: List<PanelInfo> = emptyList(),
+    val rows: Map<String, List<RowInfo>> = emptyMap(),
     val busy: String? = null,
     val message: String? = null,
     val seconds: Double? = null,
 )
+
+/** A control moved (`record` false) or let go (`record` true). */
+private data class Move(val id: String, val value: Value, val record: Boolean)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class EditorModel(app: Application) : AndroidViewModel(app) {
@@ -48,9 +55,12 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
     /** One engine call at a time, in order. */
     private val engineThread = Dispatchers.Default.limitedParallelism(1)
 
-    /** The newest controls asked for, and whether to record them; older
-     *  ones not yet run are dropped. */
-    private val asked = Channel<Pair<Controls, Boolean>>(Channel.CONFLATED)
+    private val moves = Channel<Move>(Channel.UNLIMITED)
+
+    /** The open document, kept readable: the engine's reduced develop
+     *  reads the raw again while the frame is open. */
+    private var held: ParcelFileDescriptor? = null
+    private var copy: File? = null
 
     private val engine: Engine by lazy {
         val files = app.filesDir
@@ -66,22 +76,45 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            val looks = withContext(engineThread) { engine.looks() }
-            _state.update { it.copy(looks = looks) }
-            for ((controls, record) in asked) {
-                val picture = withContext(engineThread) {
-                    runCatching {
-                        val p = if (record) engine.set(controls) else engine.preview(controls)
-                        p to engine.info()
+            val panels = withContext(engineThread) { engine.panels() }
+            _state.update { it.copy(panels = panels) }
+            for (first in moves) {
+                // Of moves in a row only the last is shown; one let go is
+                // always recorded, in order.
+                var next = first
+                while (true) {
+                    val more = moves.tryReceive().getOrNull() ?: break
+                    if (!next.record && !more.record) {
+                        next = more
+                    } else {
+                        run(next)
+                        next = more
                     }
                 }
-                picture.fold(
-                    { (p, info) -> show(p, info) },
-                    { e -> _state.update { it.copy(message = e.message) } },
-                )
+                run(next)
             }
         }
     }
+
+    private suspend fun run(move: Move) {
+        val result = withContext(engineThread) {
+            runCatching {
+                if (move.record) {
+                    val p = engine.setValue(move.id, move.value)
+                    Triple(p, engine.info(), rowsNow())
+                } else {
+                    Triple(engine.previewValue(move.id, move.value), null, null)
+                }
+            }
+        }
+        result.fold(
+            { (p, info, rows) -> show(p, info, rows) },
+            { e -> _state.update { it.copy(message = e.message) } },
+        )
+    }
+
+    private fun rowsNow(): Map<String, List<RowInfo>> =
+        _state.value.panels.ifEmpty { engine.panels() }.associate { it.name to engine.rows(it.name) }
 
     fun open(uri: Uri) {
         val app = getApplication<Application>()
@@ -91,48 +124,57 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
             val result = withContext(engineThread) {
                 runCatching {
                     val info = openUri(app, uri, name)
-                    info to engine.picture()
+                    Triple(engine.picture(), info, rowsNow())
                 }
             }
             result.fold(
-                { (info, picture) ->
-                    _state.update { it.copy(name = name, controls = info.controls) }
-                    show(picture, info)
+                { (p, info, rows) ->
+                    _state.update { it.copy(name = name) }
+                    show(p, info, rows)
                 },
                 { e -> _state.update { it.copy(busy = null, message = "Cannot open $name: ${e.message}") } },
             )
         }
     }
 
-    /** The engine reads the document through its file descriptor; a
-     *  provider that hands out no real file gets a copy in the cache. */
+    /** The engine reads the document through its file descriptor, held
+     *  open while the frame is; a provider that hands out no real file
+     *  gets a copy in the cache. */
     private fun openUri(app: Application, uri: Uri, name: String): FrameInfo {
         val key = uri.toString()
-        app.contentResolver.openFileDescriptor(uri, "r")?.use { fd ->
-            runCatching { return engine.open("/proc/self/fd/${fd.fd}", key, name) }
+        release()
+        val fd = app.contentResolver.openFileDescriptor(uri, "r")
+        if (fd != null) {
+            val opened = runCatching { engine.open("/proc/self/fd/${fd.fd}", key, name) }
+            if (opened.isSuccess) {
+                held = fd
+                return opened.getOrThrow()
+            }
+            fd.close()
         }
-        val copy = File(app.cacheDir, "open.dng")
+        val file = File(app.cacheDir, "open.dng")
         app.contentResolver.openInputStream(uri)!!.use { input ->
-            copy.outputStream().use { input.copyTo(it) }
+            file.outputStream().use { input.copyTo(it) }
         }
-        try {
-            return engine.open(copy.path, key, name)
-        } finally {
-            copy.delete()
-        }
+        copy = file
+        return engine.open(file.path, key, name)
     }
 
-    /** Show the frame under `controls`, a slider still moving. */
-    fun preview(controls: Controls) {
-        _state.update { it.copy(controls = controls) }
-        asked.trySend(controls to false)
+    private fun release() {
+        held?.close()
+        held = null
+        copy?.delete()
+        copy = null
     }
 
-    /** Record `controls` (the current ones by default) as a step. */
-    fun set(controls: Controls? = _state.value.controls) {
-        controls ?: return
-        _state.update { it.copy(controls = controls) }
-        asked.trySend(controls to true)
+    /** Show control `id` at `value`, a slider still moving. */
+    fun preview(id: String, value: Value) {
+        moves.trySend(Move(id, value, record = false))
+    }
+
+    /** Set control `id` to `value` and record the step. */
+    fun set(id: String, value: Value) {
+        moves.trySend(Move(id, value, record = true))
     }
 
     fun undo() = step { engine.undo() }
@@ -141,11 +183,10 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
 
     private fun step(call: () -> Picture?) {
         viewModelScope.launch {
-            val result = withContext(engineThread) { runCatching { call()?.let { it to engine.info() } } }
-            result.getOrNull()?.let { (p, info) ->
-                _state.update { it.copy(controls = info.controls) }
-                show(p, info)
+            val result = withContext(engineThread) {
+                runCatching { call()?.let { Triple(it, engine.info(), rowsNow()) } }
             }
+            result.getOrNull()?.let { (p, info, rows) -> show(p, info, rows) }
         }
     }
 
@@ -175,12 +216,19 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun dismissMessage() = _state.update { it.copy(message = null) }
-
-    private fun show(p: Picture, info: FrameInfo) {
+    private fun show(p: Picture, info: FrameInfo?, rows: Map<String, List<RowInfo>>?) {
         val bitmap = Bitmap.createBitmap(p.width.toInt(), p.height.toInt(), Bitmap.Config.ARGB_8888)
         bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(p.rgba))
-        _state.update { it.copy(picture = bitmap, info = info, busy = null, seconds = p.seconds) }
+        _state.update {
+            it.copy(
+                picture = bitmap,
+                exact = p.exact,
+                info = info ?: it.info,
+                rows = rows ?: it.rows,
+                busy = null,
+                seconds = p.seconds,
+            )
+        }
     }
 
     private fun displayName(uri: Uri): String? =
@@ -206,6 +254,7 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
-        asked.close()
+        moves.close()
+        release()
     }
 }

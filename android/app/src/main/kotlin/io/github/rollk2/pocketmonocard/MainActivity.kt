@@ -10,24 +10,29 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,7 +53,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import io.github.rollk2.pocketmonocard.engine.Controls
+import io.github.rollk2.pocketmonocard.engine.RowInfo
+import io.github.rollk2.pocketmonocard.engine.Value
 
 class MainActivity : ComponentActivity() {
     private val model: EditorModel by viewModels()
@@ -108,7 +114,7 @@ fun Editor(model: EditorModel) {
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-        state.controls?.let { Tools(it, state, model) }
+        if (state.info != null) Tools(state, model)
     }
 }
 
@@ -136,78 +142,112 @@ private fun ZoomablePicture(bitmap: android.graphics.Bitmap) {
     )
 }
 
+/** The develop's panels as tabs, each control drawn from its row. */
 @Composable
-private fun Tools(controls: Controls, state: EditorState, model: EditorModel) {
+private fun Tools(state: EditorState, model: EditorModel) {
     var tab by remember { mutableIntStateOf(0) }
+    val panels = state.panels
+    if (panels.isEmpty()) return
+    val panel = panels[tab.coerceIn(0, panels.size - 1)]
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-        SecondaryTabRow(selectedTabIndex = tab) {
-            listOf("Exposure", "Contrast", "Look").forEachIndexed { i, label ->
-                Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label) })
+        SecondaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
+            panels.forEachIndexed { i, p ->
+                Tab(selected = tab == i, onClick = { tab = i }, text = { Text(p.title) })
             }
         }
-        when (tab) {
-            0 -> Labeled("%+.2f EV".format(controls.exposure)) {
-                Slider(
-                    value = controls.exposure,
-                    onValueChange = { model.preview(controls.copy(exposure = it)) },
-                    onValueChangeFinished = { model.set() },
-                    valueRange = -5f..5f,
-                )
-            }
-            1 -> Labeled("%+.0f".format(controls.contrast)) {
-                Slider(
-                    value = controls.contrast,
-                    onValueChange = { model.preview(controls.copy(contrast = it)) },
-                    onValueChangeFinished = { model.set() },
-                    valueRange = -100f..100f,
-                )
-            }
-            else -> Column {
-                LazyRow(
-                    Modifier.padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    item {
-                        FilterChip(
-                            selected = controls.look == null,
-                            onClick = { model.set(controls.copy(look = null)) },
-                            label = { Text("None") },
-                        )
-                    }
-                    items(state.looks) { look ->
-                        FilterChip(
-                            selected = controls.look == look.name,
-                            onClick = { model.set(controls.copy(look = look.name)) },
-                            label = { Text(look.name) },
-                        )
-                    }
-                }
-                if (controls.look != null) {
-                    Labeled("%.0f %%".format(controls.lookStrength * 100)) {
-                        Slider(
-                            value = controls.lookStrength,
-                            onValueChange = { model.preview(controls.copy(lookStrength = it)) },
-                    onValueChangeFinished = { model.set() },
-                        )
-                    }
-                }
-            }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 260.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+        ) {
+            state.rows[panel.name].orEmpty().forEach { row -> Control(row, model) }
         }
-        state.seconds?.let {
-            Text(
-                "preview in %.2f s".format(it),
-                Modifier.padding(horizontal = 16.dp),
-                color = Color.Gray,
-                style = MaterialTheme.typography.labelSmall,
+        Text(
+            buildString {
+                state.seconds?.let { append("preview in %.2f s".format(it)) }
+                if (!state.exact) append(" · reduced, developing on release")
+            },
+            Modifier.padding(horizontal = 16.dp),
+            color = Color.Gray,
+            style = MaterialTheme.typography.labelSmall,
+        )
+    }
+}
+
+/** A slider's number as the desktop shows it. */
+private fun shown(row: RowInfo, v: Float): String =
+    "%.${row.places}f".format(v * row.scale) + row.unit
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Control(row: RowInfo, model: EditorModel) {
+    when (row.kind) {
+        "fold", "heading" -> Text(
+            row.label.uppercase(),
+            Modifier.padding(top = 10.dp, bottom = 2.dp),
+            color = Color.Gray,
+            style = MaterialTheme.typography.labelSmall,
+        )
+        "slider" -> {
+            var v by remember(row.id, row.value) { mutableFloatStateOf(row.value) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    row.label,
+                    Modifier.weight(1f),
+                    color = if (row.enabled) Color.LightGray else Color.DarkGray,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                // A tap on the number puts the control back at its default.
+                Text(
+                    shown(row, v),
+                    Modifier.clickable(enabled = row.enabled && v != row.default) {
+                        v = row.default
+                        model.set(row.id, Value.Number(row.default))
+                    },
+                    color = Color.LightGray,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Slider(
+                value = v,
+                onValueChange = {
+                    v = snap(row, it)
+                    model.preview(row.id, Value.Number(v))
+                },
+                onValueChangeFinished = { model.set(row.id, Value.Number(v)) },
+                valueRange = row.min..row.max,
+                enabled = row.enabled,
             )
+        }
+        "toggle" -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(row.label, Modifier.weight(1f), color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+            Switch(
+                checked = row.on,
+                onCheckedChange = { model.set(row.id, Value.Switch(it)) },
+                enabled = row.enabled,
+            )
+        }
+        "choice" -> Column {
+            Text(row.label, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.options.forEach { option ->
+                    FilterChip(
+                        selected = row.current == option,
+                        onClick = { model.set(row.id, Value.Choice(option)) },
+                        label = { Text(option) },
+                        enabled = row.enabled,
+                    )
+                }
+            }
         }
     }
 }
 
-@Composable
-private fun Labeled(value: String, slider: @Composable () -> Unit) {
-    Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { slider() }
-        Text(value, Modifier.padding(start = 12.dp), color = Color.LightGray)
-    }
+/** `v` on the control's own steps. */
+private fun snap(row: RowInfo, v: Float): Float {
+    if (row.step <= 0f) return v
+    val steps = Math.round((v - row.min) / row.step)
+    return (row.min + steps * row.step).coerceIn(row.min, row.max)
 }

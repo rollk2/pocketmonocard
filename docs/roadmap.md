@@ -924,11 +924,11 @@ under its edit (§753).
       edits and the output sharpen among them (§754)
 - [ ] The mono viewport on the GPU in the app, in place of the CPU
       finish at 2048 (§753)
-- [ ] A look that changes the develop shown from the reduced develop
-      while the full one runs, not 7 s of nothing (§753)
 - [ ] The reopen under the edit checked on the phone (§753)
-- [ ] The app's tools from mono-ui's panel description, not a list of
-      its own (§753)
+- [ ] The denoise seen on the phone in a second or two, not a full
+      develop of 12 to 23 s (§755)
+- [ ] The tone curve and the contrast equalizer's scales drawn in the
+      app, the two panel rows it leaves out (§755)
 - [ ] The crash reported to Qualcomm with the smallest cut's SPIR-V
       (§754)
 - [ ] The demosaic under the engine's own layout on Adreno, for color

@@ -27,8 +27,10 @@ use mono_core::MonoEdit;
 use mono_look::looks::{self, Look};
 
 pub mod controls;
+pub mod panels;
 
 pub use controls::Controls;
+pub use panels::{PanelInfo, RowInfo, Value};
 
 uniffi::setup_scaffolding!();
 
@@ -64,6 +66,10 @@ pub struct Picture {
     pub height: u32,
     pub rgba: Vec<u8>,
     pub seconds: f64,
+    /// False for the reduced develop's picture, shown while a move that
+    /// changes the develop is under way: no profiled denoise and no
+    /// capture sharpen, and binned before the finish.
+    pub exact: bool,
 }
 
 #[derive(uniffi::Record, Debug, Clone)]
@@ -104,6 +110,9 @@ fn failed(e: impl std::fmt::Debug) -> EngineError {
 
 /// The open frame.
 struct Session {
+    /// The raw, which the reduced develop reads again; the app keeps
+    /// it readable while the frame is open.
+    path: PathBuf,
     /// The source's name, for the export's metadata.
     name: String,
     frame: Arc<RawFrame>,
@@ -142,6 +151,56 @@ impl Session {
         self.picture_of(&edit)
     }
 
+    /// The edit with control `id` of the develop's panels at `value`.
+    fn with_value(&self, id: &str, value: &Value) -> Result<Edit> {
+        let mono = panels::applied(&self.mono(), id, value)
+            .ok_or_else(|| EngineError::Failed(format!("no control {id} takes {value:?}")))?;
+        Ok(Edit {
+            mono: Some(Box::new(mono)),
+            ..self.edit().clone()
+        })
+    }
+
+    /// Whether `edit` finishes from the kept develop.
+    fn kept_for(&self, edit: &Edit) -> bool {
+        let purpose = Purpose::Export(Box::default());
+        self.developed
+            .as_ref()
+            .is_some_and(|(s, _)| *s == stages(edit, &purpose, &self.facts, None))
+    }
+
+    /// `edit`'s picture from the reduced develop, the edit's thumbnail
+    /// at [`PREVIEW`] as the editor makes it: what a move shows while
+    /// the full develop it asks for would take seconds.
+    fn reduced_picture(&self, edit: &Edit) -> Result<Picture> {
+        let started = Instant::now();
+        let developed =
+            greycard_engine::reduced::develop(&self.path, edit, 0, None).map_err(failed)?;
+        let plane = developed.mono.as_ref().ok_or(EngineError::NotMono)?;
+        let finish = greycard_engine::edited_pictures::Finish {
+            edit: edit.clone(),
+            turn: 0,
+            source: (plane.base.width as u32, plane.base.height as u32),
+            full: developed.full,
+            rasters: Default::default(),
+            clip_level: developed.clip_level,
+            guide: Some(developed.guide.clone()),
+            kind: developed.kind,
+            white: developed.white.clone(),
+            detail: developed.detail.clone(),
+            camera: developed.camera,
+        };
+        let made = greycard_engine::edited_pictures::make_mono(plane, &finish).map_err(failed)?;
+        let big = made.big;
+        Ok(Picture {
+            width: big.width,
+            height: big.height,
+            rgba: rgba(&big.rgb),
+            seconds: started.elapsed().as_secs_f64(),
+            exact: false,
+        })
+    }
+
     /// The edit under `controls`, the current one where they change
     /// nothing.
     fn under(&self, controls: &Controls, looks: &[Look]) -> Option<Edit> {
@@ -160,16 +219,24 @@ impl Session {
             finish::render(&WorkingImage::new(0, 0), edit, made, &settings).map_err(failed)?;
         let rgb = mono::preview(rendered)?;
         let (width, height) = rgb.dimensions();
-        let rgba = rgb
-            .pixels()
-            .flat_map(|p| [p.0[0], p.0[1], p.0[2], 255])
-            .collect();
         Ok(Picture {
             width,
             height,
-            rgba,
+            rgba: rgba(rgb.as_raw()),
             seconds: started.elapsed().as_secs_f64(),
+            exact: true,
         })
+    }
+
+    /// Record `edit` as a step, under the words for what moved.
+    fn record(&mut self, edit: Edit) -> Result<()> {
+        let before = self.mono();
+        let after = edit.mono.as_deref().cloned().unwrap_or_default();
+        let label = panels::describe(&before, &after);
+        if self.sidecar.record_as(edit, label) {
+            self.save()?;
+        }
+        Ok(())
     }
 
     fn info(&self, looks: &[Look]) -> FrameInfo {
@@ -187,6 +254,15 @@ impl Session {
     fn save(&self) -> Result<()> {
         self.sidecar.write_to(&self.sidecar_path).map_err(failed)
     }
+}
+
+/// Eight-bit RGB as RGBA, alpha 255.
+fn rgba(rgb: &[u8]) -> Vec<u8> {
+    rgb.as_chunks::<3>()
+        .0
+        .iter()
+        .flat_map(|[r, g, b]| [*r, *g, *b, 255])
+        .collect()
 }
 
 /// The engine the app holds: one frame open at a time.
@@ -253,6 +329,7 @@ impl Engine {
         };
         let frame = Arc::new(frame);
         let session = Session {
+            path,
             name,
             facts: Input::Raw(frame.clone()).facts(0),
             frame,
@@ -286,10 +363,45 @@ impl Engine {
     pub fn set(&self, controls: Controls) -> Result<Picture> {
         let looks = &self.looks;
         self.with(|s| {
-            if let Some(edit) = s.under(&controls, looks)
-                && s.sidecar.record(edit)
-            {
-                s.save()?;
+            if let Some(edit) = s.under(&controls, looks) {
+                s.record(edit)?;
+            }
+            s.picture()
+        })
+    }
+
+    /// The develop's panels, in pipeline order.
+    pub fn panels(&self) -> Vec<PanelInfo> {
+        panels::panels()
+    }
+
+    /// Panel `name`'s controls over the open frame's edit.
+    pub fn rows(&self, name: String) -> Result<Vec<RowInfo>> {
+        self.with(|s| Ok(panels::rows(&name, &s.mono())))
+    }
+
+    /// The open frame with control `id` at `value`, nothing recorded:
+    /// a slider on the move. Where the move changes the develop, the
+    /// picture is the reduced develop's ([`Picture::exact`] false);
+    /// [`Self::set_value`] develops it in full when the move ends.
+    pub fn preview_value(&self, id: String, value: Value) -> Result<Picture> {
+        self.with(|s| {
+            let edit = s.with_value(&id, &value)?;
+            if s.kept_for(&edit) {
+                s.picture_of(&edit)
+            } else {
+                s.reduced_picture(&edit)
+            }
+        })
+    }
+
+    /// Control `id` set to `value` and recorded as a step, and the
+    /// picture under it.
+    pub fn set_value(&self, id: String, value: Value) -> Result<Picture> {
+        self.with(|s| {
+            let edit = s.with_value(&id, &value)?;
+            if edit != *s.edit() {
+                s.record(edit)?;
             }
             s.picture()
         })

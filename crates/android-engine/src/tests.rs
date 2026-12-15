@@ -123,6 +123,66 @@ fn a_sidecar_written_in_the_apps_folder_reads_back_with_its_history() {
     remove_dir_retry(&dir);
 }
 
+#[test]
+fn the_develops_panels_are_monocards_less_the_look_the_film_and_the_finish() {
+    let names: Vec<String> = panels::panels().into_iter().map(|p| p.name).collect();
+    assert_eq!(names, panels::DEVELOP);
+}
+
+#[test]
+fn the_basic_panel_has_exposure_at_the_desktops_range_and_no_view_control() {
+    let rows = panels::rows("mono-basic", &MonoEdit::default());
+    let exposure = rows.iter().find(|r| r.id == "basic.exposure").unwrap();
+    assert_eq!(exposure.kind, "slider");
+    assert_eq!((exposure.min, exposure.max), (-5.0, 5.0));
+    assert!(rows.iter().all(|r| r.kind != "button" && r.kind != "looks"));
+    let light = panels::rows("mono-light", &MonoEdit::default());
+    assert!(light.iter().all(|r| !r.label.starts_with("Zone view")));
+    assert!(panels::rows("mono-look", &MonoEdit::default()).is_empty());
+}
+
+#[test]
+fn no_section_title_stands_alone_or_last() {
+    for name in panels::DEVELOP {
+        let rows = panels::rows(name, &MonoEdit::default());
+        let title = |r: &RowInfo| r.kind == "fold" || r.kind == "heading";
+        assert!(!rows.last().is_some_and(title), "{name}");
+        assert!(
+            rows.windows(2).all(|w| !(title(&w[0]) && title(&w[1]))),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn the_learned_denoisers_are_neither_offered_nor_taken() {
+    let rows = panels::rows("mono-detail", &MonoEdit::default());
+    let denoise = rows.iter().find(|r| r.id == "denoise.mode").unwrap();
+    assert_eq!(denoise.options, ["Off", "Profiled", "Wavelet"]);
+    let fast = Value::Choice {
+        name: "Fast".into(),
+    };
+    assert_eq!(
+        panels::applied(&MonoEdit::default(), "denoise.mode", &fast),
+        None
+    );
+    let wavelet = Value::Choice {
+        name: "Wavelet".into(),
+    };
+    assert!(panels::applied(&MonoEdit::default(), "denoise.mode", &wavelet).is_some());
+}
+
+#[test]
+fn a_control_is_set_by_id_held_to_its_range_and_an_unknown_one_refused() {
+    let edit = MonoEdit::default();
+    let set = |id: &str, v: f32| panels::applied(&edit, id, &Value::Number { value: v });
+    assert_eq!(set("basic.exposure", 9.0).unwrap().basic.exposure, 5.0);
+    assert_eq!(set("basic.blacks", -20.0).unwrap().basic.blacks, -20.0);
+    assert_eq!(set("no.such", 1.0), None);
+    let moved = set("basic.exposure", 0.5).unwrap();
+    assert!(panels::describe(&edit, &moved).is_some());
+}
+
 /// The whole round on a real raw: `MONOCARD_DNG` names a monochrome DNG.
 #[test]
 #[ignore]
@@ -170,6 +230,21 @@ fn a_raw_opens_edits_undoes_exports_and_reopens_under_its_edit() {
     let back = engine.undo().unwrap().expect("a step to undo");
     assert_eq!(back.rgba, first.rgba);
     engine.redo().unwrap().expect("a step to redo");
+
+    let local = Value::Number { value: 0.5 };
+    let reduced = engine
+        .preview_value("local.amount".into(), local.clone())
+        .unwrap();
+    assert!(
+        !reduced.exact,
+        "a move that changes the develop shows the reduced one"
+    );
+    assert_eq!(reduced.width.max(reduced.height), PREVIEW);
+    let full = engine.set_value("local.amount".into(), local).unwrap();
+    assert!(full.exact);
+    let undone = engine.undo().unwrap().expect("the local contrast to undo");
+    assert!(undone.exact);
+    engine.redo().unwrap().expect("and to redo");
 
     let out = dir.join("out.jpg");
     let exported = engine.export(out.to_string_lossy().into_owned()).unwrap();
