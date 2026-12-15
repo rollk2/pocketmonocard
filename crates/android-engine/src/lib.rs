@@ -1,0 +1,376 @@
+//! Pocket Monocard's engine: a monochrome raw opened, edited, and
+//! exported, behind the small API the Android app calls through UniFFI
+//! (§753).
+//!
+//! One frame is open at a time. It is developed whole once, on the CPU,
+//! as an export develops it; a change that leaves the develop's steps as
+//! they were only finishes it again, at [`PREVIEW`] on the long edge.
+//! The edit lives in a sidecar of its own in the app's folder, never
+//! beside the raw.
+//!
+//! Copyright (C) 2026 rollk2. GPL-3.0-or-later.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+use greycard_core::RawFrame;
+use greycard_core::WorkingImage;
+use greycard_core::decode::RawMetadata;
+use greycard_edit::{Edit, Sidecar};
+use greycard_engine::finish::{self, FinishInput};
+use greycard_engine::mono;
+use greycard_engine::stages::{Facts, Purpose, Steps, stages};
+use greycard_engine::walk::Input;
+use greycard_render::export;
+use mono_core::MonoEdit;
+use mono_look::looks::{self, Look};
+
+pub mod controls;
+
+pub use controls::Controls;
+
+uniffi::setup_scaffolding!();
+
+/// The long edge of the picture the app shows.
+pub const PREVIEW: u32 = 2048;
+
+/// The app's folders: the engine's settings, cache and data (looks,
+/// profiles) go under the first three, the sidecars in `edits`.
+#[derive(uniffi::Record, Debug, Clone)]
+pub struct Dirs {
+    pub config: String,
+    pub cache: String,
+    pub data: String,
+    pub edits: String,
+}
+
+/// What the app shows of an open frame.
+#[derive(uniffi::Record, Debug, Clone)]
+pub struct FrameInfo {
+    pub camera: String,
+    pub width: u32,
+    pub height: u32,
+    pub controls: Controls,
+    pub can_undo: bool,
+    pub can_redo: bool,
+}
+
+/// A finished picture, eight-bit sRGB, four bytes a pixel (alpha 255),
+/// rows top to bottom: what an Android `Bitmap` of `ARGB_8888` copies.
+#[derive(uniffi::Record, Debug, Clone)]
+pub struct Picture {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+    pub seconds: f64,
+}
+
+#[derive(uniffi::Record, Debug, Clone)]
+pub struct LookInfo {
+    pub name: String,
+    pub description: String,
+}
+
+#[derive(uniffi::Record, Debug, Clone)]
+pub struct ExportInfo {
+    pub width: u32,
+    pub height: u32,
+    pub seconds: f64,
+}
+
+#[derive(Debug, thiserror::Error, uniffi::Error)]
+#[uniffi(flat_error)]
+pub enum EngineError {
+    #[error("no frame is open")]
+    NotOpen,
+    #[error("not a monochrome raw")]
+    NotMono,
+    #[error("{0}")]
+    Failed(String),
+}
+
+impl From<anyhow::Error> for EngineError {
+    fn from(e: anyhow::Error) -> Self {
+        EngineError::Failed(format!("{e:#}"))
+    }
+}
+
+type Result<T> = std::result::Result<T, EngineError>;
+
+fn failed(e: impl std::fmt::Debug) -> EngineError {
+    EngineError::Failed(format!("{e:?}"))
+}
+
+/// The open frame.
+struct Session {
+    /// The source's name, for the export's metadata.
+    name: String,
+    frame: Arc<RawFrame>,
+    metadata: RawMetadata,
+    facts: Facts,
+    sidecar: Sidecar,
+    sidecar_path: PathBuf,
+    /// The last develop and the steps it walked.
+    developed: Option<(Steps, FinishInput)>,
+}
+
+impl Session {
+    fn edit(&self) -> &Edit {
+        self.sidecar.current()
+    }
+
+    fn mono(&self) -> MonoEdit {
+        self.edit().mono.as_deref().cloned().unwrap_or_default()
+    }
+
+    /// The develop `edit` finishes from: the kept one where its steps are
+    /// the edit's, else a new one.
+    fn developed(&mut self, edit: &Edit) -> Result<&FinishInput> {
+        let purpose = Purpose::Export(Box::default());
+        let steps = stages(edit, &purpose, &self.facts, None);
+        if self.developed.as_ref().is_none_or(|(s, _)| *s != steps) {
+            self.developed = None;
+            let made = mono::develop(self.frame.clone(), edit, None)?;
+            self.developed = Some((steps, made));
+        }
+        Ok(&self.developed.as_ref().expect("developed").1)
+    }
+
+    fn picture(&mut self) -> Result<Picture> {
+        let edit = self.edit().clone();
+        self.picture_of(&edit)
+    }
+
+    /// The edit under `controls`, the current one where they change
+    /// nothing.
+    fn under(&self, controls: &Controls, looks: &[Look]) -> Option<Edit> {
+        let mono = controls.applied(&self.mono(), looks);
+        (mono != self.mono()).then(|| Edit {
+            mono: Some(Box::new(mono)),
+            ..self.edit().clone()
+        })
+    }
+
+    fn picture_of(&mut self, edit: &Edit) -> Result<Picture> {
+        let started = Instant::now();
+        let made = self.developed(edit)?;
+        let settings = mono::preview_settings(Some(PREVIEW));
+        let rendered =
+            finish::render(&WorkingImage::new(0, 0), edit, made, &settings).map_err(failed)?;
+        let rgb = mono::preview(rendered)?;
+        let (width, height) = rgb.dimensions();
+        let rgba = rgb
+            .pixels()
+            .flat_map(|p| [p.0[0], p.0[1], p.0[2], 255])
+            .collect();
+        Ok(Picture {
+            width,
+            height,
+            rgba,
+            seconds: started.elapsed().as_secs_f64(),
+        })
+    }
+
+    fn info(&self, looks: &[Look]) -> FrameInfo {
+        let (width, height) = (self.frame.width as u32, self.frame.height as u32);
+        FrameInfo {
+            camera: mono_decode::camera(&self.frame),
+            width,
+            height,
+            controls: Controls::of(&self.mono(), looks),
+            can_undo: self.sidecar.position() > 0,
+            can_redo: self.sidecar.position() + 1 < self.sidecar.states(),
+        }
+    }
+
+    fn save(&self) -> Result<()> {
+        self.sidecar.write_to(&self.sidecar_path).map_err(failed)
+    }
+}
+
+/// The engine the app holds: one frame open at a time.
+#[derive(uniffi::Object)]
+pub struct Engine {
+    edits: PathBuf,
+    looks: Vec<Look>,
+    open: Mutex<Option<Session>>,
+}
+
+#[uniffi::export]
+impl Engine {
+    /// The engine over the app's folders. The engine's stores read
+    /// `XDG_CONFIG_HOME`, `XDG_CACHE_HOME`, and `XDG_DATA_HOME` before
+    /// the platform's folders, which Android has none of (§752), so they
+    /// are set here; make the engine before anything else of it runs.
+    #[uniffi::constructor]
+    pub fn new(dirs: Dirs) -> Result<Arc<Self>> {
+        for (name, dir) in [
+            ("XDG_CONFIG_HOME", &dirs.config),
+            ("XDG_CACHE_HOME", &dirs.cache),
+            ("XDG_DATA_HOME", &dirs.data),
+        ] {
+            std::fs::create_dir_all(dir).map_err(failed)?;
+            // Safety: set before the engine runs a thread of its own, and
+            // nothing else in the process reads these.
+            unsafe { std::env::set_var(name, dir) };
+        }
+        std::fs::create_dir_all(&dirs.edits).map_err(failed)?;
+        Ok(Arc::new(Self {
+            edits: PathBuf::from(dirs.edits),
+            looks: looks::builtin(),
+            open: Mutex::new(None),
+        }))
+    }
+
+    /// The built-in looks, by name.
+    pub fn looks(&self) -> Vec<LookInfo> {
+        self.looks
+            .iter()
+            .map(|l| LookInfo {
+                name: l.name.clone(),
+                description: l.description.clone(),
+            })
+            .collect()
+    }
+
+    /// Open the raw at `path` (a file descriptor's `/proc/self/fd/N`
+    /// path will do) under the edit its sidecar keeps, the sidecar named
+    /// by `key` (the document's URI), and `name` the file's own name.
+    pub fn open(&self, path: String, key: String, name: String) -> Result<FrameInfo> {
+        let path = PathBuf::from(path);
+        let (frame, metadata) =
+            greycard_core::decode::decode_path_with_metadata(&path).map_err(failed)?;
+        let start = Edit {
+            mono: Some(mono::start(&path, &frame).ok_or(EngineError::NotMono)?),
+            ..Edit::default()
+        };
+        let sidecar_path = sidecar_path(&self.edits, &key);
+        let sidecar = if sidecar_path.exists() {
+            Sidecar::read(&sidecar_path, &start).map_err(failed)?
+        } else {
+            Sidecar::starting_at(&start)
+        };
+        let frame = Arc::new(frame);
+        let session = Session {
+            name,
+            facts: Input::Raw(frame.clone()).facts(0),
+            frame,
+            metadata,
+            sidecar,
+            sidecar_path,
+            developed: None,
+        };
+        let info = session.info(&self.looks);
+        *self.open.lock().expect("open") = Some(session);
+        Ok(info)
+    }
+
+    /// The open frame's picture under its edit.
+    pub fn picture(&self) -> Result<Picture> {
+        self.with(|s| s.picture())
+    }
+
+    /// The open frame under `controls`, nothing recorded: for a slider
+    /// on the move, which [`Self::set`] records when it is let go.
+    pub fn preview(&self, controls: Controls) -> Result<Picture> {
+        let looks = &self.looks;
+        self.with(|s| match s.under(&controls, looks) {
+            Some(edit) => s.picture_of(&edit),
+            None => s.picture(),
+        })
+    }
+
+    /// The open frame under `controls`, recorded as a step of its edit
+    /// when they change it.
+    pub fn set(&self, controls: Controls) -> Result<Picture> {
+        let looks = &self.looks;
+        self.with(|s| {
+            if let Some(edit) = s.under(&controls, looks)
+                && s.sidecar.record(edit)
+            {
+                s.save()?;
+            }
+            s.picture()
+        })
+    }
+
+    /// The edit a step back, and its picture; none at the first.
+    pub fn undo(&self) -> Result<Option<Picture>> {
+        self.with(|s| {
+            if !s.sidecar.undo() {
+                return Ok(None);
+            }
+            s.save()?;
+            s.picture().map(Some)
+        })
+    }
+
+    pub fn redo(&self) -> Result<Option<Picture>> {
+        self.with(|s| {
+            if !s.sidecar.redo() {
+                return Ok(None);
+            }
+            s.save()?;
+            s.picture().map(Some)
+        })
+    }
+
+    /// What the app shows of the open frame now.
+    pub fn info(&self) -> Result<FrameInfo> {
+        let looks = &self.looks;
+        self.with(|s| Ok(s.info(looks)))
+    }
+
+    /// The open frame at full size as a JPEG at `out`, with the raw's
+    /// metadata and the edit in its XMP, as the editor's export writes it.
+    pub fn export(&self, out: String) -> Result<ExportInfo> {
+        self.with(|s| {
+            let started = Instant::now();
+            let edit = s.edit().clone();
+            let settings = export::Settings::default();
+            let made = s.developed(&edit)?;
+            let rendered = finish::finish_file(&WorkingImage::new(0, 0), &edit, made, &settings)?;
+            let origin = export::Origin {
+                source_name: Some(s.name.clone()),
+                edit: Some(edit.to_json()),
+            };
+            export::write(
+                &rendered,
+                &settings.for_edit(&edit),
+                Path::new(&out),
+                Some(&s.metadata),
+                &origin,
+            )?;
+            Ok(ExportInfo {
+                width: rendered.width,
+                height: rendered.height,
+                seconds: started.elapsed().as_secs_f64(),
+            })
+        })
+    }
+
+    /// Let the open frame go.
+    pub fn close_frame(&self) {
+        *self.open.lock().expect("open") = None;
+    }
+}
+
+impl Engine {
+    fn with<T>(&self, f: impl FnOnce(&mut Session) -> Result<T>) -> Result<T> {
+        let mut open = self.open.lock().expect("open");
+        f(open.as_mut().ok_or(EngineError::NotOpen)?)
+    }
+}
+
+/// The sidecar of the document `key` names, in `edits`: named by a
+/// hash of the key, since a URI is no file name.
+pub fn sidecar_path(edits: &Path, key: &str) -> PathBuf {
+    use sha2::Digest;
+    let hash = sha2::Sha256::digest(key.as_bytes());
+    let name: String = hash[..16].iter().map(|b| format!("{b:02x}")).collect();
+    edits.join(format!("{name}.{}", greycard_core::brand::SIDECAR_EXT))
+}
+
+#[cfg(test)]
+mod tests;

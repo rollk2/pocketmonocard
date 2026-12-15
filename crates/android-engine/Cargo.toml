@@ -1,0 +1,61 @@
+# Pocket Monocard's engine: the Monocard develop behind a small API the
+# Android app calls through UniFFI (docs/notes, §753). A workspace of its
+# own, as fuzz/ is: it takes greycard-engine with `mono`, and as a member
+# of the root workspace it would turn `mono` on in every stock build of
+# the workspace (features unify across its members).
+[package]
+name = "android-engine"
+version = "0.1.0"
+publish = false
+license = "GPL-3.0-or-later"
+edition = "2024"
+rust-version = "1.98"
+description = "The Monocard engine for the Pocket Monocard Android app"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+greycard-core = { path = "../greycard-core" }
+greycard-edit = { path = "../greycard-edit" }
+greycard-render = { path = "../greycard-render" }
+greycard-engine = { path = "../greycard-engine", features = ["mono"] }
+mono-core = { path = "../mono-core" }
+mono-look = { path = "../mono-look" }
+mono-decode = { path = "../mono-decode" }
+anyhow = "1"
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+sha2 = "0.10"
+thiserror = "2"
+uniffi = "0.33"
+
+[dev-dependencies]
+greycard-core = { path = "../greycard-core", features = ["testing"] }
+# The shader probe's (examples/shader_probe.rs).
+greycard-gpu = { path = "../greycard-gpu" }
+wgpu = "30"
+pollster = "0.4"
+naga = { version = "30", features = ["wgsl-in", "spv-out"] }
+
+[features]
+# The Kotlin bindings' generator, for scripts/android.sh.
+bindgen = ["uniffi/cli"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+# The same rawler the main build takes: a [patch] applies only from the
+# root of the workspace it is in, and this is its own. Kept in step
+# with the root Cargo.toml's, which has the reason.
+[patch.crates-io]
+rawler = { git = "https://github.com/jessolmstead/dnglab", rev = "eb997fb7a99b09c0eaab8e378574d8f11a7d58c3" }
+
+[workspace]
+members = ["."]
+
+# No debug info in what ships; the symbols stay, since UniFFI reads its
+# metadata from them to write the Kotlin.
+[profile.release]
+strip = "debuginfo"

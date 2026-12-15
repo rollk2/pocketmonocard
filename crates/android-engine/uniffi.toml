@@ -1,0 +1,4 @@
+# The Kotlin UniFFI writes for the app (scripts/android.sh).
+[bindings.kotlin]
+package_name = "io.github.rollk2.pocketmonocard.engine"
+cdylib_name = "android_engine"

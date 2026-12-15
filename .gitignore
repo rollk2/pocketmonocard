@@ -14,3 +14,5 @@
 /private/
 /tools/icon/target
 __pycache__/
+# Pocket Monocard: the engine crate is a workspace of its own (§753).
+/crates/android-engine/target

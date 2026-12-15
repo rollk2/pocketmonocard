@@ -76,6 +76,10 @@ The layers, each crate naming only crates on rows below its own:
 
     tools: greycard-bench (core, ai), ort-dylib, greycard-i18n-probe,
            fuzz/ (core, edit, edit-io, library)
+
+    Android, a workspace of its own: crates/android-engine (core, edit,
+           render, engine with mono, mono-core, mono-decode, mono-look),
+           and the app over it in android/ (§753)
 ```
 
 rawler and rawcolor are core's, but not core's alone: edit-io reads
