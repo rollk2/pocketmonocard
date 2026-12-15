@@ -127,7 +127,7 @@ fun CameraScreen(onBack: () -> Unit) {
                     .getOrThrow()
                 info = i
                 imported = Ledger.of(app).imported(i.camera)
-                photos.clear()
+                withContext(Dispatchers.Main) { photos.clear() }
                 for (store in i.stores) {
                     val files = CameraLink.list(store.name)
                     for ((n, f) in files.withIndex()) {
@@ -168,8 +168,8 @@ fun CameraScreen(onBack: () -> Unit) {
         if (link !is CameraLink.State.On) {
             Column(Modifier.padding(16.dp)) {
                 Text(
-                    "Turn on the camera's Wi-Fi, then type its network name and password, as the camera shows them. " +
-                        "Android asks once to join it; no location is needed.",
+                    "Turn on the camera's Wi-Fi, then type its network name (GR_ and six letters and digits) " +
+                        "and its password, once: they are kept. Android asks once to join it; no location is needed.",
                     color = Color.Gray,
                     style = MaterialTheme.typography.bodySmall,
                 )

@@ -13,7 +13,10 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import android.os.IBinder
+import android.os.PowerManager
+import android.provider.MediaStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -84,10 +87,20 @@ class ImportService : Service() {
             if (job == null) stopSelf()
             return START_NOT_STICKY
         }
+        // The batch goes on with the screen off: the CPU and the Wi-Fi
+        // held awake while it runs, let go when it ends.
+        val power = getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PocketMonocard:import")
+        val wifi = getSystemService(WifiManager::class.java)
+            .createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "PocketMonocard:import")
         job = scope.launch {
+            power.acquire(6 * 60 * 60 * 1000L)
+            wifi.acquire()
             try {
                 run(batch)
             } finally {
+                runCatching { wifi.release() }
+                runCatching { power.release() }
                 if (!CameraLink.inUse) CameraLink.disconnect(this@ImportService)
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -105,13 +118,25 @@ class ImportService : Service() {
             if (Importer.stopAsked) break
             Importer.update { it.copy(current = p.file, bytes = 0) }
             notify(notification("Copying ${i + 1} of ${batch.photos.size}: ${p.file}", i, batch.photos.size))
+            // The camera gone (its Wi-Fi off, out of reach): every next
+            // file would fail too, so the batch ends here.
+            if (CameraLink.state.value !is CameraLink.State.On) {
+                Importer.update { it.copy(failed = it.failed + "The camera's Wi-Fi went away: stopped before ${p.file}") }
+                break
+            }
             val result = runCatching {
                 CameraLink.download(p, temp, stop = { Importer.stopAsked }) { got ->
                     Importer.update { it.copy(bytes = got) }
                 }
                 val mime = if (p.isRaw) "image/x-adobe-dng" else "image/jpeg"
-                Destinations.write(this, to, temp, p.file, mime)
-                ledger.record(PhotoKey.of(batch.camera, p), p.store, to.volume, to.relativePath + p.file)
+                val uri = Destinations.write(this, to, temp, p.file, mime)
+                // MediaStore names a file anew where the name is taken
+                // ("R0000176 (1).JPG"): the ledger keeps the name written.
+                val written = runCatching {
+                    contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                }.getOrNull() ?: p.file
+                ledger.record(PhotoKey.of(batch.camera, p), p.store, to.volume, to.relativePath + written)
             }
             temp.delete()
             if (Importer.stopAsked && result.isFailure) break

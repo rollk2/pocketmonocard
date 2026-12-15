@@ -70,14 +70,19 @@ reads one back, adding the rows it lacks.
 
 ## The import
 
-A batch runs in a foreground service (`ImportService`, data sync), so it
-goes on with the screen off, with a notification and the screen's
-"Copying 2 of 3 · R0000868.DNG · 20 MB" and Stop. Each file is
-downloaded to the app's cache, checked against the size `/info` gave
-(a short or long file is an error), written to the Imports destination
-through MediaStore (§772), then put in the ledger: a file that fails is
-neither written nor recorded. A card taken out stops the batch. When a
-batch ends the gallery reads itself again.
+A batch runs in a foreground service (`ImportService`, data sync), with
+a notification and the screen's "Copying 2 of 3 · R0000868.DNG · 20 MB"
+and Stop. A foreground service keeps the process, not the CPU nor the
+Wi-Fi radio awake with the screen off: the batch holds a partial wake
+lock and a low-latency Wi-Fi lock while it runs, let go when it ends.
+Each file is downloaded to the app's cache, checked against the size
+`/info` gave (a short or long file is an error), written to the Imports
+destination through MediaStore (§772), then put in the ledger, under the
+name MediaStore wrote it with (it names a file anew where the name is
+taken, "R0000176 (1).JPG"): a file that fails is neither written nor
+recorded. The camera's network lost, or a card taken out, ends the
+batch rather than failing every file left. When a batch ends the
+gallery reads itself again.
 
 ## On the phone
 
