@@ -913,7 +913,7 @@ touches.
 - [ ] `history` and `redo` made crate-private, as the other state
       fields are (§734)
 
-### Android (Pocket Monocard)
+### Android (Monocard Pocket)
 
 On the phone, a GR IV Monochrome DNG picked from the gallery opens
 developed, follows Exposure, Contrast, and a look with its strength,

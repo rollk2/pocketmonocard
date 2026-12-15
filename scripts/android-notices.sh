@@ -1,9 +1,9 @@
 #!/bin/sh
-# Pocket Monocard's notices (§771), into the app's assets:
+# Monocard Pocket's notices (§771), into the app's assets:
 #
 #     scripts/android-notices.sh [assets folder]
 #
-# THIRD-PARTY-NOTICES.txt: android/notices/pocket-monocard.txt (the app,
+# THIRD-PARTY-NOTICES.txt: android/notices/monocard-pocket.txt (the app,
 # its Android libraries), Monocard's docs/monocard/THIRD-PARTY-NOTICES.md,
 # Greycard's packaging/notices/ported.txt, then cargo-about over
 # android-engine's tree for aarch64-linux-android with the repository's
@@ -83,7 +83,7 @@ grep -v '^#' packaging/notices/crate-notices | grep . | while read -r name versi
 done
 
 {
-    cat android/notices/pocket-monocard.txt
+    cat android/notices/monocard-pocket.txt
     echo "================================================================================"
     echo "2. MONOCARD'S NOTICES"
     echo "================================================================================"

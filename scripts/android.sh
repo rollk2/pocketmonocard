@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pocket Monocard (§753): the engine for the phone, its Kotlin, the app.
+# Monocard Pocket (§753): the engine for the phone, its Kotlin, the app.
 #   scripts/android.sh                    build the debug APK
 #   scripts/android.sh install            and install it on the phone adb sees
 #   scripts/android.sh release [install]  the signed release APK (§771)

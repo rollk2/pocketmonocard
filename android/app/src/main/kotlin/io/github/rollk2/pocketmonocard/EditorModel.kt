@@ -1,4 +1,4 @@
-// Pocket Monocard: the editor's state, and the engine called off the
+// Monocard Pocket: the editor's state, and the engine called off the
 // main thread. GPL-3.0-or-later.
 package io.github.rollk2.pocketmonocard
 

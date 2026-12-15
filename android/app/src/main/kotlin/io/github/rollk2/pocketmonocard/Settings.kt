@@ -1,4 +1,4 @@
-// Pocket Monocard: the settings, where imported raws and exported JPEGs
+// Monocard Pocket: the settings, where imported raws and exported JPEGs
 // go (§772). GPL-3.0-or-later.
 package io.github.rollk2.pocketmonocard
 
@@ -153,7 +153,7 @@ private fun LedgerFile() {
         style = MaterialTheme.typography.bodySmall,
     )
     Row {
-        TextButton(onClick = { save.launch("pocket-monocard-imports.json") }) { Text("Save to a file") }
+        TextButton(onClick = { save.launch("monocard-pocket-imports.json") }) { Text("Save to a file") }
         TextButton(onClick = { load.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }) { Text("Read a file") }
     }
     said?.let { Text(it, color = Color.LightGray, style = MaterialTheme.typography.bodySmall) }

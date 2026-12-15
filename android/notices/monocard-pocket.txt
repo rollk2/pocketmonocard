@@ -1,8 +1,8 @@
 ================================================================================
-POCKET MONOCARD
+MONOCARD POCKET
 ================================================================================
 
-Pocket Monocard is free software under the GNU General Public License,
+Monocard Pocket is free software under the GNU General Public License,
 version 3 or later; its source is at
 https://github.com/rollk2/pocketmonocard. The app contains mono-tone's
 film module, which is GPL-3.0-only, so the app as a whole is
@@ -12,7 +12,7 @@ these notices.
 It is built on Monocard (https://github.com/sbusso/monocard), by
 Stéphane Busso, GPL-3.0-or-later, itself built on Greycard
 (https://github.com/jessolmstead/greycard), copyright Jess Olmstead,
-GPL-3.0-or-later. Pocket Monocard is a separate project, not published
+GPL-3.0-or-later. Monocard Pocket is a separate project, not published
 or endorsed by Monocard's or Greycard's authors.
 
 What follows, in order: the app's Android libraries; Monocard's notices

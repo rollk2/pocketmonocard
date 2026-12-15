@@ -1,4 +1,4 @@
-// Pocket Monocard: the one screen, a picture and the tools under it.
+// Monocard Pocket: the one screen, a picture and the tools under it.
 // GPL-3.0-or-later.
 package io.github.rollk2.pocketmonocard
 
@@ -151,7 +151,7 @@ fun Editor(model: EditorModel) {
         Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "Pocket Monocard",
+                    "Monocard Pocket",
                     Modifier.weight(1f).padding(start = 12.dp),
                     style = MaterialTheme.typography.titleSmall,
                     color = Color.LightGray,
@@ -183,7 +183,7 @@ fun Editor(model: EditorModel) {
         ) {
             TextButton(onClick = model::toGallery) { Text("Gallery") }
             Text(
-                state.name ?: "Pocket Monocard",
+                state.name ?: "Monocard Pocket",
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.titleSmall,
                 color = Color.LightGray,

@@ -1,4 +1,4 @@
-// Pocket Monocard: a batch of camera photos imported in a foreground
+// Monocard Pocket: a batch of camera photos imported in a foreground
 // service (§774), so it goes on with the screen off: each downloaded to a
 // file of the app's own, checked against the size the camera gave, then
 // written to the Imports destination through MediaStore and put in the
@@ -90,9 +90,9 @@ class ImportService : Service() {
         // The batch goes on with the screen off: the CPU and the Wi-Fi
         // held awake while it runs, let go when it ends.
         val power = getSystemService(PowerManager::class.java)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PocketMonocard:import")
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MonocardPocket:import")
         val wifi = getSystemService(WifiManager::class.java)
-            .createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "PocketMonocard:import")
+            .createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "MonocardPocket:import")
         job = scope.launch {
             power.acquire(6 * 60 * 60 * 1000L)
             wifi.acquire()

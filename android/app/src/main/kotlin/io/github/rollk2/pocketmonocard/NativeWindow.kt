@@ -1,4 +1,4 @@
-// Pocket Monocard: the window of a SurfaceView for the engine's GPU view
+// Monocard Pocket: the window of a SurfaceView for the engine's GPU view
 // (§762), through the two JNI functions of the engine's library.
 // GPL-3.0-or-later.
 package io.github.rollk2.pocketmonocard

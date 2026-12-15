@@ -1,4 +1,4 @@
-// Pocket Monocard: the camera screen (§774). The GR IV's photos over its
+// Monocard Pocket: the camera screen (§774). The GR IV's photos over its
 // Wi-Fi, those never imported first, chosen and imported into the
 // Imports destination. GPL-3.0-or-later.
 package io.github.rollk2.pocketmonocard
@@ -92,7 +92,7 @@ fun CameraScreen(onBack: () -> Unit) {
     // with the user's leave (§774); without it the camera never answers.
     val join = { CameraLink.connect(app, ssid, password) }
     val localNetwork = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) join() else CameraLink.refused("Pocket Monocard needs leave to reach devices of the local network")
+        if (granted) join() else CameraLink.refused("Monocard Pocket needs leave to reach devices of the local network")
     }
 
     // The network let go when the screen is, unless a batch still runs:

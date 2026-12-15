@@ -1,4 +1,4 @@
-// Pocket Monocard: what the app is, its license, and the notices it
+// Monocard Pocket: what the app is, its license, and the notices it
 // carries (§771).
 //
 // Copyright (C) 2026 rollk2. GPL-3.0-or-later.
@@ -63,7 +63,7 @@ fun About(onBack: () -> Unit) {
             return@Column
         }
         Column(Modifier.padding(16.dp)) {
-            Text("Pocket Monocard $version", style = MaterialTheme.typography.titleLarge, color = Color.White)
+            Text("Monocard Pocket $version", style = MaterialTheme.typography.titleLarge, color = Color.White)
             Text(
                 "A touch editor for monochrome raws, on Monocard's engine. " +
                     "Edits are kept in the app; the raws are never written.",

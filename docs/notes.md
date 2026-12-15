@@ -786,3 +786,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§772. Two destinations, and the card](notes/772-two-destinations-and-the-card.md) (2026-12-15)
 - [§773. The GR IV Monochrome's Wi-Fi](notes/773-the-gr-iv-monochromes-wi-fi.md) (2026-12-15)
 - [§774. Importing from the camera over Wi-Fi](notes/774-importing-from-the-camera-over-wi-fi.md) (2026-12-16)
+- [§775. The name Monocard Pocket](notes/775-the-name-monocard-pocket.md) (2026-12-16)

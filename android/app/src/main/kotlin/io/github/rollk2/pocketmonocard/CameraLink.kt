@@ -1,4 +1,4 @@
-// Pocket Monocard: the GR IV's Wi-Fi (§773, §774). The camera's own
+// Monocard Pocket: the GR IV's Wi-Fi (§773, §774). The camera's own
 // network asked for by name and password, the app's requests to the
 // camera bound to it, and the read-only routes the import uses: GET
 // alone, nothing that shoots, sets or deletes. GPL-3.0-or-later.

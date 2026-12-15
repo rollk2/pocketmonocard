@@ -1,4 +1,4 @@
-// Pocket Monocard: where imported raws and exported JPEGs go (§772), a
+// Monocard Pocket: where imported raws and exported JPEGs go (§772), a
 // storage volume (the phone's own, the microSD card) and a folder under
 // Pictures/ or DCIM/, written through MediaStore. GPL-3.0-or-later.
 package io.github.rollk2.pocketmonocard
@@ -33,8 +33,8 @@ object Destinations {
 
     /** Before anything is set: exports where they always went, imports
      *  beside the camera's own folders. */
-    val DEFAULT_EXPORTS = Destination(MediaStore.VOLUME_EXTERNAL_PRIMARY, Environment.DIRECTORY_PICTURES, "Pocket Monocard")
-    val DEFAULT_IMPORTS = Destination(MediaStore.VOLUME_EXTERNAL_PRIMARY, Environment.DIRECTORY_DCIM, "Pocket Monocard")
+    val DEFAULT_EXPORTS = Destination(MediaStore.VOLUME_EXTERNAL_PRIMARY, Environment.DIRECTORY_PICTURES, "Monocard Pocket")
+    val DEFAULT_IMPORTS = Destination(MediaStore.VOLUME_EXTERNAL_PRIMARY, Environment.DIRECTORY_DCIM, "Monocard Pocket")
 
     private fun prefs(context: Context) = context.getSharedPreferences("destinations", Context.MODE_PRIVATE)
 
