@@ -3,7 +3,7 @@
 
 import { ComboBox, LineEdit } from "std-widgets.slint";
 import { Theme } from "../../greycard-slint/ui/theme.slint";
-import { PanelButton, ScrollPane, SizeSlider, Toggle } from "../../greycard-slint/ui/controls.slint";
+import { PanelButton, ScrollPane, Segmented, SizeSlider, Toggle } from "../../greycard-slint/ui/controls.slint";
 import { CameraTabs } from "tabs.slint";
 
 // A frame on the camera, and where its tile is.
@@ -49,6 +49,12 @@ export global CameraView {
     /// Of the camera's files that are not tiles; empty for none.
     in-out property <string> left-out;
     callback again();
+    /// A folder asked for as the source, in place of a camera or a card.
+    callback source-asked();
+    /// The source is a card or a folder, and it is added to the library
+    /// where it is, with no copy.
+    in-out property <bool> in-place: false;
+    callback add-in-place();
     /// In the middle of the grid, with no tile to show: what, why, and the
     /// name of the button that helps.
     in-out property <string> empty;
@@ -297,6 +303,11 @@ export component CameraWindow inherits Rectangle {
     in-out property <string> preset;
     /// A card's frames are deleted from it after import.
     in-out property <bool> delete;
+    /// A card's or a folder's frames already in To are compared with it,
+    /// byte for byte.
+    in-out property <bool> verify;
+    /// The Lightroom catalog's import, from the window's menu.
+    callback catalog();
     /// Ask for the folder: "destination" or "backup".
     callback choose(string);
     callback backup-cleared();
@@ -308,6 +319,8 @@ export component CameraWindow inherits Rectangle {
     /// A word on the folders, when there is one to say.
     in property <string> folders-note;
 
+    // Add in place is of a source on the disk alone.
+    property <bool> in-place: CameraView.card && CameraView.in-place;
     property <int> keys-back: CameraView.keys-back;
     changed keys-back => { root.take-keys(); }
     function take-keys() {
@@ -375,9 +388,33 @@ export component CameraWindow inherits Rectangle {
                         horizontal-stretch: 1;
                     }
                     PanelButton {
+                        text: "Choose folder...";
+                        accessible-label: "Choose a folder to import from";
+                        enabled: !root.running;
+                        clicked => { CameraView.source-asked(); }
+                    }
+                    PanelButton {
                         text: "Read again";
                         enabled: CameraView.camera != "" && !root.running;
                         clicked => { CameraView.again(); }
+                    }
+                    more := PanelButton {
+                        text: "...";
+                        accessible-label: "More ways to import";
+                        width: Theme.control-height + Theme.space-2;
+                        horizontal-stretch: 0;
+                        clicked => { more-menu.show({ x: 0, y: self.height }); }
+                        more-menu := ContextMenuArea {
+                            width: 0px;
+                            height: 0px;
+                            enabled: false;
+                            Menu {
+                                MenuItem {
+                                    title: "A Lightroom catalog...";
+                                    activated => { root.catalog(); }
+                                }
+                            }
+                        }
                     }
                     PanelButton {
                         text: "Close";
@@ -645,13 +682,30 @@ export component CameraWindow inherits Rectangle {
                                 padding: Theme.space-4;
                                 padding-right: Theme.space-4 + Theme.scrollbar-band;
                                 spacing: Theme.space-2;
-                                Folder {
+                                // Copy, or the folder as it is: of a card or
+                                // a folder, which is on the disk.
+                                if CameraView.card: Segmented {
+                                    name: "Import";
+                                    options: ["Copy", "Add in place"];
+                                    labels: self.options;
+                                    equal-width: true;
+                                    enabled: !root.running;
+                                    current: CameraView.in-place ? "Add in place" : "Copy";
+                                    selected(v) => { CameraView.in-place = v == "Add in place"; }
+                                }
+                                if root.in-place: Words {
+                                    width: options.inner;
+                                    text: "Adds the folder and its subfolders to the library where it is. Nothing is copied.";
+                                }
+                                if !root.in-place: Folder {
                                     label: "To";
                                     path: root.destination;
                                     empty: "No folder chosen";
                                     inner-width: options.inner;
                                     choose => { root.choose("destination"); }
                                 }
+                                if !root.in-place: VerticalLayout {
+                                spacing: Theme.space-2;
                                 HorizontalLayout {
                                     spacing: Theme.space-2;
                                     Label { text: "Folders"; width: 56px; }
@@ -707,6 +761,14 @@ export component CameraWindow inherits Rectangle {
                                     color: Theme.warn-yellow;
                                 }
                                 if CameraView.card: Toggle {
+                                    label: "Verify against the card";
+                                    checked <=> root.verify;
+                                }
+                                if CameraView.card: Words {
+                                    width: options.inner;
+                                    text: "Verify compares every byte of the photos that are in To already (slower).";
+                                }
+                                if CameraView.card: Toggle {
                                     label: "Delete from the card after import";
                                     checked <=> root.delete;
                                 }
@@ -723,6 +785,7 @@ export component CameraWindow inherits Rectangle {
                                 if !CameraView.card: Words {
                                     width: options.inner;
                                     text: "The import is checked against the temporary copy, not against the camera. Each temporary copy must have the size that the camera gives.";
+                                }
                                 }
                             }
                         }
@@ -754,7 +817,14 @@ export component CameraWindow inherits Rectangle {
                                     root.take-keys();
                                 }
                             }
-                            if !root.running: PanelButton {
+                            if !root.running && root.in-place: PanelButton {
+                                text: "Add in place";
+                                accessible-label: "Add the folder to the library in place";
+                                primary: true;
+                                enabled: CameraView.count > 0;
+                                clicked => { CameraView.add-in-place(); }
+                            }
+                            if !root.running && !root.in-place: PanelButton {
                                 text: CameraView.selected > 0 ? "Import " + CameraView.selected + " selected" : "Import selected";
                                 primary: true;
                                 enabled: CameraView.selected-ready;
@@ -764,7 +834,7 @@ export component CameraWindow inherits Rectangle {
                                     root.take-keys();
                                 }
                             }
-                            if !root.running: PanelButton {
+                            if !root.running && !root.in-place: PanelButton {
                                 text: CameraView.all > 0 ? "Import all (" + CameraView.all + ")" : "Import all";
                                 enabled: CameraView.all-ready;
                                 accessible-description: self.enabled ? "" : CameraView.reason;

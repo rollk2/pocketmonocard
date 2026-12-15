@@ -282,7 +282,7 @@ impl View {
     fn empty(&self) -> (&'static str, String, &'static str) {
         let words = |s, button| (s, String::new(), button);
         if self.camera.is_none() {
-            return words("Connect the camera with a USB cable and turn it on.", "");
+            return words(NO_SOURCE, "");
         }
         if !self.shown.is_empty() {
             return words("", "");
@@ -305,6 +305,7 @@ impl View {
 }
 
 const READ_AGAIN: &str = "Read again";
+const NO_SOURCE: &str = "Connect the camera with a USB cable and turn it on, put a card in the reader, or click Choose folder.";
 const SHOW_ALL: &str = "Show all";
 
 fn photos(n: usize) -> String {
@@ -504,11 +505,89 @@ pub(crate) fn show(st: &mut State, app: &App) {
     window.set_sort_row(view.sort.row() as i32);
     window.set_cells(ModelRc::from(view.cells.clone()));
     window.set_days(ModelRc::from(view.days.clone()));
+    // Copy each time, as the sheet opened on it.
+    window.set_in_place(false);
     window.set_open(true);
     sheet::fill(st, app);
     sheet::look_at_folders(st, app);
     usb::open(st, app);
     refresh(st, app);
+    look_for_a_card(st, app);
+}
+
+/// With no camera, card, or folder to read, a card that is in the reader
+/// already is looked for, as the import sheet did: on a thread, since a
+/// sleeping drive can make it wait.
+fn look_for_a_card(st: &State, app: &App) {
+    if usb::has_source(st) || cfg!(test) {
+        return;
+    }
+    let weak = app.as_weak();
+    std::thread::spawn(move || {
+        let card = crate::import::find_card(&crate::import::volumes());
+        let Some(root) = card
+            .as_deref()
+            .and_then(Path::parent)
+            .map(Path::to_path_buf)
+        else {
+            return;
+        };
+        let _ = weak.upgrade_in_event_loop(move |app| {
+            let Some(state) = crate::STATE.with(|s| s.borrow().clone()) else {
+                return;
+            };
+            let st = &mut state.borrow_mut();
+            if is_open(&app) && !usb::has_source(st) && st.import.job.is_none() {
+                usb::card_in(st, &app, root);
+            }
+        });
+    });
+}
+
+/// A folder chosen as the window's source.
+fn source_asked(st: &State, app: &App) {
+    let start = usb::on_disk(st)
+        .or_else(dirs::picture_dir)
+        .or_else(dirs::home_dir)
+        .unwrap_or_default();
+    let weak = app.as_weak();
+    crate::chooser::choose_folder("Import from", start, move |chosen| {
+        let _ = weak.upgrade_in_event_loop(move |app| {
+            let Some(state) = crate::STATE.with(|s| s.borrow().clone()) else {
+                return;
+            };
+            match chosen {
+                Ok(Some(folder)) => folder_chosen(&mut state.borrow_mut(), &app, folder),
+                Ok(None) => {}
+                Err(e) => tracing::warn!("folder chooser: {e:#}"),
+            }
+            app.global::<CameraView>()
+                .set_keys_back(app.global::<CameraView>().get_keys_back() + 1);
+        });
+    });
+}
+
+/// `folder` is what the window reads its photos from.
+pub(crate) fn folder_chosen(st: &mut State, app: &App, folder: PathBuf) {
+    if st.import.job.is_some() {
+        return;
+    }
+    usb::folder_in(st, app, folder);
+    refresh(st, app);
+}
+
+/// Add in place: the window's folder added to the library as Add a root
+/// adds one, and opened; nothing is copied. The window goes.
+fn add_in_place(state: &Rc<Shared>, app: &App, worker: &Rc<crate::worker::Worker>) {
+    let folder = {
+        let st = state.borrow();
+        match usb::on_disk(&st) {
+            Some(folder) if st.import.job.is_none() => folder,
+            _ => return,
+        }
+    };
+    close(app);
+    crate::roots::add_and_open(state, app, worker, &folder);
 }
 
 /// Close the window, as Escape does.
@@ -669,8 +748,16 @@ fn again(st: &mut State, app: &App) {
 }
 
 /// The window's callbacks.
-pub(crate) fn install(app: &App, state: &Rc<Shared>) {
+pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<crate::worker::Worker>) {
     let window = app.global::<CameraView>();
+    {
+        let (weak, state, worker) = (app.as_weak(), state.clone(), worker.clone());
+        window.on_add_in_place(move || {
+            if let Some(app) = weak.upgrade() {
+                add_in_place(&state, &app, &worker);
+            }
+        });
+    }
     /// A callback with the state and the window.
     macro_rules! on {
         ($on:ident, |$st:ident, $app:ident $(, $arg:ident)*| $body:expr) => {{
@@ -687,6 +774,7 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>) {
     }
     on!(on_closed, |st, app| closed(st, app));
     on!(on_again, |st, app| again(st, app));
+    on!(on_source_asked, |st, app| source_asked(st, app));
     on!(on_helped, |st, app| helped(st, app));
     on!(on_show_picked, |st, app, row| {
         let new_only = row == 1;

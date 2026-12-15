@@ -4,24 +4,25 @@ Monocard copies photos from a memory card, from a folder, or from a Ricoh GR IV 
 
 ## Import from a card or folder
 
-1. Put the card in the reader. The [camera window](#the-camera-window) opens with the card's photos: choose them there, or close it to use the sheet. Or, in the grid, click **Import...** in the left pane and choose **From a card or folder...**, or press **Ctrl+Shift+I**.
-2. Check **From**. Monocard fills it in when it finds a card. To choose another folder, click **Choose...**.
-3. Set the other rows.
-4. Click the import button, for example **Import 64 frames**. The number counts only the photos that are not imported yet.
+1. Put the card in the reader. The [camera window](#the-camera-window) opens with the card's photos. Or click **Import...** in the left pane, or press **Ctrl+Shift+I**.
+2. To import from a folder, click **Choose folder...** at the top of the window. The window lists the photos of the folder and of its subfolders.
+3. Set the rows at the right.
+4. Select photos and click **Import selected**, or click **Import all**.
 
 | Row | What it does |
 | --- | --- |
+| **Copy**, **Add in place** | **Copy** copies the photos. **Add in place** adds the folder to the library where it is. See [Add a folder in place](#add-a-folder-in-place) |
 | **To** | The folder that the photos go into |
 | **Folders** | Folders to make inside **To**, as a pattern. Leave it empty for none |
 | **Name** | The new file name, as a pattern. `{name}` keeps the camera's name |
 | **Preset** | A preset to apply to each imported photo |
 | **Backup** | A second folder that gets a copy of every file. **Clear** takes it off |
-| **Verify against the card** | Compares photos already in **To** with the card, byte for byte |
-| **Delete from the card after import** | Deletes each photo from the card after its copy is checked. Off each time the sheet opens |
+| **Verify against the card** | Compares photos already in **To** with the card or the folder, byte for byte |
+| **Delete from the card after import** | Deletes each photo from the card or the folder after its copy is checked. Off each time the window opens |
 
-![The Import sheet](images/import.webp "The Import sheet")
+The line below **Name** shows where the first photo goes. **Import all** counts only the photos that are not imported yet.
 
-The line below **Name** shows where the first photo goes.
+With no camera and no card, the window says so. If a card is in the reader already, the window finds it.
 
 ### What is copied
 
@@ -48,11 +49,11 @@ A `/` in **Folders** makes a folder in a folder, such as `{yyyy}/{date}`.
 
 Each copy is read back and compared with what was read from the card. If a file fails, the import stops and names it. Run the import again to continue.
 
-A photo that you imported before is not copied again. Monocard looks for it in **To** and in the library. The line below **From** says how many photos are imported already, for example "255 frames; 191 imported before, not copied again". A file is never written over: a new file with a name that is taken gets `-1` after it.
+A photo that you imported before is not copied again. Monocard looks for it in **To** and in the library. The line at the top of the window says how many photos there are and how many are imported, and each imported photo has the mark **Imported**. A file is never written over: a new file with a name that is taken gets `-1` after it.
 
 ### A card opens the camera window
 
-The camera window opens by itself when you put a card in the reader. It shows the card's photos, and marks the ones that are imported already. It does not open over another sheet or a menu, or during an import or an export. A card that is in the reader when Monocard starts does not open it. When you take the card out, the window shows that it is gone. To keep it closed, turn off **Open the import when a card or a camera is connected** in [Settings](settings.md#library).
+The camera window opens by itself when you put a card in the reader. It does not open over another sheet or a menu, or during an import or an export. A card that is in the reader when Monocard starts does not open it. When you take the card out, the window shows that it is gone. To keep it closed, turn off **Open the import when a card or a camera is connected** in [Settings](settings.md#library).
 
 ### Delete from the card after import
 
@@ -64,15 +65,21 @@ Turn on **Delete from the card after import** to empty the card as you import.
 - Videos and other files stay on the card.
 - The files are deleted, not moved to the trash. This cannot be undone.
 
-When all the photos on the card are imported already, the button says, for example, **Delete 191 frames from the card**.
+To delete photos that are imported already, set **Show** to **All**, select them, and click **Import selected**. They are not copied again. Each one is compared with its copy and then deleted.
 
-The camera window has the same switch for a card. For a camera on the cable, it cannot delete photos: the camera refuses it over the cable.
+For a camera on the cable, the window cannot delete photos: the camera refuses it over the cable.
 
-To stop an import, click **Stop import** in the left pane. The photo in hand is finished first.
+To stop an import, click **Stop** in the window, or **Stop import** in the left pane. The photo in hand is finished first.
 
 ## Add a folder in place
 
-To add a folder to your library without a copy, choose **Add in place** at the top of the sheet. The folder becomes a [root](library.md#roots).
+To add a folder to your library without a copy:
+
+1. Click **Import...** and then **Choose folder...**, and choose the folder.
+2. Choose **Add in place** at the right.
+3. Click **Add in place**.
+
+The folder becomes a [root](library.md#roots). **Open folder...** in the left pane opens a folder without adding it.
 
 ## The camera window
 
@@ -84,7 +91,7 @@ Click **Camera...** in the left pane to open the camera window. The button is th
 | **Recipes** | The [recipe book](looks.md#recipes) |
 | **Modes** | The looks fitted to the [camera's picture modes](looks.md#the-cameras-picture-modes), the sensor's noise, and the test chart |
 
-The camera window shows the photos of a card in a reader, or of a Ricoh GR IV Monochrome on a USB cable, on a Mac, on Linux, and on Windows. Other cameras on a cable are not offered. Photos from a card are imported from the card itself; photos from a camera go through a temporary folder. This import has had little testing, and none with a camera on Linux or Windows.
+The camera window shows the photos of a card in a reader, of a folder, or of a Ricoh GR IV Monochrome on a USB cable, on a Mac, on Linux, and on Windows. Other cameras on a cable are not offered. Photos from a card or a folder are imported from where they are; photos from a camera go through a temporary folder. This import has had little testing, and none with a camera on Linux or Windows.
 
 1. Connect the camera with a USB cable and turn it on. The camera window opens.
 2. Wait for the list. It can grow for some seconds. If photos are missing, click **Read again**.
@@ -99,13 +106,16 @@ The camera window shows the photos of a card in a reader, or of a Ricoh GR IV Mo
 | --- | --- |
 | **Show** | **All** photos, or **Not imported**. The window keeps your choice for the next time |
 | **Sort**, **Tile size** | The order and the size of the pictures |
+| **Choose folder...** | Lists the photos of a folder in place of the camera's or the card's |
+| **Read again** | Reads the list again |
+| **...** | **A Lightroom catalog...** |
 | Click, Cmd+click, Shift+click, Cmd+A | Select one photo, add or remove one, select a range, select all |
 | Arrow keys | Go to another photo |
 | **Space** | Selects the photo, or clears it |
 | Double-click, or **Return** | Shows a larger picture. The arrow keys go to the next one |
 | **Esc** | Closes the larger picture, then clears the selection, then closes the window |
 
-The window opens by itself one time for each connection, but not over a sheet or a menu, or during an import or an export. To open it yourself, click **Import...** and choose **From the camera...**. To keep it closed, turn off **Open the import when a card or a camera is connected** in [Settings](settings.md#library).
+The window opens by itself one time for each connection, but not over a sheet or a menu, or during an import or an export. To open it yourself, click **Import...** or **Camera...** in the left pane. To keep it closed, turn off **Open the import when a card or a camera is connected** in [Settings](settings.md#library).
 
 ### What is imported from the camera
 
@@ -144,7 +154,7 @@ Monocard does not take pictures with the camera, change its settings, delete its
 
 ## A Lightroom catalog
 
-**Import...** > **A Lightroom catalog...** reads a Lightroom Classic catalog (`.lrcat`). Quit Lightroom first.
+Click **Import...**, then the **...** button at the top of the camera window, and choose **A Lightroom catalog...**. It reads a Lightroom Classic catalog (`.lrcat`). Quit Lightroom first.
 
 Choose the catalog, and set the folders that were not found. Click **Check** and then **Write**.
 

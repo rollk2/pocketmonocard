@@ -19,8 +19,11 @@ fn open_menu(app: &App) {
     settle(app);
 }
 
+/// Import... is the camera window where its import is compiled: of a
+/// camera, a card, or a folder. A build without it, and the stock one,
+/// keep the menu and the sheet.
 #[test]
-fn the_menu_offers_the_camera_where_its_import_is_compiled() {
+fn import_opens_the_camera_window_where_its_import_is_compiled() {
     let (app, _state) = open();
     let asked = Rc::new(Cell::new((0, 0)));
     let a = asked.clone();
@@ -29,17 +32,25 @@ fn the_menu_offers_the_camera_where_its_import_is_compiled() {
     let mono = app.global::<Mono>();
     mono.on_camera_asked(move || a.set((a.get().0, a.get().1 + 1)));
 
-    open_menu(&app);
-    assert_eq!(count_labeled(&app, ITEM), usize::from(cfg!(mono_usb)));
-    assert_eq!(count_labeled(&app, "From a card or folder..."), 1);
-    // The recipe book is not a way in: the Camera button has it.
-    assert_eq!(count_labeled(&app, "Recipes..."), 0);
     assert_eq!(count_labeled(&app, CAMERA), 1);
-    press(&app, Key::DownArrow);
-    press(&app, Key::Return);
-    settle(&app);
-    let camera = if cfg!(mono_usb) { (0, 1) } else { (1, 0) };
-    assert_eq!(asked.get(), camera);
+    if cfg!(mono_usb) {
+        app.set_grid_open(true);
+        settle(&app);
+        let (at, size) = labeled(&app, "Import...");
+        crate::testing::click(&app, at.x + size.width / 2.0, at.y + size.height / 2.0);
+        assert!(!app.get_menu_up(), "no menu");
+        assert_eq!(asked.get(), (0, 1));
+    } else {
+        open_menu(&app);
+        assert_eq!(count_labeled(&app, ITEM), 0);
+        assert_eq!(count_labeled(&app, "From a card or folder..."), 1);
+        // The recipe book is not a way in: the Camera button has it.
+        assert_eq!(count_labeled(&app, "Recipes..."), 0);
+        press(&app, Key::DownArrow);
+        press(&app, Key::Return);
+        settle(&app);
+        assert_eq!(asked.get(), (1, 0));
+    }
 
     // The test's window has the stock panels, then a frame of none.
     let mono = window(2);

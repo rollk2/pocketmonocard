@@ -83,3 +83,39 @@ The Settings sheet has no Camera profiles page. Its Editing page has a
 that names the old page opens the first one
 (`settings::category_named`). The test chart is drawn by the app's
 window, not by the Settings sheet.
+
+## One import window
+
+A card had two windows: the camera window (§751), with pictures and
+marks, and the import sheet, with **Verify against the card** and
+**Add in place**. The guide told the user to close the one to use the
+other.
+
+The camera window is now the import of the mono build, where it is
+compiled (`mono-usb`). **Import...** and Ctrl+Shift+I open it.
+
+- A folder is a source as a card is. **Choose folder...** hands it to
+  `usb::folder_in`, and `usb::disk::Card::folder` lists every photo
+  under it, where a card lists its `DCIM` folder alone. It is imported
+  from where it is, by the stock import with the chosen files, as a
+  card is.
+- **Verify against the card** is the sheet's own switch
+  (`import-verify`), which `panel::import::options` already read for a
+  card. It shows for a card or a folder, not for a camera on the cable,
+  whose import is checked against a temporary copy.
+- **Copy** and **Add in place** show for a card or a folder. Add in
+  place adds the window's folder as a root (`roots::add_and_open`), as
+  the sheet did. The window opens on Copy each time.
+- A card that is in the reader when the window opens with nothing to
+  read is looked for on a thread (`camera::look_for_a_card`), as the
+  sheet looked for one.
+- **A Lightroom catalog...** is in the window's **...** menu.
+
+The sheet's button **Delete N frames from the card**, for a card whose
+photos are all imported, has no twin. In the window, show all the
+photos, select them, and import them: none is copied again, and each is
+compared and deleted, by the same code.
+
+The import sheet is still in the tree: the stock build uses it, and so
+does a mono build without `mono-usb`, for a card and from the menu.
+**Open folder...** stays.

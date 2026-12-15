@@ -957,6 +957,28 @@ pub(crate) fn card_in(st: &mut State, app: &App, root: PathBuf) {
     found(st, app, Arc::new(disk::Card::new(root)));
 }
 
+/// A folder chosen in the window is its source, as a card is (§752).
+pub(crate) fn folder_in(st: &mut State, app: &App, root: PathBuf) {
+    if st.import.usb.copying.is_some() {
+        return;
+    }
+    if st.import.usb.camera.is_some() {
+        lost(st, app);
+    }
+    found(st, app, Arc::new(disk::Card::folder(root)));
+}
+
+/// The folder the window reads its photos from, for a card or a folder.
+pub(crate) fn on_disk(st: &State) -> Option<PathBuf> {
+    let camera = st.import.usb.camera.as_ref()?;
+    camera.on_disk().map(Path::to_path_buf)
+}
+
+/// Whether the window has a camera, a card, or a folder to read.
+pub(crate) fn has_source(st: &State) -> bool {
+    st.import.usb.camera.is_some()
+}
+
 /// The card mounted at `root` is taken out.
 pub(crate) fn card_out(st: &mut State, app: &App, root: &Path) {
     let usb = &st.import.usb;

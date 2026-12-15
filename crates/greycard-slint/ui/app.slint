@@ -3798,7 +3798,11 @@ export component App inherits Window {
             // Import: Lightroom's Ctrl+Shift+I. Needs no frame open,
             // since an empty editor is where a first card goes.
             if (chord == "Ctrl+Shift+I") {
-                if (!root.sheet-open() && !root.import-running) { root.import-asked(); }
+                // In Monocard the camera window is the import, of a camera,
+                // a card, or a folder.
+                if (!root.sheet-open() && !root.import-running) {
+                    if (Mono.camera-offered) { root.camera-show("Photos"); } else { root.import-asked(); }
+                }
                 return accept;
             }
             // Not under a sheet: the export's sheet over another, or
@@ -6147,6 +6151,10 @@ export component App inherits Window {
                             keys.focus();
                             if (root.import-running) {
                                 root.import-stop();
+                            } else if (Mono.camera-offered) {
+                                // One window for every way in; its menu
+                                // has the catalog.
+                                root.camera-show("Photos");
                             } else {
                                 import-menu.show({ x: 0, y: self.height });
                             }
@@ -7138,6 +7146,11 @@ export component App inherits Window {
         presets: root.import-presets;
         preset <=> root.import-preset;
         delete <=> root.import-delete;
+        verify <=> root.import-verify;
+        catalog => {
+            CameraView.open = false;
+            root.lr-asked();
+        }
         folders-note: root.import-folders-note;
         running: root.import-running;
         stopping: root.import-stopping;

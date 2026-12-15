@@ -141,4 +141,4 @@ The `monocard-ui` program is next to `monocard`.
 monocard-ui --import /Volumes/CARD --to ~/Photos --subfolder "{yyyy}/{date}"
 ```
 
-It also takes `--name`, `--backup`, `--preset`, and `--verify`. They are the rows of the [import sheet](import.md#import-from-a-card-or-folder).
+It also takes `--name`, `--backup`, `--preset`, and `--verify`. They are the rows of the [camera window](import.md#import-from-a-card-or-folder).

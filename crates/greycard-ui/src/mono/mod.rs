@@ -1170,7 +1170,7 @@ pub(crate) fn export_presets() -> Vec<crate::sheet::ExportPreset> {
     ]
 }
 
-pub(crate) fn install(app: &App, state: &Rc<Shared>, _worker: &Rc<Worker>) {
+pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
     let mono = app.global::<Mono>();
     mono.set_on(true);
     mono.set_font(words::FONT.into());
@@ -1191,7 +1191,9 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, _worker: &Rc<Worker>) {
     picture::install(app);
     card::install(app);
     #[cfg(mono_usb)]
-    camera::install(app, state);
+    camera::install(app, state, worker);
+    #[cfg(not(mono_usb))]
+    let _ = worker;
     recipes::install(app, state);
     show_looks(app);
     refresh(app);
