@@ -359,7 +359,8 @@ export component PresetsSection inherits Section {
     // The edit's sections onto the rest of the selection: a preset
     // from this frame that is never saved. Ctrl+Shift+S. A row of its
     // own, as the pane is too narrow for a third button beside two.
-    PanelButton {
+    // In Monocard the panel's foot has Sync, beside Copy and Paste.
+    if !Mono.only: PanelButton {
         // Presets section: the button that opens the sync sheet
         text: @tr("Sync...");
         icon: @image-url("../icons/layers.svg");

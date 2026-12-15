@@ -1,6 +1,6 @@
 # Develop
 
-The **Develop** tab edits the whole photo. This chapter goes through its panels from top to bottom: LOOK, BASIC, FILM, PRINT, LIGHT, DETAIL, FINISH, ADVANCED, and VIEW. To edit a part of the photo, see [Masks](masks.md).
+The **Develop** tab edits the whole photo. This chapter goes through its panels from top to bottom: LOOK, BASIC, FILM, PRINT, LIGHT, DETAIL, FINISH, and ADVANCED. The [View menu](#the-view-menu) has what changes the screen and not the photo. To edit a part of the photo, see [Masks](masks.md).
 
 ## Work with the panels
 
@@ -341,18 +341,23 @@ To keep highlights, use the camera's highlight-weighted metering and negative ex
 | **Raw threshold from the profile** | On, off | On | Takes the raw threshold from the camera profile |
 | **Raw threshold** | 0 to 100 | 0 | A light denoise of the raw data, also with **Denoise** off. Dimmed while the switch above is on |
 
-## VIEW
+## The View menu
 
-These controls change the view, not the file.
+Click **View** at the foot of the right pane. The items change the view, not the file. A check mark shows what is on.
 
-| Control | Choices | What it does |
-| --- | --- | --- |
-| **Zone view (Z)** | On, off | Paints the picture in flat greys, one for each zone |
-| **Zones** | 5 to 11 | How many zones. It shows with the zone view on |
-| **Clip map (C)** | On, off | Marks with diagonal stripes what the sensor clipped |
-| **Surround** | **18% grey**, **Black**, **White** | Sets the tone around the picture. It is the same setting as **Canvas** in [Settings](settings.md#editing) |
-| **Picture** | **After**, **Before**, **Split** | The same as **B**, **A**, and **S** |
-| **Paper proof** | **Off**, **Matte**, **Baryta**, **Newsprint** | Shows a [paper proof](export.md#paper-proof) |
+| Item | What it does |
+| --- | --- |
+| **After (B)**, **Before (A)**, **Split (S)** | Your edit, the photo without it, or both with a line between them |
+| **Zone view (Z)** | Paints the picture in flat greys, one for each zone |
+| **Zones** | How many zones, from 5 to 11 |
+| **Clip map (C)** | Marks with diagonal stripes what the sensor clipped |
+| **Clip warnings (J)** | Marks what the file clips, as the squares of the histogram do |
+| **Focus peaking (Shift+J)** | Marks the sharpest parts |
+| **Paper proof** | **Off**, **Matte**, **Baryta**, or **Newsprint**. See [paper proof](export.md#paper-proof) |
+| **Surround** | **18% grey**, **Black**, or **White** around the picture. It is the same setting as **Canvas** in [Settings](settings.md#editing) |
+| **Camera JPEG view, to cull** | The [cull view](culling.md#the-cull-view) |
+
+**Fit**, beside it, fits the photo to the view, and its arrow has the other zooms.
 
 ![The View and proof controls](images/panel-view.webp "Surround, Picture, and Paper proof")
 

@@ -119,3 +119,56 @@ compared and deleted, by the same code.
 The import sheet is still in the tree: the stock build uses it, and so
 does a mono build without `mono-usb`, for a card and from the menu.
 **Open folder...** stays.
+
+## The frame round the panels
+
+What follows is in `app.slint` under `Mono.only`, so the stock build is
+as it was. The new parts are in `mono-ui/ui/frame.slint`, and their
+words with them: the stock files gain no string to translate.
+
+- **Cull is no tab.** The tab row is Develop, Crop, Masks, Retouch. A
+  row of marks (`MarksBar`) is under it in every tab: the flag, the
+  stars, the label, the turn, and the cull view. A mark sends the key
+  the keyboard has for it (`meta-key`), so it acts on the selection as
+  the key does. The cull view, the camera's JPEG with the CULLING
+  section, is still a state of the window (`cull-mode`): the last mark,
+  the View menu, and C turn it on.
+- **The view switches are one menu.** The VIEW panel of the first step
+  is gone. Its rows are still rows of `panel::PANELS`, so `panel::set`
+  and the keys reach them, but of no panel in `panel::NAMES`.
+  `ViewButton`, at the panel's foot beside Fit, has them: After, Before,
+  Split, Zone view, Zones, Clip map, Paper proof, and Surround, with the
+  window's own clip warnings, focus peaking, and cull view.
+- **The foot has Copy, Paste, Sync, and Reset** (`EditFoot`). They call
+  what Ctrl+C, Ctrl+V, Ctrl+Shift+S, and the photo's menu call. The Sync
+  buttons of the head and of PRESETS do not show in Monocard. A middle
+  click on Sync syncs at once, as it did on the head's button.
+- **Import, Export, and Camera are at the foot of the left pane**, in
+  every view. Export left the right pane's foot.
+- **The export sheet opens short**: the preset, a line on the file, the
+  folder, and Export. **Options...** shows the rows. The sheet's rows
+  are not built under a condition: the scroll pane that holds them is
+  hidden and has no height, so their names and the focus ring's order
+  are as they were.
+
+### Not built
+
+The review asked for more of Negative Lab Pro's frame. Three parts are
+not built, and no feature was moved for them:
+
+- A bar of view toggles across the top of the window, and a toolbar
+  under the photo. The window's parts are placed by their own
+  coordinates (the left pane, the grid, the edge arrows), so a new row
+  moves each of them. The view switches are at the foot of the right
+  pane, and the marks under its tabs.
+- A left pane that is the library in every view, with PRESETS,
+  SNAPSHOTS, and HISTORY in a History tab of the right pane. The left
+  pane has one order and one set of heights for each view
+  (`panel::order::VIEWS`, the shares), swapped as the view changes, and
+  the three sections are built there with their bindings.
+- The cull view's own rows (Picture, Compare, Show, the rejects) in a
+  menu. They are still the CULLING section, which shows while the view
+  is on.
+
+**Open folder...**, **Report a problem...**, and the Export defaults of
+Settings stay as they were. Looks and presets are still two things.

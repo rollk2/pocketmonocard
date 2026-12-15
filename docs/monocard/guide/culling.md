@@ -16,13 +16,27 @@ If you select more than one photo, a key or a menu item acts on all of them. **C
 
 Marks are kept in the `.mcd` file of the photo, with your edit. All [versions](presets-and-history.md#versions) of a photo share them. To find photos by their marks, use the [filter bar](library.md#the-filter-bar).
 
-## The Cull tab
+## The marks row
 
-Click **Cull** above the photo, or press **C** in the grid. In the Develop tab with a monochrome photo open, **C** shows the clip map. Click **Cull** there.
+In the Loupe, a row of marks is under the tabs of the right pane, in every tab. From left to right:
 
-![The Cull tab with a photo of sheets on a line](images/cull.webp "The Cull tab")
+| Mark | What a click does |
+| --- | --- |
+| Flag, cross | Picks or rejects the photo. A click on the one that is lit clears the flag |
+| Five stars | Sets the stars. A click on the last lit star clears them |
+| Four dots | Sets the red, yellow, green, or blue label. A click on the lit one clears it |
+| Two arrows | Turns the photo left or right |
+| Picture | Turns the cull view on or off |
 
-The panel has these rows under CULLING:
+A click acts on all the selected photos, as the keys do.
+
+## The cull view
+
+The cull view shows the camera's JPEG, which opens fast, and has the commands for a shoot. It is a view, not a tab. To turn it on, click the picture mark at the end of the marks row, choose **View** > **Camera JPEG view, to cull**, or press **C** in the grid. In the Develop tab with a monochrome photo open, **C** shows the clip map: use the mark or the menu there. To leave the view, click a tab, or press **Enter**, **D**, or **Esc**.
+
+![The cull view with a photo of sheets on a line](images/cull.webp "The cull view")
+
+In the cull view, the right pane has these rows under CULLING:
 
 ![The CULLING section](images/cull-panel.webp "CULLING, enlarged")
 

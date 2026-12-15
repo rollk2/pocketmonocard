@@ -1,0 +1,300 @@
+// The mono build's frame round the panels (§752): the marks under the
+// tabs, in every tab, and the foot's Copy, Paste, Sync, and Reset.
+
+import { Theme } from "../../greycard-slint/ui/theme.slint";
+import { PanelButton } from "../../greycard-slint/ui/controls.slint";
+import { Mono } from "state.slint";
+
+// One mark: an icon or a dot that is lit when the photo has it. A press
+// sends its key, the one the keyboard has for it.
+component Mark inherits Rectangle {
+    in property <string> name;
+    in property <image> icon;
+    in property <color> dot: transparent;
+    in property <bool> lit;
+    in property <bool> enabled: true;
+    callback pressed();
+    // Fourteen of them fit the panel at its least width.
+    width: root.dot.alpha > 0 ? 16px : 19px;
+    height: Theme.control-height;
+    border-radius: Theme.radius-sm;
+    background: area.pressed ? Theme.pressed : area.has-hover ? Theme.hover : transparent;
+    border-width: keys.has-focus ? 1px : 0px;
+    border-color: Theme.focus-ring;
+    opacity: root.enabled ? 1 : 0.4;
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-checkable: true;
+    accessible-checked: root.lit;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.pressed(); }
+    if root.dot.alpha == 0: Image {
+        width: Theme.icon;
+        height: Theme.icon;
+        source: root.icon;
+        colorize: root.lit ? Theme.accent : Theme.text-muted;
+    }
+    if root.dot.alpha > 0: Rectangle {
+        width: 10px;
+        height: 10px;
+        border-radius: 5px;
+        background: root.dot;
+        border-width: root.lit ? 2px : 0px;
+        border-color: Theme.text;
+        opacity: root.lit ? 1 : 0.55;
+    }
+    keys := FocusScope {
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if (e.text == " " || e.text == Key.Return) {
+                root.pressed();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    area := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.pressed(); }
+    }
+}
+
+// The marks of the photos selected: the flag, the stars, the label, and
+// the turn. Cull was a tab for these; they are under the tabs in each.
+export component MarksBar inherits HorizontalLayout {
+    /// The open photo's: stars 0 to 5; 1 picked, 2 rejected; label 1 to 4
+    /// red, yellow, green, blue.
+    in property <int> rating;
+    in property <int> flag;
+    in property <int> label;
+    in property <bool> enabled: true;
+    /// The Camera JPEG view, which C turns on too.
+    in property <bool> culling;
+    /// A mark's key, as the keyboard sends it.
+    callback key(string);
+    /// A quarter turn, left -1 or right 1.
+    callback turned(int);
+    callback cull();
+    padding-left: Theme.space-2;
+    padding-right: Theme.space-2;
+    spacing: 1px;
+    Mark {
+        name: "Pick (P)";
+        icon: @image-url("../../greycard-slint/ui/icons/flag.svg");
+        lit: root.flag == 1;
+        enabled: root.enabled;
+        pressed => { root.key(root.flag == 1 ? "u" : "p"); }
+    }
+    Mark {
+        name: "Reject (X)";
+        icon: @image-url("../../greycard-slint/ui/icons/x.svg");
+        lit: root.flag == 2;
+        enabled: root.enabled;
+        pressed => { root.key(root.flag == 2 ? "u" : "x"); }
+    }
+    Rectangle { width: Theme.space-1; }
+    for n in [1, 2, 3, 4, 5]: Mark {
+        name: n == 1 ? "1 star" : n + " stars";
+        icon: @image-url("../../greycard-slint/ui/icons/star.svg");
+        lit: root.rating >= n;
+        enabled: root.enabled;
+        // The same star again takes the stars off.
+        pressed => { root.key(root.rating == n ? "0" : "" + n); }
+    }
+    Rectangle { width: Theme.space-1; }
+    for l in [
+        { n: 1, name: "Red label (6)", dot: Theme.label-red },
+        { n: 2, name: "Yellow label (7)", dot: Theme.label-yellow },
+        { n: 3, name: "Green label (8)", dot: Theme.label-green },
+        { n: 4, name: "Blue label (9)", dot: Theme.label-blue },
+    ]: Mark {
+        name: l.name;
+        dot: l.dot;
+        lit: root.label == l.n;
+        enabled: root.enabled;
+        pressed => { root.key("" + (l.n + 5)); }
+    }
+    Rectangle { horizontal-stretch: 1; min-width: 0px; }
+    Mark {
+        name: "Turn left ([)";
+        icon: @image-url("../../greycard-slint/ui/icons/rotate-ccw.svg");
+        enabled: root.enabled;
+        pressed => { root.turned(-1); }
+    }
+    Mark {
+        name: "Turn right (])";
+        icon: @image-url("../../greycard-slint/ui/icons/rotate-cw.svg");
+        enabled: root.enabled;
+        pressed => { root.turned(1); }
+    }
+    Mark {
+        name: "Camera JPEG view, to cull (C)";
+        icon: @image-url("../../greycard-slint/ui/icons/image.svg");
+        lit: root.culling;
+        pressed => { root.cull(); }
+    }
+}
+
+// The foot of the panel: the edit onto other photos, and off this one.
+export component EditFoot inherits HorizontalLayout {
+    in property <bool> enabled: true;
+    /// Other photos are selected beside the open one.
+    in property <bool> can-sync;
+    callback copy();
+    callback paste();
+    callback sync();
+    /// A middle click: sync at once, with no sheet.
+    callback sync-now();
+    callback reset();
+    spacing: Theme.space-1;
+    PanelButton {
+        text: "Copy";
+        accessible-label: "Copy settings (Ctrl+C)";
+        horizontal-stretch: 1;
+        enabled: root.enabled;
+        clicked => { root.copy(); }
+    }
+    PanelButton {
+        text: "Paste";
+        accessible-label: "Paste settings (Ctrl+V)";
+        horizontal-stretch: 1;
+        enabled: root.enabled;
+        clicked => { root.paste(); }
+    }
+    PanelButton {
+        text: "Sync";
+        accessible-label: "Sync the selected photos to this one (Ctrl+Shift+S)";
+        horizontal-stretch: 1;
+        enabled: root.enabled && root.can-sync;
+        clicked => { root.sync(); }
+        middle-clicked => { root.sync-now(); }
+    }
+    PanelButton {
+        text: "Reset";
+        accessible-label: "Reset to Original";
+        horizontal-stretch: 1;
+        enabled: root.enabled;
+        clicked => { root.reset(); }
+    }
+}
+
+// The view switches, which change the screen and not the photo: one menu
+// at the panel's foot, in place of rows of the panels.
+export component ViewButton inherits PanelButton {
+    /// The window's own: the clip warnings, the focus peaking, the canvas
+    /// by its name, and the Camera JPEG view.
+    in property <bool> warnings;
+    in property <bool> peaking;
+    in property <string> surround;
+    in property <bool> culling;
+    callback warnings-toggled();
+    callback peaking-toggled();
+    callback cull();
+    /// The menu is about to open, and an item of it was taken.
+    callback opened();
+    callback done();
+    pure function mark(on: bool) -> string {
+        return on ? "\u{2713} " : "";
+    }
+    text: "View";
+    icon: @image-url("../../greycard-slint/ui/icons/image.svg");
+    has-menu: true;
+    accessible-role: button;
+    accessible-label: "View menu";
+    clicked => {
+        root.opened();
+        view-menu.show({ x: 0, y: self.height });
+    }
+    menu(x, y) => {
+        root.opened();
+        view-menu.show({ x: x, y: y });
+    }
+    view-menu := ContextMenuArea {
+        width: 0px;
+        height: 0px;
+        enabled: false;
+        Menu {
+            for p in [{ name: "After", key: "B" }, { name: "Before", key: "A" }, { name: "Split", key: "S" }]: MenuItem {
+                title: root.mark(Mono.split == p.name) + p.name + " (" + p.key + ")";
+                enabled: Mono.frame;
+                activated => {
+                    Mono.picked("view.split", p.name);
+                    root.done();
+                }
+            }
+            MenuSeparator { }
+            MenuItem {
+                title: root.mark(Mono.zone-view) + "Zone view (Z)";
+                enabled: Mono.frame;
+                activated => {
+                    Mono.toggled("view.zones", !Mono.zone-view);
+                    root.done();
+                }
+            }
+            Menu {
+                title: "Zones";
+                for n in [5, 6, 7, 8, 9, 10, 11]: MenuItem {
+                    title: root.mark(Mono.zones.length == n) + n;
+                    enabled: Mono.frame;
+                    activated => {
+                        Mono.slid("view.zone-count", n);
+                        root.done();
+                    }
+                }
+            }
+            MenuItem {
+                title: root.mark(Mono.clip-map) + "Clip map (C)";
+                enabled: Mono.frame;
+                activated => {
+                    Mono.toggled("view.clip", !Mono.clip-map);
+                    root.done();
+                }
+            }
+            MenuItem {
+                title: root.mark(root.warnings) + "Clip warnings (J)";
+                activated => {
+                    root.warnings-toggled();
+                    root.done();
+                }
+            }
+            MenuItem {
+                title: root.mark(root.peaking) + "Focus peaking (Shift+J)";
+                activated => {
+                    root.peaking-toggled();
+                    root.done();
+                }
+            }
+            Menu {
+                title: "Paper proof";
+                for p in ["Off", "Matte", "Baryta", "Newsprint"]: MenuItem {
+                    title: root.mark(Mono.proof == p) + p;
+                    enabled: Mono.frame;
+                    activated => {
+                        Mono.picked("view.proof", p);
+                        root.done();
+                    }
+                }
+            }
+            Menu {
+                title: "Surround";
+                for c in ["18% grey", "Black", "White"]: MenuItem {
+                    title: root.mark(root.surround == c) + c;
+                    enabled: Mono.frame;
+                    activated => {
+                        Mono.picked("view.surround", c);
+                        root.done();
+                    }
+                }
+            }
+            MenuSeparator { }
+            MenuItem {
+                title: root.mark(root.culling) + "Camera JPEG view, to cull";
+                activated => {
+                    root.cull();
+                    root.done();
+                }
+            }
+        }
+    }
+}

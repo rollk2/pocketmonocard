@@ -6,7 +6,7 @@ Use presets and Sync to put an edit on other photos. Use the history, snapshots,
 
 Press **Ctrl+Z** to undo a step, and **Ctrl+Shift+Z** or **Ctrl+Y** to redo it. Press **\\** to see the photo as it was before the edit.
 
-To remove all of the edit, choose **Reset to Original** in the photo's menu. You can undo this too.
+To remove all of the edit, click **Reset** at the foot of the right pane, or choose **Reset to Original** in the photo's menu. It acts on the selected photos. You can undo this too.
 
 ## History
 
@@ -38,7 +38,7 @@ A version is a second edit of the same photo file. The photo is shown one time f
 | **Rename version...** | Changes its name |
 | **Swap with the original** | Makes this version the photo's own edit, and the other one the version |
 | **Delete version...** | Asks, and then deletes this version. It cannot be undone |
-| **Compare versions** | Shows the versions side by side in the Cull tab |
+| **Compare versions** | Shows the versions side by side in the cull view |
 
 All versions are in the same `.mcd` file. They share the stars, the flag, the label, and the keywords. An export of a version has the name of the version, such as `IMG_0001-Name.jpg`.
 
@@ -47,7 +47,7 @@ All versions are in the same `.mcd` file. They share the stars, the flag, the la
 ### Sync
 
 1. Select the photos. The photo that you are on gives the edit.
-2. Click **Sync...** under PRESETS, press **Ctrl+Shift+S**, or use the button at the top of the panel, **Sync N frames to this one...**.
+2. Click **Sync** at the foot of the right pane, or press **Ctrl+Shift+S**.
 3. In **Sync settings**, check what to copy.
 4. Click **Apply**.
 
@@ -57,12 +57,12 @@ Everything but the masks is checked at first. You can check a whole section or i
 
 Crop and retouch are never copied.
 
-To sync at once with no sheet, middle-click the sync button or a photo.
+To sync at once with no sheet, middle-click **Sync** or a photo.
 
 ### Copy and paste
 
-1. On one photo, press **Ctrl+C**, or choose **Copy settings** in its menu.
-2. Select other photos, and press **Ctrl+V**, or choose **Paste settings**.
+1. On one photo, click **Copy** at the foot of the right pane, press **Ctrl+C**, or choose **Copy settings** in its menu.
+2. Select other photos, and click **Paste**, press **Ctrl+V**, or choose **Paste settings**.
 3. Check what to paste and click **Paste**.
 
 ## Presets

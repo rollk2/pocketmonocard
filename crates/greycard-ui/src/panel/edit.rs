@@ -1283,15 +1283,9 @@ pub(crate) const FOLDS: &[Fold] = &[
     ),
     #[cfg(feature = "mono")]
     (
-        "mono-view",
+        "mono-mask",
         crate::mono::folded::<8>,
         crate::mono::set_folded::<8>,
-    ),
-    #[cfg(feature = "mono")]
-    (
-        "mono-mask",
-        crate::mono::folded::<9>,
-        crate::mono::set_folded::<9>,
     ),
 ];
 

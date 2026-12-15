@@ -691,9 +691,9 @@ fn the_buttons_take_what_is_selected_or_not_imported() {
 #[test]
 fn a_folder_is_a_source_with_verify_and_add_in_place() {
     let (app, state) = camera(many(3));
-    let labels = ["Verify against the card", "Copy", "Add in place"];
+    let labels = ["Verify against the card", "Add in place"];
     let shown = |app: &App| labels.map(|l| ElementHandle::find_by_accessible_label(app, l).count());
-    assert_eq!(shown(&app), [0, 0, 0], "a camera on the cable");
+    assert_eq!(shown(&app), [0, 0], "a camera on the cable");
     assert!(
         ElementHandle::find_by_accessible_label(&app, "Choose a folder to import from").count()
             == 1
@@ -705,7 +705,7 @@ fn a_folder_is_a_source_with_verify_and_add_in_place() {
     settle(&app);
     assert!(view(&app).get_card());
     assert_eq!(usb::on_disk(&state.borrow()), Some(dir.clone()));
-    assert_eq!(shown(&app), [1, 1, 1]);
+    assert_eq!(shown(&app), [1, 1]);
     // Verify is the sheet's own switch.
     click(&app, "Verify against the card");
     assert!(app.get_import_verify());

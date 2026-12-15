@@ -180,7 +180,8 @@ export component PanelHead inherits VerticalLayout {
     // frames chosen beside this one, the sheet that lays this one's
     // settings over them, which Ctrl+Shift+S and the frame menu open
     // too, and whose words these are.
-    if root.set-count > 1: sync-button := PanelButton {
+    // In Monocard the panel's foot has Sync, beside Copy and Paste.
+    if root.set-count > 1 && !Mono.only: sync-button := PanelButton {
         text: @tr("Sync {n} frame to this one..." | "Sync {n} frames to this one..." % (root.set-count - 1));
         icon: @image-url("../icons/layers.svg");
         accessible-role: button;

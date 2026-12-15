@@ -90,7 +90,7 @@ const FILTER: &str = "basic.filter";
 const DEBLOCK: &str = "denoise.deblock";
 
 /// The panels' names in pipeline order.
-pub const NAMES: [&str; 9] = [
+pub const NAMES: [&str; 8] = [
     "mono-look",
     "mono-basic",
     "mono-film",
@@ -99,10 +99,11 @@ pub const NAMES: [&str; 9] = [
     "mono-detail",
     "mono-finish",
     "mono-advanced",
-    VIEW,
 ];
 
-/// The views' switches, which change the screen and not the photo.
+/// The views' switches, which change the screen and not the photo: rows
+/// of [`PANELS`] for [`set`] and the keys, and of no panel on show. The
+/// window has them in its View menu.
 pub const VIEW: &str = "mono-view";
 
 /// The film curves of the FILM panel: looks, picked there and not in LOOK.
@@ -1036,6 +1037,7 @@ pub static PANELS: LazyLock<Vec<Panel>> = LazyLock::new(|| {
     ];
     NAMES
         .into_iter()
+        .chain([VIEW])
         .zip(titles)
         .zip(rows)
         .map(|((name, title), rows)| Panel { name, title, rows })

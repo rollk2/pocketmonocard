@@ -509,7 +509,7 @@ pub(crate) fn show_open_folds(app: &App, open: &[String]) {
 pub(crate) fn curve_shown_on(app: &App) -> bool {
     let (folded, fold) = match app.get_shown_tab().as_str() {
         "Develop" => (folded::<1>(app), Some("curve-fold")),
-        "Masks" if app.get_target() > 0 => (folded::<9>(app), Some("mask-curve")),
+        "Masks" if app.get_target() > 0 => (folded::<8>(app), Some("mask-curve")),
         _ => return false,
     };
     !folded
@@ -588,10 +588,9 @@ fn build(app: &App) {
         resettable: false,
         rows: ModelRc::new(VecModel::<MonoRow>::default()),
     };
-    let panels: Vec<MonoPanel> = panel::PANELS
-        .iter()
-        .map(|p| make(p.name, p.title))
-        .collect();
+    // The views' rows are the View menu's, and no panel's.
+    let shown = panel::PANELS.iter().filter(|p| p.name != panel::VIEW);
+    let panels: Vec<MonoPanel> = shown.map(|p| make(p.name, p.title)).collect();
     mono.set_panels(ModelRc::new(VecModel::from(panels)));
     mono.set_mask_panels(ModelRc::new(VecModel::from(vec![make(
         panel::MASK,

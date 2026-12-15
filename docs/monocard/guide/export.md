@@ -4,7 +4,7 @@ An export writes your photo as a new file, with its edit. This chapter covers th
 
 ## Open the sheet
 
-Click **Export...** at the bottom of the right pane, press **Ctrl+Shift+E**, or right-click a photo and choose **Export...**. With two or more photos selected, each one is exported with its own edit.
+Click **Export...** at the bottom of the left pane, press **Ctrl+Shift+E**, or right-click a photo and choose **Export...**. With two or more photos selected, each one is exported with its own edit.
 
 After an export from the sheet, **Ctrl+E** exports again with the same choices, and the sheet does not open.
 
@@ -20,6 +20,8 @@ After an export from the sheet, **Ctrl+E** exports again with the same choices, 
 A photo is toned when an amount in [Toning](develop.md#toning) is over 0, when it is a lith or cyanotype print, or when it is printed on a warm-tone paper in [FILM](develop.md#film). The line under **Profile** says which file you get.
 
 ## The rows of the sheet
+
+The sheet opens short: **Preset**, a line that says what file you get, **Folder**, and **Export**. Click **Options...** to show the other rows, and **Hide options** to fold them again.
 
 | Row | Choices | Default | What it does |
 | --- | --- | --- | --- |
@@ -96,7 +98,7 @@ While several photos are exported, **Export...** becomes **Stop export**. Click 
 
 ## Paper proof
 
-A paper proof shows on the screen how the picture looks on a paper, with its white and its deepest black. In **VIEW**, choose **Matte**, **Baryta**, or **Newsprint** in **Paper proof**. **Off** is the default. The papers are typical values, not a measurement of one product. The proof does not change the file.
+A paper proof shows on the screen how the picture looks on a paper, with its white and its deepest black. Click **View** at the foot of the right pane, and choose **Matte**, **Baryta**, or **Newsprint** in **Paper proof**. **Off** is the default. The papers are typical values, not a measurement of one product. The proof does not change the file.
 
 ## Edit in another app
 

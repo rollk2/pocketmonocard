@@ -12,6 +12,8 @@ export component CameraTabs inherits Segmented {
     // No import from a camera in this build: no Photos tab.
     options: Mono.camera-offered ? ["Photos", "Recipes", "Modes"] : ["Recipes", "Modes"];
     labels: self.options;
+    equal-width: true;
+    width: self.options.length * 84px;
     current: root.tab;
     selected(v) => {
         if (v != root.tab) {
