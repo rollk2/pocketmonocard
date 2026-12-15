@@ -343,7 +343,7 @@ To keep highlights, use the camera's highlight-weighted metering and negative ex
 
 ## The View menu
 
-Click **View** at the foot of the right pane. The items change the view, not the file. A check mark shows what is on.
+Click **View** at the right of the top bar. The items change the view, not the file. **After**, **Before**, and **Split** are also buttons of the top bar. A check mark shows what is on.
 
 | Item | What it does |
 | --- | --- |
@@ -355,9 +355,9 @@ Click **View** at the foot of the right pane. The items change the view, not the
 | **Focus peaking (Shift+J)** | Marks the sharpest parts |
 | **Paper proof** | **Off**, **Matte**, **Baryta**, or **Newsprint**. See [paper proof](export.md#paper-proof) |
 | **Surround** | **18% grey**, **Black**, or **White** around the picture. It is the same setting as **Canvas** in [Settings](settings.md#editing) |
-| **Camera JPEG view, to cull** | The [cull view](culling.md#the-cull-view) |
+| **Cull view**, **camera JPEG**, **developed**, **Move on after a rating, flag or label** | The [cull view](culling.md#the-cull-view) |
 
-**Fit**, beside it, fits the photo to the view, and its arrow has the other zooms.
+**Fit**, at the right of the bar under the photo, fits the photo to the view, and its arrow has the other zooms. The arrows beside the zoom step it in and out.
 
 ![The View and proof controls](images/panel-view.webp "Surround, Picture, and Paper proof")
 

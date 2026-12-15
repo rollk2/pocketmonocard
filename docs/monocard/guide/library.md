@@ -10,9 +10,9 @@ A DNG and a JPEG with the same name in the same folder are one photo. The photo 
 
 ## Open a folder
 
-Click **Open folder...** at the top of the left pane, or press **Ctrl+O**. The name of the open folder is below the button. Click the name for the last ten folders.
+Click **Open folder...** on the **Folders** tab of the left pane, or press **Ctrl+O**. The name of the open folder is below the button. Click the name for the last ten folders.
 
-**Library** and **Loupe** at the top of the left pane switch between the grid and one photo.
+**Library** and **Loupe** in the top bar switch between the grid and one photo.
 
 **G** does the same. **E**, **Enter**, or a double-click opens the photo in the Loupe, and **D** opens it in Develop. For all the keys, see [Keys](keys.md).
 
@@ -42,7 +42,7 @@ A [version](presets-and-history.md#versions) has its own tile after the photo. A
 
 ![The left pane with ROOTS, FOLDERS, COLLECTIONS, EXPORT QUEUE, and METADATA](images/library-pane.webp "The left pane of the Library")
 
-A root is a folder that you add to your library. Monocard keeps an index of the photos in it, so that you can filter all your roots together. The roots are under **ROOTS** in the left pane, in every view.
+A root is a folder that you add to your library. Monocard keeps an index of the photos in it, so that you can filter all your roots together. The roots are under **ROOTS** on the **Folders** tab of the left pane, in every view.
 
 - To add a root, click **+ Add a root...**. To add the open folder, click **+ Add this folder**.
 - **All roots** lists every photo in your library.
@@ -56,7 +56,7 @@ When the disk of a root is not connected, the root says **offline**. You can sti
 
 ## The filter bar
 
-The filter bar is in the header of the grid and in the **CULLING** section. Press **Ctrl+F** or **/** to type in it.
+The filter bar is in the header of the grid and on the **Filter** tab of the left pane. Press **Ctrl+F** or **/** to type in it.
 
 ![The filter bar with rating>=4 in its text field](images/filter-bar.webp "The filter bar, enlarged, with a term typed")
 
@@ -93,7 +93,7 @@ Click the arrows at the end of the filter bar. You can sort by **Capture time**,
 
 ## Keywords and title
 
-The **METADATA** section has **Title** and **Keywords**. It is in the left pane, in every view, and below the **CULLING** section in the cull view.
+The **METADATA** section has **Title** and **Keywords**. It is on the **Metadata** tab of the left pane, in every view.
 
 - To add a keyword, type it and press **Enter** or a comma. To remove it, click the **x** on its chip.
 - To keep a title, press **Enter**.

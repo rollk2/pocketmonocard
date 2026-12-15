@@ -58,9 +58,11 @@ Monocard asks GitHub once a day whether there is a new version. It sends only th
 
 | Part | What it holds |
 | --- | --- |
-| Left pane | **Library** and **Loupe** at the top, which switch the view. Below them are **NAVIGATOR**, in the Loupe, **Open folder...**, and the lists of the library, which are the same in every view: **ROOTS**, **FOLDERS**, **COLLECTIONS**, **EXPORT QUEUE**, and **METADATA**. **Import...**, **Export...**, **Camera...**, **Settings...**, **Help**, and **Report a problem...** are at the bottom, in every view. |
+| Top bar | **Library** and **Loupe**, which switch the view. **1 up**, **2 up**, **4 up** compare photos in the cull view. **After**, **Before**, **Split**, and the **View** menu change what the photo shows. |
+| Left pane | **NAVIGATOR**, in the Loupe, and three tabs, the same in every view. **Folders** has **Open folder...**, **ROOTS**, **FOLDERS**, **COLLECTIONS**, and **EXPORT QUEUE**. **Filter** has the filter. **Metadata** has the title and the keywords. **Import...**, **Export...**, **Camera...**, **Settings...**, **Help**, and the bug button, **Report a problem...**, are at the bottom. |
 | Middle | The grid of photos in Library. One photo in Loupe. |
-| Right pane | In Loupe, the name of the file, its exposure, the [scopes](develop.md#scopes), the tabs, and the [marks row](culling.md#the-marks-row). **Fit**, **View**, **Copy**, **Paste**, **Sync**, and **Reset** are at the bottom. |
+| Right pane | In Loupe, the name of the file, its exposure, the [scopes](develop.md#scopes), and the tabs. **Copy**, **Paste**, **Sync**, and **Reset** are at the bottom. |
+| Photo bar | Under the photo or the grid: the flag, the stars, the label, the turn, the crop, the cull view, a menu for rejects and delete, the zoom, and **Fit**. See [Culling](culling.md#the-photo-bar). |
 | Filmstrip | In Loupe, the photos of the folder, along the bottom. |
 
 The tabs of the right pane are:
@@ -143,7 +145,7 @@ A camera's JPEG is already rendered by the camera. You edit it with the same pan
 
 ## Report a problem
 
-Click **Report a problem...** at the bottom of the left pane. It opens the form of Monocard in your browser, with the version, the system, and the graphics card filled in. It also opens the folder of the log. Drag `monocard-ui.log` into the form.
+Click the bug button, **Report a problem...**, at the bottom of the left pane, or choose it in **Help**. It opens the form of Monocard in your browser, with the version, the system, and the graphics card filled in. It also opens the folder of the log. Drag `monocard-ui.log` into the form.
 
 Say what you did and what you expected. The logs of the three runs before are `monocard-ui-1.log`, the latest, to `monocard-ui-3.log`.
 

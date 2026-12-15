@@ -98,7 +98,7 @@ While several photos are exported, **Export...** becomes **Stop export**. Click 
 
 ## Paper proof
 
-A paper proof shows on the screen how the picture looks on a paper, with its white and its deepest black. Click **View** at the foot of the right pane, and choose **Matte**, **Baryta**, or **Newsprint** in **Paper proof**. **Off** is the default. The papers are typical values, not a measurement of one product. The proof does not change the file.
+A paper proof shows on the screen how the picture looks on a paper, with its white and its deepest black. Click **View** in the top bar, and choose **Matte**, **Baryta**, or **Newsprint** in **Paper proof**. **Off** is the default. The papers are typical values, not a measurement of one product. The proof does not change the file.
 
 ## Edit in another app
 

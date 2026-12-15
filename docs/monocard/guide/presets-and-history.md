@@ -31,6 +31,8 @@ Hold the pointer over a snapshot to see it on the photo. Each one has buttons to
 
 A version is a second edit of the same photo file. The photo is shown one time for each version.
 
+On the **History** tab, **New version** makes a version from this edit, and **From the original** makes one with no edit. The other commands are in the photo's menu:
+
 | In the photo's menu | What it does |
 | --- | --- |
 | **New version** (**Ctrl+'**) | Makes a version that starts from this edit |

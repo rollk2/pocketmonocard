@@ -97,11 +97,37 @@ Greycard's is untouched by it.
   and `file-line` for it, and folds nothing while a window gives no
   words. PRESETS has `has-sync`, which Monocard sets off.
 
-Not built: a bar across the top of the window, a toolbar under the
-photo (the marks are under the tabs), tabs Folders, Filter, and
-Metadata in the left pane (its lists fold instead), and the cull view's
-own rows in a menu (the CULLING section shows while the view is on).
-The copied blocks that Monocard never shows, such as the color
-sections, are still in the root, and the keys are not audited chord by
-chord against `keys.rs`.
+## The bars, the left tabs, and the cull view
 
+- **Top bar.** Across the window: Library and Loupe, the compare of
+  the cull view, After, Before, and Split, and the View menu. The
+  root's layout has the bar's height as padding, and what the root
+  places by its own coordinates (the left pane, the grid, the pane
+  edges, the arrows, the loading card) starts under it (`top-h`).
+- **Photo bar.** Under the photo, in a layout with the viewport, and
+  under the grid: the marks, the turn, the crop, the cull view, a menu
+  for the rejects and Delete, the zoom, and Fit (`MarksBar`). The marks
+  row under the tabs and Fit at the foot are gone. The zoom is two
+  steps and the window's zoom text, not a slider: the `App` has no
+  zoom number to bind one to, and a new property would be one more
+  thing for both roots to declare.
+- **Left tabs.** Folders, Filter, and Metadata (`left-tab`). Filter is
+  Greycard's `FilterBar`, bound as the CULLING section bound it.
+  Settings, Help, and the report are one row; the report is the bug
+  button, and an item of Help.
+- **The cull view has no section.** The camera's JPEG or the developed
+  picture and Move on are in the View menu, the compare in the top
+  bar, the turn and the rejects in the photo bar, the filter and the
+  metadata in the left tabs. `CullSection` is not built. The rejects
+  are a menu of the photo bar, not items of the photo's menu, which is
+  Greycard's file.
+- **Versions.** The History tab makes a new version, from this edit or
+  from the original. Rename, swap, delete, and compare stay in the
+  photo's menu alone: they act on the photo the menu was opened on.
+- **Pruned.** The color sections are out of the root: 624 lines. The
+  unbound test's list names the 191 properties and callbacks that only
+  they bound.
+
+Still in the root and unused in Monocard: the match sheet and the
+look's rename and remove sheets, which Rust may still open, and the
+import sheet, which a build without `mono-usb` uses.
