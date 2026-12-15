@@ -715,9 +715,10 @@ fn a_folder_is_a_source_with_verify_and_add_in_place() {
     click(&app, "Add in place");
     settle(&app);
     assert!(view(&app).get_in_place());
+    // The copy's Folders row is gone; the left pane's tab has the name too.
     assert_eq!(
         ElementHandle::find_by_accessible_label(&app, "Folders").count(),
-        0
+        1
     );
     assert_eq!(
         ElementHandle::find_by_accessible_label(&app, "Add the folder to the library in place")

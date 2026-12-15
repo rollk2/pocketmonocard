@@ -13,7 +13,7 @@ import { Tips, EdgeArrow, PanelButton, Segmented, Typing, SliderKeys, ButtonKeys
 // The typed numbers are read on the Rust side (`entry.rs`).
 export { Typing, TypedNumber, SliderKeys, ButtonKeys } from "../../greycard-slint/ui/controls.slint";
 import { GridHead, GridPlace, StripPlace, StripSpan, LightroomRoot, ReportLine, Pt, ScopeMark, WheelGuide, Thumb, ThumbCell, MaskBox, MaskPick, PersonBox, CompareTile, FilterChip, FacetRow, FacetRange, FacetChip, RootChip, CollectionChip, CollectionChoice, SortMenu, RecentFolder, FolderRow, FolderTile, HistoryRow, SectionResets, LookRow, ProfileRow, MatchGroup, CarryRow, PresetRow, KeyRow, BindRow, ModelLine, KeywordChip, QueueRow, Panes, TabPanes } from "../../greycard-slint/ui/structs.slint";
-import { CullSection } from "../../greycard-slint/ui/panel/cull.slint";
+import { FilterBar } from "../../greycard-slint/ui/panel/filter.slint";
 import { AdjustmentsList, AdjustmentsSection } from "../../greycard-slint/ui/panel/mask.slint";
 import { CameraSection, LookSection } from "../../greycard-slint/ui/panel/assets.slint";
 import { PresetsSection, PresetWords } from "../../greycard-slint/ui/panel/presets.slint";
@@ -67,7 +67,7 @@ import { MonoPanels } from "panels.slint";
 import { CameraView, CameraWindow } from "camera.slint";
 import { RecipeView, RecipesWindow } from "recipes.slint";
 import { ModesWindow, MonoChart } from "profiles.slint";
-import { MarksBar, EditFoot, ViewButton, TopViews } from "frame.slint";
+import { MarksBar, EditFoot, ViewButton, TopViews, VersionsRow } from "frame.slint";
 import { MonoWelcome, MonoReport } from "words.slint";
 import { Edition } from "../../greycard-slint/ui/edition.slint";
 import { MonoOverlay } from "overlay.slint";
@@ -1592,10 +1592,12 @@ export component App inherits Window {
         return root.left-order[i];
     }
     pure function left-shown(name: string) -> bool {
-        return name == "folders" ? root.folder-tree-shown
-            // The library's lists in every view; the presets, the snapshots,
-            // and the history are the right pane's History tab.
-            : name == "roots" || name == "collections" || name == "queue" || name == "metadata" ? true
+        // The library's lists in every view, by the pane's tab; the
+        // presets, the snapshots, and the history are the right pane's
+        // History tab.
+        return name == "folders" ? root.folder-tree-shown && root.left-tab == "Folders"
+            : name == "roots" || name == "collections" || name == "queue" ? root.left-tab == "Folders"
+            : name == "metadata" ? root.left-tab == "Metadata"
             : false;
     }
     pure function left-before(i: int) -> string {
@@ -4225,6 +4227,17 @@ export component App inherits Window {
                         padding-bottom: 2px;
                         spacing: Theme.space-2;
                         photo-bar := MarksBar {
+                                rejects: root.reject-count;
+                                back: root.back-count;
+                                back-to: root.back-to;
+                                archives: root.archive-rejects-choices;
+                                can-delete-rejects: !root.frozen;
+                                opened => { keys.focus(); }
+                                done => { root.menu-done(); }
+                                move-rejects => { root.rejects-asked(); }
+                                move-back => { root.move-back-asked(); }
+                                delete(what) => { root.delete-asked(what); }
+                                archive-rejects(i) => { root.archive-rejects-asked(i); }
                             rating: root.frame-rating;
                             flag: root.frame-flag;
                             label: root.frame-label;
@@ -4558,111 +4571,6 @@ export component App inherits Window {
                         // Clear of the scroll bar's band, however wide it is.
                         padding-right: max(Theme.space-1, ScrollBars.band + 2px);
                         padding-top: Theme.space-1;
-                        if root.shown-tab == "Cull": cull-stack := SectionStack {
-                            view: "cull";
-                            count: root.cull-order.length;
-                            movable: root.cull-order.length > 1;
-                            viewport-x: panel-view.absolute-position.x;
-                            viewport-y: panel-view.absolute-position.y;
-                            viewport-width: panel-view.width;
-                            viewport-height: panel-view.visible-height;
-                            started => { keys.focus(); }
-                            moved-section(v, from, to, next) => { root.section-moved(v, from, to, next); }
-                            scroll-by(d) => {
-                                root.panel-scroll = clamp(root.panel-scroll + d,
-                                    min(0px, panel-view.visible-height - panel-view.content-height), 0px);
-                            }
-                            for section[i] in root.cull-order: SectionSlot {
-                                index: i;
-                                drag: cull-stack.state;
-                                consider(at, top) => { cull-stack.consider(at, top); }
-                                // Culling: what the mode is, the browser's
-                                // filter, the compare view, and the two ways
-                                // out of it, one of them for the rejects.
-                                if section == "culling": CullSection {
-                                    reorderable: cull-stack.movable;
-                                    reorder-started => { cull-stack.start(i); }
-                                    reorder-moved(x, y) => { cull-stack.move(x, y); }
-                                    reorder-ended(commit) => { return cull-stack.end(commit); }
-                                    queue-view: root.frozen;
-                                    one-of-panel: !root.grid-open;
-                                    developed: root.cull-developed;
-                                    source-asked(d) => { root.cull-source-asked(d); }
-                                    frame-turned(a) => { root.frame-turned(a); }
-                                    grid-open <=> root.grid-open;
-                                    cull-leave => { root.cull-leave(); }
-                                    compare-text <=> root.compare-text;
-                                    compare-changed(a) => { root.compare-changed(a); }
-                                    move-on <=> root.cull-move-on;
-                                    move-on-changed => { root.cull-move-on-changed(); }
-                                    filter-stars <=> root.filter-stars;
-                                    filter-flags <=> root.filter-flags;
-                                    filter-labels <=> root.filter-labels;
-                                    filter-exact <=> root.filter-exact;
-                                    filter-text <=> root.filter-text;
-                                    filter-shown <=> root.filter-shown;
-                                    filter-total <=> root.filter-total;
-                                    filter-on <=> root.filter-on;
-                                    filter-bar: root.filter-bar;
-                                    filter-focus <=> root.filter-focus;
-                                    filter-facets: root.filter-facets;
-                                    filter-facet-note: root.filter-facet-note;
-                                    filter-facet-toggled(a, b, x) => { root.filter-facet-toggled(a, b, x); }
-                                    filter-iso-range: root.filter-iso-range;
-                                    filter-focal-range: root.filter-focal-range;
-                                    filter-range-moved(c, e, l, h) => { root.filter-range-moved(c, e, l, h); }
-                                    filter-range-reset(c) => { root.filter-range-reset(c); }
-                                    collapsed-culling <=> root.collapsed-culling;
-                                    filter-star-picked(a) => { root.filter-star-picked(a); }
-                                    filter-flag-toggled(a, x) => { root.filter-flag-toggled(a, x); }
-                                    filter-label-toggled(a, x) => { root.filter-label-toggled(a, x); }
-                                    filter-exact-toggled => { root.filter-exact-toggled(); }
-                                    filter-text-edited(a) => { root.filter-text-edited(a); }
-                                    filter-cleared => { root.filter-cleared(); }
-                                    sort-menu: root.sort-menu;
-                                    sort-picked(a) => { root.sort-picked(a); }
-                                    sort-turned(a) => { root.sort-turned(a); }
-                                    reject-count: root.reject-count;
-                                    rejects-asked => { root.rejects-asked(); }
-                                    back-count: root.back-count;
-                                    back-to: root.back-to;
-                                    move-back => { root.move-back-asked(); }
-                                    delete-asked(w) => { root.delete-asked(w); }
-                                    archive-rejects-choices: root.archive-rejects-choices;
-                                    archive-rejects-asked(i) => { root.archive-rejects-asked(i); }
-                                    focus-keys => { keys.focus(); }
-                                }
-                                // The selection's title and keywords, first
-                                // under CULLING, whose keys and buttons keep
-                                // their place at the top until the user moves
-                                // them.
-                                if section == "metadata": MetaSection {
-                                    reorderable: cull-stack.movable;
-                                    reorder-started => { cull-stack.start(i); }
-                                    reorder-moved(x, y) => { cull-stack.move(x, y); }
-                                    reorder-ended(commit) => { return cull-stack.end(commit); }
-                                    one-of-panel: !root.grid-open;
-                                    frame-meta-on: root.frame-meta-on;
-                                    frame-title: root.frame-title;
-                                    frame-title-mixed: root.frame-title-mixed;
-                                    title-text <=> root.title-text;
-                                    title-dirty <=> root.title-dirty;
-                                    frame-keywords: root.frame-keywords;
-                                    keyword-text <=> root.keyword-text;
-                                    keyword-completions <=> root.keyword-completions;
-                                    keyword-pick <=> root.keyword-pick;
-                                    set-count: root.set-count;
-                                    collapsed-metadata <=> root.collapsed-metadata;
-                                    opened-alone => { root.alone-with-cull(); }
-                                    title-edited(t) => { root.title-edited(t); }
-                                    keyword-typed(t) => { root.keyword-typed(t); }
-                                    keyword-added(t) => { root.keyword-added(t); }
-                                    keyword-removed(t) => { root.keyword-removed(t); }
-                                    keyword-focused => { root.keyword-focused(); }
-                                    focus-keys => { keys.focus(); }
-                                }
-                            }
-                        }
                         // Develop's sections and a mask's, in one order (`panel::order`):
                         // the six a mask edits too, Light through Tint, are made once for
                         // both tabs and keep their place, their folds, and their fields'
@@ -5407,10 +5315,29 @@ export component App inherits Window {
                                 }
                             }
                         }
+                        // The cull view has no panel: its marks are under the photo,
+                        // its compare in the top bar, and the rest in the View and
+                        // the photo bar's menus.
+                        if root.shown-tab == "Cull": Text {
+                            text: Mono.cull-note;
+                            color: Theme.text-secondary;
+                            font-size: Theme.font-sm;
+                            wrap: word-wrap;
+                        }
                         // Monocard's History tab: the presets, the snapshots, and
                         // the history, which Greycard's window has in the left pane.
                         if root.shown-tab == "History": history-tab := VerticalLayout {
                             spacing: Theme.space-1;
+                            // A version is a second edit of the photo. The rest of
+                            // what is done with one is in the photo's menu.
+                            VersionsRow {
+                                version: root.history-version;
+                                enabled: root.selected >= 0 && !root.frozen;
+                                new(original) => {
+                                    keys.focus();
+                                    root.version-new-asked(original, false);
+                                }
+                            }
                             presets-section := PresetsSection {
                             // The panel's foot has Sync.
                             has-sync: false;
@@ -5750,6 +5677,8 @@ export component App inherits Window {
     // Monocard's bars: the views' across the top, and the photo's marks,
     // zoom, and Fit under the photo or the grid.
     property <length> top-h: 44px;
+    // The left pane's tab: "Folders", "Filter", or "Metadata".
+    property <string> left-tab: "Folders";
     property <length> tool-h: root.frozen ? 0px : 36px;
     property <length> view-mid: root.top-h + (root.height - root.top-h - root.strip-h - root.tool-h) / 2;
     // The crop the arrows step off: the crop as it stands, or while a
@@ -6118,9 +6047,53 @@ export component App inherits Window {
                 // lists abut, each box its own end; the share edges lie
                 // over the padding at a box's foot (`SectionSlot`).
                 spacing: Theme.space-2;
+                // The pane's tabs: the folders, the filter, and the photo's
+                // words.
+                left-tabs := Segmented {
+                    vertical-stretch: 0;
+                    name: Mono.left-tabs-name;
+                    options: ["Folders", "Filter", "Metadata"];
+                    labels: Mono.left-tabs;
+                    equal-width: true;
+                    tab-stop: false;
+                    current <=> root.left-tab;
+                    selected(t) => { keys.focus(); }
+                }
+                // The filter, which the grid's header has too.
+                if root.left-tab == "Filter": left-filter := FilterBar {
+                    vertical-stretch: 0;
+                    stacked: true;
+                    takes-focus: false;
+                    wanted <=> root.filter-focus;
+                    stars: root.filter-stars;
+                    flags: root.filter-flags;
+                    labels: root.filter-labels;
+                    facets: root.filter-facets;
+                    facet-note: root.filter-facet-note;
+                    facet-toggled(c, k, x) => { root.filter-facet-toggled(c, k, x); }
+                    iso-range: root.filter-iso-range;
+                    focal-range: root.filter-focal-range;
+                    range-moved(c, e, l, h) => { root.filter-range-moved(c, e, l, h); }
+                    range-reset(c) => { root.filter-range-reset(c); }
+                    exact: root.filter-exact;
+                    shown: root.filter-shown;
+                    total: root.filter-total;
+                    on: root.filter-on;
+                    text <=> root.filter-text;
+                    star-picked(i) => { root.filter-star-picked(i); }
+                    flag-toggled(i, x) => { root.filter-flag-toggled(i, x); }
+                    label-toggled(i, x) => { root.filter-label-toggled(i, x); }
+                    exact-toggled => { root.filter-exact-toggled(); }
+                    text-edited(t) => { root.filter-text-edited(t); }
+                    cleared => { root.filter-cleared(); }
+                    released => { keys.focus(); }
+                    sort: root.sort-menu;
+                    sort-picked(i) => { root.sort-picked(i); }
+                    sort-turned(d) => { root.sort-turned(d); }
+                }
                 // The way to a folder, there with FOLDERS folded or no
                 // root open.
-                VerticalLayout {
+                if root.left-tab == "Folders": VerticalLayout {
                     vertical-stretch: 0;
                     spacing: 2px;
                     PanelButton {
@@ -6276,7 +6249,7 @@ export component App inherits Window {
                         resize-dragged(d) => { root.share-drag(d); }
                         resize-evened => { root.share-even(root.share-index(root.left-before(i)), root.share-index(section)); }
                         // The library's roots, with the grid: a row a root.
-                        if section == "roots": RootsSection {
+                        if section == "roots" && root.left-tab == "Folders": RootsSection {
                             reorderable: left-stack.movable;
                             reorder-started => { left-stack.start(i); }
                             reorder-moved(x, y) => { left-stack.move(x, y); }
@@ -6304,7 +6277,7 @@ export component App inherits Window {
                         // The open root's folder tree, from the index.
                         // Its share of the pane's height (see `share-folders`):
                         // the section's own bounds, its weight, how it lies now.
-                        if section == "folders" && root.folder-tree-shown: Rectangle {
+                        if section == "folders" && root.folder-tree-shown && root.left-tab == "Folders": Rectangle {
                             min-height: folders-section.min-height;
                             preferred-height: folders-section.preferred-height;
                             max-height: folders-section.max-height;
@@ -6342,7 +6315,7 @@ export component App inherits Window {
                         // The collections, beside the roots and the folders.
                         // Its share of the pane's height (see `share-folders`):
                         // the section's own bounds, its weight, how it lies now.
-                        if section == "collections": Rectangle {
+                        if section == "collections" && root.left-tab == "Folders": Rectangle {
                             min-height: collections-section.min-height;
                             preferred-height: collections-section.preferred-height;
                             max-height: collections-section.max-height;
@@ -6382,7 +6355,7 @@ export component App inherits Window {
                         // first under the collections, rather than among the
                         // roots, since it is no folder; with nothing to fold,
                         // so folding one never hides the one way into its view.
-                        if section == "queue": queue-header := QueueHeader {
+                        if section == "queue" && root.left-tab == "Folders": queue-header := QueueHeader {
                             reorderable: left-stack.movable;
                             reorder-started => { left-stack.start(i); }
                             reorder-moved(x, y) => { left-stack.move(x, y); }
@@ -6400,7 +6373,7 @@ export component App inherits Window {
                         // the grid is where a set is chosen to be named. Below
                         // the roots, folders, and collections at first, which
                         // say where the user is; this says what is chosen there.
-                        if section == "metadata": MetaSection {
+                        if section == "metadata" && root.left-tab == "Metadata": MetaSection {
                             reorderable: left-stack.movable;
                             reorder-started => { left-stack.start(i); }
                             reorder-moved(x, y) => { left-stack.move(x, y); }
@@ -6530,58 +6503,68 @@ export component App inherits Window {
                     root.camera-show(Mono.camera-offered ? "Photos" : "Recipes");
                 }
             }
-            PanelButton {
-                text: @tr("Settings...");
-                icon: @image-url("../../greycard-slint/ui/icons/settings.svg");
-                clicked => { root.settings-asked(); }
-            }
-            // Help: the keys sheet, the guide in the browser, and the
-            // report, which also has its own button below, where the
-            // guide has always said it is.
-            help-button := PanelButton {
-                text: @tr("Help");
-                icon: @image-url("../../greycard-slint/ui/icons/circle-help.svg");
-                accessible-role: button;
-                accessible-label: @tr("Help menu");
-                clicked => {
-                    keys.focus();
-                    help-menu.show({ x: 0, y: self.height });
+            // Settings, Help, and the report, in one row.
+            HorizontalLayout {
+                spacing: Theme.space-2;
+                PanelButton {
+                    horizontal-stretch: 1;
+                    text: @tr("Settings...");
+                    icon: @image-url("../../greycard-slint/ui/icons/settings.svg");
+                    clicked => { root.settings-asked(); }
                 }
-                property <bool> asked: root.help-menu-shown;
-                changed asked => {
-                    if (self.asked) {
-                        root.help-menu-shown = false;
+                // Help: the keys sheet, the guide in the browser, and the
+                // report, which also has its own button below, where the
+                // guide has always said it is.
+                help-button := PanelButton {
+                    horizontal-stretch: 1;
+                    text: @tr("Help");
+                    icon: @image-url("../../greycard-slint/ui/icons/circle-help.svg");
+                    accessible-role: button;
+                    accessible-label: @tr("Help menu");
+                    clicked => {
+                        keys.focus();
                         help-menu.show({ x: 0, y: self.height });
                     }
-                }
-                help-menu := ContextMenuArea {
-                    width: 0px;
-                    height: 0px;
-                    enabled: false;
-                    Menu {
-                        // The sheet takes the focus itself: no
-                        // `menu-done`, whose timer would take it back.
-                        MenuItem {
-                            // Help menu: the keys sheet, with the key that opens it
-                            title: @tr("Keys (?)");
-                            activated => { root.keys-open = true; }
+                    property <bool> asked: root.help-menu-shown;
+                    changed asked => {
+                        if (self.asked) {
+                            root.help-menu-shown = false;
+                            help-menu.show({ x: 0, y: self.height });
                         }
-                        MenuItem {
-                            title: @tr("User guide");
-                            activated => { root.guide-asked(); root.menu-done(); }
-                        }
-                        MenuSeparator { }
-                        MenuItem {
-                            title: @tr("Report a problem...");
-                            activated => { root.report-asked(); root.menu-done(); }
+                    }
+                    help-menu := ContextMenuArea {
+                        width: 0px;
+                        height: 0px;
+                        enabled: false;
+                        Menu {
+                            // The sheet takes the focus itself: no
+                            // `menu-done`, whose timer would take it back.
+                            MenuItem {
+                                // Help menu: the keys sheet, with the key that opens it
+                                title: @tr("Keys (?)");
+                                activated => { root.keys-open = true; }
+                            }
+                            MenuItem {
+                                title: @tr("User guide");
+                                activated => { root.guide-asked(); root.menu-done(); }
+                            }
+                            MenuSeparator { }
+                            MenuItem {
+                                title: @tr("Report a problem...");
+                                activated => { root.report-asked(); root.menu-done(); }
+                            }
                         }
                     }
                 }
-            }
-            PanelButton {
-                text: @tr("Report a problem...");
-                icon: @image-url("../../greycard-slint/ui/icons/bug.svg");
-                clicked => { root.report-asked(); }
+                PanelButton {
+                    icon: @image-url("../../greycard-slint/ui/icons/bug.svg");
+                    accessible-role: button;
+                    accessible-label: @tr("Report a problem...");
+                    words: @tr("Report a problem...");
+                    width: Theme.control-height;
+                    horizontal-stretch: 0;
+                    clicked => { root.report-asked(); }
+                }
             }
         }
         }
@@ -6696,6 +6679,13 @@ export component App inherits Window {
                 peaking: root.peaking;
                 surround: root.canvas-names[root.canvas-choice];
                 culling: root.cull-mode;
+                developed: root.cull-developed;
+                move-on: root.cull-move-on;
+                source(d) => { root.cull-source-asked(d); }
+                move-on-toggled => {
+                    root.cull-move-on = !root.cull-move-on;
+                    root.cull-move-on-changed();
+                }
                 opened => { keys.focus(); }
                 done => { root.menu-done(); }
                 warnings-toggled => {
@@ -6727,6 +6717,17 @@ export component App inherits Window {
             padding-top: 3px;
             padding-bottom: 2px;
             grid-bar := MarksBar {
+                    rejects: root.reject-count;
+                    back: root.back-count;
+                    back-to: root.back-to;
+                    archives: root.archive-rejects-choices;
+                    can-delete-rejects: !root.frozen;
+                    opened => { keys.focus(); }
+                    done => { root.menu-done(); }
+                    move-rejects => { root.rejects-asked(); }
+                    move-back => { root.move-back-asked(); }
+                    delete(what) => { root.delete-asked(what); }
+                    archive-rejects(i) => { root.archive-rejects-asked(i); }
                 rating: root.frame-rating;
                 flag: root.frame-flag;
                 label: root.frame-label;

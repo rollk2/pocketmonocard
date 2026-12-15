@@ -83,6 +83,21 @@ export component MarksBar inherits HorizontalLayout {
     callback crop();
     /// A step of the zoom, by this factor.
     callback zoomed(float);
+    /// The rejects of the folder, the photos to move back out of a rejects
+    /// folder and where to, and the archives that hold rejects' copies.
+    in property <int> rejects;
+    in property <int> back;
+    in property <string> back-to;
+    in property <[string]> archives;
+    in property <bool> can-delete-rejects: true;
+    callback move-rejects();
+    callback move-back();
+    /// "selection" or "rejects".
+    callback delete(string);
+    callback archive-rejects(int);
+    /// The menu is about to open, and an item of it was taken.
+    callback opened();
+    callback done();
     spacing: 1px;
     Mark {
         name: "Pick (P)";
@@ -144,6 +159,49 @@ export component MarksBar inherits HorizontalLayout {
         icon: @image-url("../../greycard-slint/ui/icons/image.svg");
         lit: root.culling;
         pressed => { root.cull(); }
+    }
+    // What the cull view had for the rejects, and Delete.
+    more := Mark {
+        name: "Rejects and delete";
+        icon: @image-url("../../greycard-slint/ui/icons/trash-2.svg");
+        pressed => {
+            root.opened();
+            more-menu.show({ x: 0, y: self.height });
+        }
+        more-menu := ContextMenuArea {
+            width: 0px;
+            height: 0px;
+            enabled: false;
+            Menu {
+                MenuItem {
+                    title: root.rejects == 1 ? "Move 1 reject..." : "Move " + root.rejects + " rejects...";
+                    enabled: root.rejects > 0;
+                    activated => { root.move-rejects(); }
+                }
+                if root.back > 0: MenuItem {
+                    title: root.back > 1 ? "Move " + root.back + " frames back to " + root.back-to : "Move back to " + root.back-to;
+                    activated => {
+                        root.move-back();
+                        root.done();
+                    }
+                }
+                MenuSeparator { }
+                MenuItem {
+                    title: "Delete selection...";
+                    enabled: root.enabled;
+                    activated => { root.delete("selection"); }
+                }
+                MenuItem {
+                    title: "Delete rejects folder...";
+                    enabled: root.can-delete-rejects;
+                    activated => { root.delete("rejects"); }
+                }
+                for choice[i] in root.archives: MenuItem {
+                    title: choice;
+                    activated => { root.archive-rejects(i); }
+                }
+            }
+        }
     }
     Rectangle { horizontal-stretch: 1; min-width: 0px; }
     if root.loupe: Mark {
@@ -269,6 +327,12 @@ export component ViewButton inherits PanelButton {
     in property <bool> peaking;
     in property <string> surround;
     in property <bool> culling;
+    /// In the cull view: the developed picture in place of the camera's
+    /// JPEG, and the next photo after each mark.
+    in property <bool> developed;
+    in property <bool> move-on;
+    callback source(bool);
+    callback move-on-toggled();
     callback warnings-toggled();
     callback peaking-toggled();
     callback cull();
@@ -370,12 +434,75 @@ export component ViewButton inherits PanelButton {
             }
             MenuSeparator { }
             MenuItem {
-                title: root.mark(root.culling) + "Camera JPEG view, to cull";
+                title: root.mark(root.culling) + "Cull view (C in the grid)";
                 activated => {
                     root.cull();
                     root.done();
                 }
             }
+            MenuItem {
+                title: root.mark(root.culling && !root.developed) + "Cull view: camera JPEG";
+                enabled: root.culling;
+                activated => {
+                    root.source(false);
+                    root.done();
+                }
+            }
+            MenuItem {
+                title: root.mark(root.culling && root.developed) + "Cull view: developed";
+                enabled: root.culling;
+                activated => {
+                    root.source(true);
+                    root.done();
+                }
+            }
+            MenuItem {
+                title: root.mark(root.move-on) + "Move on after a rating, flag or label";
+                activated => {
+                    root.move-on-toggled();
+                    root.done();
+                }
+            }
         }
+    }
+}
+
+// Versions, on the History tab: the open one's name, and a new one from
+// this edit or from the photo as it was.
+export component VersionsRow inherits VerticalLayout {
+    in property <string> version;
+    in property <bool> enabled: true;
+    /// A new version: from the original (true), or from this edit.
+    callback new(bool);
+    spacing: Theme.space-1;
+    padding: Theme.space-1;
+    Text {
+        text: root.version == "" ? "VERSIONS" : "VERSIONS: " + root.version;
+        color: Theme.text-secondary;
+        font-size: Theme.font-xs;
+        font-weight: Theme.weight-medium;
+    }
+    HorizontalLayout {
+        spacing: Theme.space-2;
+        PanelButton {
+            text: "New version";
+            accessible-label: "New version (Ctrl+')";
+            horizontal-stretch: 1;
+            enabled: root.enabled;
+            clicked => { root.new(false); }
+        }
+        PanelButton {
+            text: "From the original";
+            accessible-label: "New version from the original";
+            horizontal-stretch: 1;
+            enabled: root.enabled;
+            clicked => { root.new(true); }
+        }
+    }
+    Text {
+        text: "Rename, swap, delete, and compare versions in the photo's menu.";
+        color: Theme.text-muted;
+        font-size: Theme.font-xs;
+        wrap: word-wrap;
     }
 }

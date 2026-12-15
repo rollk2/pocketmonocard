@@ -1228,6 +1228,8 @@ fn capture_the_window() {
     shot("window-crop");
     app.set_panel_tab("History".into());
     shot("window-history");
+    app.set_panel_tab("Cull".into());
+    shot("window-cull");
     app.set_panel_tab("Develop".into());
     app.set_grid_open(true);
     shot("window-library");
@@ -1255,12 +1257,33 @@ fn the_left_pane_is_the_library_and_history_is_a_tab() {
         crate::testing::settle(app);
         ElementHandle::find_by_element_type_name(app, kind).count()
     };
+    let tab = |app: &App, name: &str| {
+        let (at, size) = labeled(app, name);
+        crate::testing::click(app, at.x + size.width / 2.0, at.y + size.height / 2.0);
+    };
     for grid in [true, false] {
         app.set_grid_open(grid);
+        // The pane's tabs: Folders, Filter, and Metadata.
+        tab(&app, "Folders");
         assert_eq!(built(&app, "RootsSection"), 1, "grid {grid}");
+        assert_eq!(built(&app, "MetaSection"), 0, "grid {grid}");
+        tab(&app, "Metadata");
+        assert_eq!(built(&app, "RootsSection"), 0, "grid {grid}");
         assert_eq!(built(&app, "MetaSection"), 1, "grid {grid}");
+        tab(&app, "Filter");
+        assert_eq!(built(&app, "MetaSection"), 0, "grid {grid}");
+        // The grid's header has a filter bar of its own.
+        assert_eq!(
+            built(&app, "FilterBar"),
+            1 + usize::from(grid),
+            "grid {grid}"
+        );
         assert_eq!(built(&app, "HistorySection"), 0, "grid {grid}");
     }
+    // The cull view has no section: its rows are the bars' and the menus'.
+    assert_eq!(built(&app, "CullSection"), 0);
+    assert_eq!(count_labeled(&app, "Rejects and delete"), 1);
+    assert_eq!(count_labeled(&app, "Report a problem..."), 1);
     assert_eq!(
         count_labeled(&app, "Import..."),
         usize::from(cfg!(mono_usb))
@@ -1270,5 +1293,6 @@ fn the_left_pane_is_the_library_and_history_is_a_tab() {
     for section in ["PresetsSection", "SnapshotsSection", "HistorySection"] {
         assert_eq!(built(&app, section), 1, "{section}");
     }
+    assert_eq!(count_labeled(&app, "New version from the original"), 1);
     assert_eq!(count_labeled(&app, "Sync..."), 0, "the foot has Sync");
 }

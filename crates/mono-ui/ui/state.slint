@@ -248,6 +248,11 @@ export global Mono {
     out property <string> camera-button: "Camera...";
     /// The right pane's tab of the presets, the snapshots, and the history.
     out property <string> history-tab: "History";
+    /// The left pane's tabs.
+    out property <string> left-tabs-name: "Library tabs";
+    out property <[string]> left-tabs: ["Folders", "Filter", "Metadata"];
+    /// What the right pane says in the cull view, which has no panel.
+    out property <string> cull-note: "Cull view: the camera's JPEG. The marks are under the photo, Compare is in the top bar, and the rejects are in the bin menu under the photo. Click a tab, or press Enter, to develop.";
     out property <string> modes-button: "Camera modes...";
 
     /// Where the mono build's sidecars go, in words.

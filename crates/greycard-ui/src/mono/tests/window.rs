@@ -78,7 +78,9 @@ const OURS: [(&str, &str); 1] = [("function", "camera-show")];
 
 /// What Greycard's root binds and Monocard's does not, on purpose. Each is
 /// still declared, so the Rust side sets and hears it as before.
-const DROPPED: [&str; 2] = [
+const DROPPED: [&str; 3] = [
+    // The cull view has no sections: its rows are the bars' and the menus'.
+    "cull-order",
     // The mono panels have their own order, `Mono.sections`.
     "develop-order",
     // One channel has three scopes: the histogram, the wave, and the raw.
