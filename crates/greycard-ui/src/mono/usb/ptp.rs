@@ -432,7 +432,7 @@ mod tests {
         );
         assert_eq!(entries(&dir), ["R0000001.DNG"], "no part file is left");
         assert_eq!(camera.read(&files[1], 4, 5, &job).unwrap(), b"bytes");
-        let _ = std::fs::remove_dir_all(&dir);
+        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     #[test]
@@ -460,7 +460,7 @@ mod tests {
             assert_eq!(camera.download(&files[2], &dir, &job), Err(fault));
             assert!(entries(&dir).is_empty(), "{:?}", entries(&dir));
         }
-        let _ = std::fs::remove_dir_all(&dir);
+        greycard_core::testing::remove_dir_retry(&dir);
     }
 
     #[test]

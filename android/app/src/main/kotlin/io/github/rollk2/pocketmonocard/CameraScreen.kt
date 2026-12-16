@@ -126,7 +126,9 @@ fun CameraScreen(onBack: () -> Unit) {
             cameraPrefs(context).edit().putString("camera", device.name).apply()
             waking = "Turning on the Wi-Fi of ${device.name}…"
             scope.launch {
-                waking = runCatching { CameraBle.wake(app, device) }.fold(
+                waking = runCatching {
+                    CameraBle.wake(app, device) { waking = "Turning ${device.name} on…" }
+                }.fold(
                     { wlan ->
                         ssid = wlan.ssid
                         password = wlan.password
@@ -269,12 +271,14 @@ fun CameraScreen(onBack: () -> Unit) {
                     enabled = ssid.isNotEmpty() && link !is CameraLink.State.Asking,
                 ) { Text(if (link is CameraLink.State.Asking) "Joining…" else "Connect") }
                 (link as? CameraLink.State.Failed)?.let { Text(it.why, color = Color(0xFFE57373)) }
-                Text(
-                    "GR WORLD takes the camera's Wi-Fi back while it runs: force it to stop first.",
-                    Modifier.padding(top = 8.dp),
-                    color = Color.Gray,
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                if (remember { CameraLink.grWorldInstalled(app) }) {
+                    Text(
+                        "GR WORLD takes the camera's Wi-Fi back while it runs: force it to stop first.",
+                        Modifier.padding(top = 8.dp),
+                        color = Color.Gray,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
             return@Column
         }

@@ -915,10 +915,10 @@ touches.
 
 ### Android (Monocard Pocket)
 
-On the phone, a GR IV Monochrome DNG picked from the gallery opens
-developed, follows Exposure, Contrast, and a look with its strength,
-undoes, exports a JPEG to Pictures/Pocket Monocard, and opens again
-under its edit (§753).
+On the phone, GR IV Monochrome raws imported from the camera over its
+Wi-Fi open from the gallery developed, follow Monocard's RAW panels,
+gradients and brush on the GPU, undo, export a JPEG to the chosen
+folder, and open again under their edit (§753 to §776).
 
 - [ ] The stock viewport's nine tests that fail on Adreno, the random
       edits and the output sharpen among them (§754)
@@ -926,8 +926,8 @@ under its edit (§753).
       not refused: 221 GR III DNGs on the phone (§757)
 - [ ] The loupe's denoise held to the whole frame's: the scale count
       and the variances by scale taken from the whole plane (§756)
-- [ ] A press at the curve's left edge puts a second point on input 0,
-      in mono-ui's editor too; the app tidies it (§759)
+- [ ] The camera turned on over Bluetooth from off, tried on the
+      GR IV (§777)
 - [ ] The crash reported to Qualcomm with the smallest cut's SPIR-V
       (§754)
 - [ ] The demosaic under the engine's own layout on Adreno, for color

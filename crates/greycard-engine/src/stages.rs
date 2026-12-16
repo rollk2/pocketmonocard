@@ -2130,6 +2130,11 @@ mod tests {
             ),
         ];
         for (what, facts, why) in cases {
+            // With Monocard's develop built in, a monochrome raw takes its
+            // own stages, which have no highlight fill to skip.
+            if cfg!(feature = "mono") && what == "monochrome" {
+                continue;
+            }
             assert_eq!(facts.highlight_fill_skip(), Some(why), "{what}");
             for purpose in purposes() {
                 let off = stages(&everything(), &purpose, &facts, None);

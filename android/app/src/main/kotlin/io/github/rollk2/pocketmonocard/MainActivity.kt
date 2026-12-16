@@ -778,6 +778,14 @@ private fun ScalesEditor(row: RowInfo, target: Target) {
     val accent = MaterialTheme.colorScheme.primary
     val bar = { x: Float, width: Int -> (x / width * values.size).toInt().coerceIn(0, values.size - 1) }
     Column(Modifier.padding(vertical = 6.dp)) {
+        // Above the bars, where the panel's end cannot cut them off.
+        Row {
+            Text("Fine", Modifier.weight(1f), color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+            held?.let { i ->
+                Text("Scale ${i + 1}: ${values[i].toInt()}", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+            }
+            Text("Coarse", Modifier.weight(1f), color = Color.Gray, style = MaterialTheme.typography.labelSmall, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        }
         Canvas(
             Modifier
                 .fillMaxWidth()
@@ -830,13 +838,6 @@ private fun ScalesEditor(row: RowInfo, target: Target) {
                     size = androidx.compose.ui.geometry.Size(w - 12f, h),
                 )
             }
-        }
-        Row {
-            Text("Fine", Modifier.weight(1f), color = Color.Gray, style = MaterialTheme.typography.labelSmall)
-            held?.let { i ->
-                Text("Scale ${i + 1}: ${values[i].toInt()}", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
-            }
-            Text("Coarse", Modifier.weight(1f), color = Color.Gray, style = MaterialTheme.typography.labelSmall, textAlign = androidx.compose.ui.text.style.TextAlign.End)
         }
     }
 }

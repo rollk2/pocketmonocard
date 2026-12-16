@@ -676,6 +676,11 @@ fn a_frame_that_takes_no_fill_walks_as_off() {
         ((*clipped).clone(), "hl-9", NO_SUCH_FILL),
     ];
     for (frame, name, why) in cases {
+        // With Monocard's develop built in, a monochrome raw takes its
+        // own stages, which have no highlight fill to skip.
+        if cfg!(feature = "mono") && why == "the highlight fill has no monochrome version" {
+            continue;
+        }
         let input = Input::Raw(Arc::new(frame));
         let mut edit = plain();
         edit.highlight_fill = Some(if name == "on" { "hl-1" } else { name }.into());

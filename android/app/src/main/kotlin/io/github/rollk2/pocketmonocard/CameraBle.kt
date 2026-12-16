@@ -1,8 +1,9 @@
 // Monocard Pocket: the GR IV's Wi-Fi turned on over Bluetooth (§776), as
 // GR WORLD does, so the camera need not be woken by another app. Its
-// network name and password are read from the camera, and one value is
-// written: the WLAN network type, 1, the camera's access point on.
-// Nothing else is written. The UUIDs are the community's reading of the
+// network name and password are read from the camera, and two values
+// may be written: the camera's power, 1, where it is off or asleep
+// (§777), and the WLAN network type, 1, its access point on. Nothing
+// else is written. The UUIDs are the community's reading of the
 // GR II/III profile (dm-zharov/ricoh-gr-bluetooth-api), reported the
 // same on a GR IV 1.11. GPL-3.0-or-later.
 package io.github.rollk2.pocketmonocard
@@ -16,6 +17,7 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.content.Context
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import java.io.IOException
 import java.util.UUID
@@ -29,6 +31,11 @@ object CameraBle {
     private val NETWORK_TYPE = UUID.fromString("9111CDD0-9F01-45C4-A2D4-E09E8FB0424D")
     private val SSID = UUID.fromString("90638E5A-E77D-409D-B550-78F7E1CA5AB4")
     private val PASSPHRASE = UUID.fromString("0F38279C-FE9E-461B-8596-81287E8C9A81")
+    private val CAMERA = UUID.fromString("4B445988-CAA0-4DD3-941D-37B4F52ACA86")
+    private val POWER = UUID.fromString("B58CE84C-0666-4DE9-BEC8-2D27B27B3211")
+
+    /** The camera's power: 0 off, 1 on, 2 asleep. */
+    private const val POWER_ON: Byte = 1
 
     /** The network type that is the camera's access point. */
     private const val ACCESS_POINT: Byte = 1
@@ -54,7 +61,7 @@ object CameraBle {
     }
 
     /** The camera's network turned on, and its name and password read. */
-    suspend fun wake(context: Context, device: BluetoothDevice): CameraWlan {
+    suspend fun wake(context: Context, device: BluetoothDevice, onWaking: () -> Unit = {}): CameraWlan {
         close()
         val waits = Waits()
         val callback = object : BluetoothGattCallback() {
@@ -94,18 +101,35 @@ object CameraBle {
             g.discoverServices()
             withTimeout(15_000) { waits.discovered.await() }
             val wlan = g.getService(WLAN) ?: throw IOException("the camera has no Wi-Fi control service")
+            suspend fun readBytes(c: BluetoothGattCharacteristic): ByteArray {
+                val wait = CompletableDeferred<ByteArray>().also { waits.read = it }
+                if (!g.readCharacteristic(c)) throw IOException("the camera's ${c.uuid} was not read")
+                return withTimeout(10_000) { wait.await() }
+            }
             suspend fun read(uuid: UUID): String {
                 val c = wlan.getCharacteristic(uuid) ?: throw IOException("the camera lacks $uuid")
-                val wait = CompletableDeferred<ByteArray>().also { waits.read = it }
-                if (!g.readCharacteristic(c)) throw IOException("the camera's $uuid was not read")
                 // UTF-8, padded with NULs at its end.
-                return withTimeout(10_000) { wait.await() }.toString(Charsets.UTF_8).trimEnd('\u0000')
+                return readBytes(c).toString(Charsets.UTF_8).trimEnd('\u0000')
+            }
+            suspend fun write(c: BluetoothGattCharacteristic, value: Byte, what: String) {
+                val wait = CompletableDeferred<Unit>().also { waits.written = it }
+                val started = g.writeCharacteristic(c, byteArrayOf(value), BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+                if (started != BluetoothGatt.GATT_SUCCESS) throw IOException("the camera was not asked $what ($started)")
+                withTimeout(10_000) { wait.await() }
+            }
+            // A camera off or asleep keeps its Bluetooth: it is turned on
+            // first, and given time to start (§777). Read first, so a
+            // camera already on is written nothing.
+            g.getService(CAMERA)?.getCharacteristic(POWER)?.let { power ->
+                val state = runCatching { readBytes(power).firstOrNull() }.getOrNull()
+                if (state != null && state != POWER_ON) {
+                    onWaking()
+                    write(power, POWER_ON, "to turn on")
+                    delay(4_000)
+                }
             }
             val type = wlan.getCharacteristic(NETWORK_TYPE) ?: throw IOException("the camera lacks its network type")
-            val wait = CompletableDeferred<Unit>().also { waits.written = it }
-            val started = g.writeCharacteristic(type, byteArrayOf(ACCESS_POINT), BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
-            if (started != BluetoothGatt.GATT_SUCCESS) throw IOException("the camera's Wi-Fi was not asked on ($started)")
-            withTimeout(10_000) { wait.await() }
+            write(type, ACCESS_POINT, "its Wi-Fi on")
             return CameraWlan(read(SSID), read(PASSPHRASE))
         } catch (e: Exception) {
             close()

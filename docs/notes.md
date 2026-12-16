@@ -788,3 +788,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§774. Importing from the camera over Wi-Fi](notes/774-importing-from-the-camera-over-wi-fi.md) (2026-12-16)
 - [§775. The name Monocard Pocket](notes/775-the-name-monocard-pocket.md) (2026-12-16)
 - [§776. The camera's Wi-Fi over Bluetooth](notes/776-the-cameras-wi-fi-over-bluetooth.md) (2026-12-16)
+- [§777. The camera woken, and two small fixes](notes/777-the-camera-woken-and-two-small-fixes.md) (2026-12-16)

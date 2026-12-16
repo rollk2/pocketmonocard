@@ -61,6 +61,13 @@ object CameraLink {
     val state: StateFlow<State> = _state
 
     private var callback: ConnectivityManager.NetworkCallback? = null
+    private var joinedAt = 0L
+
+    /** Whether GR WORLD is on the phone: what takes the camera's Wi-Fi
+     *  back is said only where it can be. */
+    fun grWorldInstalled(context: Context): Boolean = runCatching {
+        context.packageManager.getPackageInfo("com.ricohimaging.grworld", 0)
+    }.isSuccess
 
     /** Whether the camera screen is shown: a batch that ends with it gone
      *  lets the network go. */
@@ -86,11 +93,18 @@ object CameraLink {
             .build()
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
+                joinedAt = android.os.SystemClock.elapsedRealtime()
                 _state.value = State.On(network)
             }
 
             override fun onLost(network: Network) {
-                _state.value = State.Failed("The camera's Wi-Fi went away (GR WORLD, if open, takes it back)")
+                // Lost within seconds of joining is GR WORLD's mark: it
+                // takes the camera's Wi-Fi back while it runs (§774).
+                val soon = android.os.SystemClock.elapsedRealtime() - joinedAt < 30_000
+                _state.value = State.Failed(
+                    if (soon) "The camera's Wi-Fi was taken back as soon as it was joined: GR WORLD does that while it runs. Force it to stop, then try again."
+                    else "The camera's Wi-Fi went away",
+                )
             }
 
             override fun onUnavailable() {

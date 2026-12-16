@@ -1893,6 +1893,9 @@ mod tests {
     /// it compares the two. The states keep what they were written with
     /// (§724), and the file the shape its frame's header said.
     #[test]
+    // Greycard's sidecar: with Monocard's develop built in, the test
+    // frame is written its own sidecar instead.
+    #[cfg(not(feature = "mono"))]
     fn an_older_build_s_original_crop_has_its_export_noted() {
         let scratch = Scratch::new("v3");
         let source = scratch.0.join("frame.dng");

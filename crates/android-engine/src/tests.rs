@@ -263,12 +263,19 @@ fn the_curve_row_carries_its_points_and_its_editor_is_the_desktops() {
     let backwards = [line[1], line[0]];
     let tidied = panels::with_curve(&MonoEdit::default(), &backwards).unwrap();
     assert_eq!(tidied.curve.points, [[0.0, 0.0], [1.0, 1.0]]);
-    // A press at the left edge, away from the first point, puts a second
-    // point on its input; the curve keeps the pressed one, which the
-    // finger holds.
+    // A press at the left edge, away from the first point, takes that
+    // point: there is no room for another on its input (mono-ui's press,
+    // §777).
     let edge = curve::curve_press(line.clone(), 0.0, 0.5);
-    assert_eq!((edge.index, edge.points.len()), (Some(0), 3));
-    let kept = panels::with_curve(&MonoEdit::default(), &edge.points).unwrap();
+    assert_eq!((edge.index, edge.points.len()), (Some(0), 2));
+    // A curve handed in with two points on one input all the same (a
+    // build before that fix): the first kept, inputs apart.
+    let doubled = vec![
+        CurvePoint { x: 0.0, y: 0.5 },
+        CurvePoint { x: 0.0, y: 0.0 },
+        CurvePoint { x: 1.0, y: 1.0 },
+    ];
+    let kept = panels::with_curve(&MonoEdit::default(), &doubled).unwrap();
     assert_eq!(kept.curve.points, [[0.0, 0.5], [1.0, 1.0]]);
     assert!(kept.curve.points.windows(2).all(|w| w[0][0] < w[1][0]));
     assert_eq!(panels::with_curve(&MonoEdit::default(), &line[..1]), None);

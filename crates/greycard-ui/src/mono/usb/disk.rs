@@ -115,6 +115,7 @@ mod tests {
     #[test]
     fn a_card_lists_its_dcim_files_by_folder_and_reads_their_bytes() {
         let root = std::env::temp_dir().join(format!("monocard-card-{}", std::process::id()));
+        // remove_dir_all allowed: what a run before under this id left, if any.
         let _ = std::fs::remove_dir_all(&root);
         let folder = root.join("DCIM/101RICOH");
         std::fs::create_dir_all(&folder).unwrap();
@@ -132,6 +133,6 @@ mod tests {
         );
         assert_eq!(card.read(&files[0], 2, 3, &job).unwrap(), b"234");
         assert_eq!(card.on_disk(), Some(root.as_path()));
-        let _ = std::fs::remove_dir_all(&root);
+        greycard_core::testing::remove_dir_retry(&root);
     }
 }

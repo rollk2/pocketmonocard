@@ -31,7 +31,10 @@ pub fn preset_of(points: &[[f32; 2]]) -> Option<usize> {
 }
 
 /// The point a press takes, one put in where there was none; none on a
-/// full curve.
+/// full curve. Where a new point has no room, its neighbours closer than
+/// two gaps (a press left of a first point at input 0, or right of a
+/// last at 1), the nearer neighbour is taken instead: two points on one
+/// input are no curve.
 pub fn press(points: &mut Vec<[f32; 2]>, x: f32, y: f32) -> Option<usize> {
     let (x, y) = (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0));
     let near = points
@@ -47,6 +50,26 @@ pub fn press(points: &mut Vec<[f32; 2]>, x: f32, y: f32) -> Option<usize> {
         return None;
     }
     let at = points.partition_point(|p| p[0] < x);
+    let low = if at == 0 {
+        0.0
+    } else {
+        points[at - 1][0] + GAP
+    };
+    let high = points.get(at).map_or(1.0, |p| p[0] - GAP);
+    if low > high {
+        let nearer = match (at.checked_sub(1), points.get(at)) {
+            (Some(before), Some(after)) => {
+                if x - points[before][0] <= after[0] - x {
+                    before
+                } else {
+                    at
+                }
+            }
+            (Some(before), None) => before,
+            (None, _) => at,
+        };
+        return Some(nearer);
+    }
     points.insert(at, [x, y]);
     moved(points, at, x, y);
     Some(at)
@@ -122,6 +145,27 @@ mod tests {
         let at = p[1];
         assert!(remove(&mut p, at[0], at[1]));
         assert_eq!(preset_of(&p), Some(0));
+    }
+
+    #[test]
+    fn a_press_with_no_room_takes_the_neighbour_not_a_second_point_on_its_input() {
+        let mut p = vec![[0.0, 0.0], [0.5, 0.5], [1.0, 1.0]];
+        // At the left edge, far above the first point: no room before it.
+        assert_eq!(press(&mut p, 0.0, 0.9), Some(0));
+        assert_eq!(p.len(), 3, "no point put in");
+        // At the right edge there is room (a point a gap before 1).
+        let mut r = p.clone();
+        assert_eq!(press(&mut r, 1.0, 0.1), Some(2));
+        assert_eq!(r.len(), 4);
+        assert!(r.windows(2).all(|w| w[0][0] < w[1][0]));
+        // Between two points closer than two gaps, the nearer taken.
+        let mut q = vec![[0.0, 0.0], [0.5, 0.5], [0.515, 0.9], [1.0, 1.0]];
+        assert_eq!(press(&mut q, 0.51, 0.2), Some(2));
+        assert_eq!(q.len(), 4);
+        // Where there is room, a point is still put in, its input apart.
+        let i = press(&mut p, 0.25, 0.9).unwrap();
+        assert_eq!((i, p.len()), (1, 4));
+        assert!(p.windows(2).all(|w| w[0][0] < w[1][0]));
     }
 
     #[test]
