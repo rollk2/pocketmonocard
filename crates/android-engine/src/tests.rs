@@ -600,6 +600,20 @@ fn a_raw_opens_edits_undoes_exports_and_reopens_under_its_edit() {
 
     let near = engine.set_loupe(Some(Point { x: 0.5, y: 0.5 })).unwrap();
     assert!(near.loupe);
+    // The region denoised under the whole frame's noise, as its full
+    // develop measured it, not its own (§5029).
+    engine
+        .with(|s| {
+            let measured = s.kept.lock().unwrap().mono_noise();
+            assert!(measured.is_some(), "the full develop kept its noise");
+            let (_, input, _) = s.loupe_input.as_ref().expect("the loupe's input");
+            let Input::Raw(frame) = input else {
+                panic!("a raw's region")
+            };
+            assert_eq!(frame.dng.whole_noise, measured);
+            Ok(())
+        })
+        .unwrap();
     assert_eq!(
         (near.width, near.height),
         (loupe::SIDE as u32, loupe::SIDE as u32)

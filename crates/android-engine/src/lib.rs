@@ -228,13 +228,27 @@ impl Session {
     fn loupe_picture(&mut self, edit: &Edit, at: Point) -> Result<Picture> {
         let started = Instant::now();
         let region = loupe::region(&self.frame, at);
+        // The whole frame's noise, as its full develop measured it: the
+        // region denoised under it, as the whole is (§5029). Before a
+        // full develop, the region measures its own.
+        let noise = self
+            .kept
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .mono_noise();
+        let made_under = |input: &Input| match input {
+            Input::Raw(f) => f.dng.whole_noise,
+            _ => None,
+        };
         if self
             .loupe_input
             .as_ref()
-            .is_none_or(|(r, _, _)| *r != region)
+            .is_none_or(|(r, i, _)| *r != region || made_under(i) != noise)
         {
-            let frame = Arc::new(loupe::narrowed(&self.frame, region));
-            self.loupe_input = Some((region, Input::Raw(frame), Kept::new()));
+            let mut frame = loupe::narrowed(&self.frame, region);
+            frame.dng.whole_noise = noise;
+            self.loupe_input = Some((region, Input::Raw(Arc::new(frame)), Kept::new()));
+            self.loupe_developed = None;
         }
         let (_, input, loupe_kept) = self.loupe_input.as_mut().expect("the loupe's input");
         let purpose = Purpose::Export(Box::default());

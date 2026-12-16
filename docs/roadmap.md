@@ -920,16 +920,17 @@ Wi-Fi open from the gallery developed, follow Monocard's RAW panels,
 gradients and brush on the GPU, undo, export a JPEG to the chosen
 folder, and open again under their edit (§5002 to §5025).
 
-- [ ] The stock viewport's nine tests that fail on Adreno, the random
-      edits and the output sharpen among them (§5003)
+- [ ] The stock viewport's nine tests that fail on Adreno, eight of
+      them the output sharpen: its targets read back on the phone
+      against the CPU's, run-time indexes and NaN tests ruled out
+      (§5003, §5029)
 - [ ] Color raws developed in grey through a filter, as Monocard does,
       not refused: 221 GR III DNGs on the phone (§5006)
-- [ ] The loupe's denoise held to the whole frame's: the scale count
-      and the variances by scale taken from the whole plane (§5005)
 - [ ] The camera turned on over Bluetooth from off, tried on the
       GR IV (§5026)
-- [ ] The crash reported to Qualcomm with the smallest cut's SPIR-V
-      (§5003)
+- [ ] The crash reported to Qualcomm: the report is ready in
+      testdata/android/qualcomm-report, waiting on the user to send it
+      (§5003, §5029)
 - [ ] The demosaic under the engine's own layout on Adreno, for color
       raws (§5003)
 

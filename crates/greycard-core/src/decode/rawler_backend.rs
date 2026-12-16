@@ -1366,6 +1366,7 @@ fn dng_tags(decoder: &dyn ::rawler::decoders::Decoder) -> DngTags {
         vignettes: read.vignettes,
         opcode_area: None,
         noise_profile,
+        whole_noise: None,
         merged,
         unique_camera_model,
         camera_serial,

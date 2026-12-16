@@ -1196,6 +1196,17 @@ impl Kept {
             })
     }
 
+    /// The noise a monochrome raw's develop measured, from any plane it
+    /// kept: what a region of the same frame (a loupe's) is to be
+    /// denoised under (`DngTags::whole_noise`).
+    #[cfg(feature = "mono")]
+    pub fn mono_noise(&self) -> Option<greycard_core::develop::noise::NoiseModel> {
+        self.points.iter().find_map(|p| match &p.buf {
+            KeptBuf::Plane(m) => Some(m.noise),
+            _ => None,
+        })
+    }
+
     /// The monochrome raw's plane kept at `keep`.
     #[cfg(feature = "mono")]
     pub(crate) fn plane(&self, keep: Keep) -> Option<&Arc<crate::mono::Mono>> {

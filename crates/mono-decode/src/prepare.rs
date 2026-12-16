@@ -123,6 +123,9 @@ pub fn prepare(frame: &RawFrame, options: &PrepareOptions) -> Result<Prepared> {
     let merged = frame.dng.merged.is_some();
     let noise = match frame.dng.noise_profile {
         Some(model) if merged => model,
+        // A region of a frame (a loupe's): the whole frame's noise, as
+        // its maker measured it.
+        _ if frame.dng.whole_noise.is_some() => frame.dng.whole_noise.expect("checked"),
         // Neighbors two apart are neighbors two apart on a plane too, so
         // it reads as a mosaic measured three times.
         _ => {
@@ -454,6 +457,27 @@ mod tests {
         assert!(mean.abs() < 5e-4, "{mean}");
         assert!(p.plane.data.iter().any(|v| *v < 0.0));
         assert!((p.noise.b[0].sqrt() - 8e-3).abs() < 2e-3, "{:?}", p.noise);
+    }
+
+    /// A region of a larger frame takes the larger's noise, as its
+    /// maker gives it, and does not measure its own (§5029).
+    #[test]
+    fn a_region_takes_the_whole_frames_noise() {
+        let mut rng = crate::testing::Rng(5);
+        let noise: Vec<f32> = (0..64 * 64).map(|_| 100.0 + 8.0 * rng.gauss()).collect();
+        let mut frame = frame_of(64, 64, |_, _| 0);
+        frame.levels.black = LevelPattern::uniform(100.0, 1);
+        frame.levels.white = LevelPattern::uniform(1100.0, 1);
+        frame.samples = Samples::F32(noise);
+        let measured = prepare(&frame, &PrepareOptions::default()).unwrap().noise;
+        let whole = NoiseModel {
+            a: [2e-4; 3],
+            b: [5e-6; 3],
+        };
+        frame.dng.whole_noise = Some(whole);
+        let given = prepare(&frame, &PrepareOptions::default()).unwrap().noise;
+        assert_eq!(given, whole);
+        assert_ne!(given, measured);
     }
 
     /// At the white and above is clipped, one code under is not, and a

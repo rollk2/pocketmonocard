@@ -2,7 +2,8 @@
 //! its picture against the same square of the whole frame's develop at
 //! full size, for a few points (§5005).
 //!
-//! `loupe_check <raw>`
+//! `loupe_check <raw> [profiled]`: with `profiled`, under the profiled
+//! denoise, the whole and the loupe alike (§5029).
 //!
 //! Copyright (C) 2026 rollk2. GPL-3.0-or-later.
 
@@ -14,6 +15,7 @@ use std::sync::Arc;
 
 fn main() -> anyhow::Result<()> {
     let raw = std::env::args().nth(1).expect("a raw");
+    let profiled = std::env::args().nth(2).as_deref() == Some("profiled");
     let dir = std::env::temp_dir().join(format!("loupe-check-{}", std::process::id()));
     let sub = |n: &str| dir.join(n).to_string_lossy().into_owned();
     let engine = Engine::new(Dirs {
@@ -26,10 +28,22 @@ fn main() -> anyhow::Result<()> {
 
     let path = std::path::Path::new(&raw);
     let frame = Arc::new(greycard_core::decode::decode_path(path)?);
-    let edit = Edit {
+    let mut edit = Edit {
         mono: mono::start(path, &frame),
         ..Edit::default()
     };
+    if profiled {
+        if let Some(m) = edit.mono.as_mut() {
+            m.denoise.mode = mono_core::edit::DenoiseMode::Profiled;
+        }
+        let mode = android_engine::Value::Choice {
+            name: "Profiled".into(),
+        };
+        engine.set_value("denoise.mode".into(), mode)?;
+    }
+    // The whole frame developed first, as the app does at an open: the
+    // loupe takes its noise (§5029).
+    engine.picture()?;
     let made = mono::develop(frame.clone(), &edit, None)?;
     let whole = mono::preview(
         finish::render(
@@ -78,9 +92,31 @@ fn main() -> anyhow::Result<()> {
                 }
             }
         }
+        // At that shift, every pixel: how many part by more than a
+        // level, and the most.
+        let (mut over, mut most, mut n) = (0u64, 0u8, 0u64);
+        for j in 0..side {
+            for i in 0..side {
+                let (wx, wy) = (x0 + i + best.1, y0 + j + best.2);
+                if wx < 0 || wy < 0 || wx >= w || wy >= h {
+                    continue;
+                }
+                let a = whole.get_pixel(wx as u32, wy as u32).0[0];
+                let b = p.rgba[((j * p.width as i64 + i) * 4) as usize];
+                let d = a.abs_diff(b);
+                over += u64::from(d > 1);
+                most = most.max(d);
+                n += 1;
+            }
+        }
         println!(
-            "at ({x}, {y}): {}x{}, mean difference {:.2} levels at a shift of ({}, {})",
-            p.width, p.height, best.0, best.1, best.2
+            "at ({x}, {y}): {}x{}, mean difference {:.2} levels at a shift of ({}, {}); {:.1} % by more than one, the most {most}",
+            p.width,
+            p.height,
+            best.0,
+            best.1,
+            best.2,
+            100.0 * over as f64 / n.max(1) as f64
         );
     }
     greycard_core::testing::remove_dir_retry(&dir);

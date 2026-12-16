@@ -830,6 +830,13 @@ pub struct DngTags {
     /// channel in the file's normalized levels: what a linear file
     /// with no mosaic to measure says of its own noise.
     pub noise_profile: Option<crate::develop::noise::NoiseModel>,
+    /// Where this frame is a region of a larger one (a loupe's, its crop
+    /// narrowed to the region), the noise measured on the larger, which
+    /// a develop takes instead of measuring the region's: measured on a
+    /// region, the noise is the region's content's, and the region is
+    /// denoised otherwise than the whole is. Set by its maker, never read
+    /// from a file; none for a whole frame.
+    pub whole_noise: Option<crate::develop::noise::NoiseModel>,
     /// What a merge of ours says of itself, from our `DNGPrivateData`;
     /// none for every other file.
     pub merged: Option<crate::merge::Tag>,
