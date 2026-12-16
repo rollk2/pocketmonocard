@@ -795,3 +795,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§5028. Monocard 0.9 merged](notes/5028-monocard-0-9-merged.md) (2026-12-16)
 - [§5029. The loupe's noise, and Adreno's leftovers](notes/5029-the-loupes-noise-and-the-adreno-leftovers.md) (2026-12-16)
 - [§5030. The camera off stays off](notes/5030-the-camera-off-stays-off.md) (2026-12-16)
+- [§5031. The camera woken as GR WORLD wakes it](notes/5031-the-camera-woken-as-gr-world-wakes-it.md) (2026-12-16)

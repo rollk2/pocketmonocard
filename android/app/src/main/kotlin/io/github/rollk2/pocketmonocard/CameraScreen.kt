@@ -217,7 +217,7 @@ fun CameraScreen(onBack: () -> Unit) {
         if (link !is CameraLink.State.On) {
             Column(Modifier.padding(16.dp)) {
                 Text(
-                    "Turn the camera on (the phone cannot): paired with the phone (GR WORLD pairs it once), its Wi-Fi is turned on " +
+                    "The camera, on or off, paired with the phone (GR WORLD pairs it once): it is started, its Wi-Fi turned on " +
                         "over Bluetooth, its network name and password read, and Android asked once to join it. " +
                         "No location is needed.",
                     color = Color.Gray,

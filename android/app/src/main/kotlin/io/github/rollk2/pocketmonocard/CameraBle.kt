@@ -31,6 +31,13 @@ object CameraBle {
     private val NETWORK_TYPE = UUID.fromString("9111CDD0-9F01-45C4-A2D4-E09E8FB0424D")
     private val SSID = UUID.fromString("90638E5A-E77D-409D-B550-78F7E1CA5AB4")
     private val PASSPHRASE = UUID.fromString("0F38279C-FE9E-461B-8596-81287E8C9A81")
+    private val CAMERA = UUID.fromString("4B445988-CAA0-4DD3-941D-37B4F52ACA86")
+    private val OPERATION_MODE = UUID.fromString("1452335A-EC7F-4877-B8AB-0F72E18BB295")
+
+    /** The operation modes: 2 a camera off with its Bluetooth awake
+     *  ("BLE startup"), 1 playback, where it serves its photos. */
+    private const val BLE_STARTUP: Byte = 2
+    private const val PLAYBACK: Byte = 1
 
     /** The network type that is the camera's access point. */
     private const val ACCESS_POINT: Byte = 1
@@ -138,6 +145,14 @@ object CameraBle {
             }
             val type = wlan.getCharacteristic(NETWORK_TYPE) ?: throw IOException("the camera lacks its network type")
             write(type, ACCESS_POINT, "its Wi-Fi on")
+            // A camera off is in BLE startup: started in playback, as GR
+            // WORLD starts it, read in Bluetooth's log (§5031). A camera
+            // already on is written nothing more.
+            g.getService(CAMERA)?.getCharacteristic(OPERATION_MODE)?.let { mode ->
+                if (runCatching { readBytes(mode).firstOrNull() }.getOrNull() == BLE_STARTUP) {
+                    write(mode, PLAYBACK, "to start")
+                }
+            }
             return CameraWlan(read(SSID), read(PASSPHRASE))
         } catch (e: Exception) {
             close()
