@@ -15,6 +15,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The camera paired with the phone (GR WORLD's pairing serves), its
+         Wi-Fi turned on over Bluetooth (§776). No scan: no location. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- The batch held awake with the screen off: the CPU and the Wi-Fi. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <application

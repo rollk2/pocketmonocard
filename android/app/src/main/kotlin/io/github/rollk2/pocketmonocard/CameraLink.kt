@@ -110,6 +110,8 @@ object CameraLink {
 
     /** Let the camera's network go; the phone goes back to its own. */
     fun disconnect(context: Context) {
+        // The camera's Bluetooth link, held while on its network, let go.
+        CameraBle.close()
         val manager = context.getSystemService(ConnectivityManager::class.java)
         callback?.let { runCatching { manager.unregisterNetworkCallback(it) } }
         callback = null

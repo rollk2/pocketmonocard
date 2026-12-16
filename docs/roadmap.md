@@ -928,11 +928,8 @@ under its edit (§753).
       and the variances by scale taken from the whole plane (§756)
 - [ ] A press at the curve's left edge puts a second point on input 0,
       in mono-ui's editor too; the app tidies it (§759)
-- [ ] The camera's Wi-Fi turned on from the app, over Bluetooth as GR
-      WORLD does; waits on the user's decision, camera-connection.md
-      forbidding Bluetooth writes (§774)
-- [ ] Where a user finds the camera's Wi-Fi password the first time:
-      the GR IV shows no Wi-Fi QR code (§774)
+- [ ] The camera's Wi-Fi turned on over Bluetooth, written and waiting
+      on a try with the GR IV on (§776)
 - [ ] A long import batch tried on the phone with the screen off (§774)
 - [ ] The crash reported to Qualcomm with the smallest cut's SPIR-V
       (§754)

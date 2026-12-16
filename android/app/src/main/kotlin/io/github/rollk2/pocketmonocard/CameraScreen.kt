@@ -54,7 +54,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -93,6 +95,40 @@ fun CameraScreen(onBack: () -> Unit) {
     val join = { CameraLink.connect(app, ssid, password) }
     val localNetwork = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) join() else CameraLink.refused("Monocard Pocket needs leave to reach devices of the local network")
+    }
+    val joinWithLeave = {
+        cameraPrefs(context).edit().putString("ssid", ssid).putString("password", password).apply()
+        if (ContextCompat.checkSelfPermission(app, LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED) {
+            join()
+        } else {
+            localNetwork.launch(LOCAL_NETWORK)
+        }
+    }
+    // The camera's Wi-Fi turned on over Bluetooth, its name and password
+    // read from it, then joined (§776).
+    var waking by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val wake = {
+        val cameras = CameraBle.paired(app)
+        if (cameras.isEmpty()) {
+            waking = "No GR camera is paired with the phone, or Bluetooth is off. Pair it once (GR WORLD does), then try again."
+        } else {
+            waking = "Turning on the Wi-Fi of ${cameras.first().name}…"
+            scope.launch {
+                waking = runCatching { CameraBle.wake(app, cameras.first()) }.fold(
+                    { wlan ->
+                        ssid = wlan.ssid
+                        password = wlan.password
+                        joinWithLeave()
+                        null
+                    },
+                    { "The camera's Wi-Fi was not turned on: ${it.message}. Is the camera on, and GR WORLD stopped?" },
+                )
+            }
+        }
+    }
+    val bluetooth = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) wake() else waking = "Monocard Pocket needs leave to reach the paired camera (nearby devices)"
     }
 
     // The network let go when the screen is, unless a batch still runs:
@@ -168,8 +204,9 @@ fun CameraScreen(onBack: () -> Unit) {
         if (link !is CameraLink.State.On) {
             Column(Modifier.padding(16.dp)) {
                 Text(
-                    "Turn on the camera's Wi-Fi, then type its network name (GR_ and six letters and digits) " +
-                        "and its password, once: they are kept. Android asks once to join it; no location is needed.",
+                    "With the camera on and paired with the phone (GR WORLD pairs it once), its Wi-Fi is turned on " +
+                        "over Bluetooth, its network name and password read, and Android asked once to join it. " +
+                        "No location is needed.",
                     color = Color.Gray,
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -185,15 +222,25 @@ fun CameraScreen(onBack: () -> Unit) {
                 )
                 Button(
                     onClick = {
-                        cameraPrefs(context).edit().putString("ssid", ssid).putString("password", password).apply()
-                        if (ContextCompat.checkSelfPermission(app, LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED) {
-                            join()
+                        if (ContextCompat.checkSelfPermission(app, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) {
+                            wake()
                         } else {
-                            localNetwork.launch(LOCAL_NETWORK)
+                            bluetooth.launch(Manifest.permission.BLUETOOTH_CONNECT)
                         }
                     },
-                    enabled = ssid.isNotEmpty() && link !is CameraLink.State.Asking,
+                    enabled = waking?.endsWith("…") != true && link !is CameraLink.State.Asking,
                     modifier = Modifier.padding(top = 8.dp),
+                ) { Text("Turn on the camera's Wi-Fi and connect") }
+                waking?.let { Text(it, color = Color.LightGray, style = MaterialTheme.typography.bodySmall) }
+                Text(
+                    "Or, the camera's Wi-Fi already on, its network name and password typed:",
+                    Modifier.padding(top = 12.dp),
+                    color = Color.Gray,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                TextButton(
+                    onClick = { joinWithLeave() },
+                    enabled = ssid.isNotEmpty() && link !is CameraLink.State.Asking,
                 ) { Text(if (link is CameraLink.State.Asking) "Joining…" else "Connect") }
                 (link as? CameraLink.State.Failed)?.let { Text(it.why, color = Color(0xFFE57373)) }
                 Text(

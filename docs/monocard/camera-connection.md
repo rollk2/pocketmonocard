@@ -379,7 +379,8 @@ A GR IV HDF client reported much heat in long live view. (reported) [P4]
 - Wi-Fi: anything under `/v1/configs/firmware`, `/v1/device/image/endscreen`, and
   `/v1/debug`. `POST /v1/device/finish` (power off) and `/v1/device/wlan/finish`. `PUT /v1/params/device` with `ssid` or `key`.
   `PUT /v1/params/camera` with an empty body (it is the camera's green button †).
-- Bluetooth: any write.
+- Bluetooth: any write, but for one the user decided for the Android app (notes §776): the
+  WLAN network type set to 1, the camera's access point on.
 
 ## License and risk
 

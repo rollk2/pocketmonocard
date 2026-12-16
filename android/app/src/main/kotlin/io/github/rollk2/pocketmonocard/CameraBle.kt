@@ -1,0 +1,121 @@
+// Monocard Pocket: the GR IV's Wi-Fi turned on over Bluetooth (§776), as
+// GR WORLD does, so the camera need not be woken by another app. Its
+// network name and password are read from the camera, and one value is
+// written: the WLAN network type, 1, the camera's access point on.
+// Nothing else is written. The UUIDs are the community's reading of the
+// GR II/III profile (dm-zharov/ricoh-gr-bluetooth-api), reported the
+// same on a GR IV 1.11. GPL-3.0-or-later.
+package io.github.rollk2.pocketmonocard
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
+import android.content.Context
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeout
+import java.io.IOException
+import java.util.UUID
+
+/** The camera's network as it gives it over Bluetooth. */
+data class CameraWlan(val ssid: String, val password: String)
+
+@SuppressLint("MissingPermission") // asked for by the screen before any call
+object CameraBle {
+    private val WLAN = UUID.fromString("F37F568F-9071-445D-A938-5441F2E82399")
+    private val NETWORK_TYPE = UUID.fromString("9111CDD0-9F01-45C4-A2D4-E09E8FB0424D")
+    private val SSID = UUID.fromString("90638E5A-E77D-409D-B550-78F7E1CA5AB4")
+    private val PASSPHRASE = UUID.fromString("0F38279C-FE9E-461B-8596-81287E8C9A81")
+
+    /** The network type that is the camera's access point. */
+    private const val ACCESS_POINT: Byte = 1
+
+    /** Kept open while the app is on the camera's network: a camera that
+     *  loses its Bluetooth peer may turn its Wi-Fi off. */
+    private var gatt: BluetoothGatt? = null
+
+    /** The GR cameras the phone is paired with, by name ("GR_" and six
+     *  letters and digits): a pairing is the phone's, so GR WORLD's
+     *  serves. */
+    fun paired(context: Context): List<BluetoothDevice> {
+        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return emptyList()
+        if (!adapter.isEnabled) return emptyList()
+        return adapter.bondedDevices.filter { it.name?.startsWith("GR_") == true }
+    }
+
+    private class Waits {
+        val connected = CompletableDeferred<Unit>()
+        val discovered = CompletableDeferred<Unit>()
+        var read: CompletableDeferred<ByteArray>? = null
+        var written: CompletableDeferred<Unit>? = null
+    }
+
+    /** The camera's network turned on, and its name and password read. */
+    suspend fun wake(context: Context, device: BluetoothDevice): CameraWlan {
+        close()
+        val waits = Waits()
+        val callback = object : BluetoothGattCallback() {
+            override fun onConnectionStateChange(g: BluetoothGatt, status: Int, state: Int) {
+                when {
+                    state == BluetoothProfile.STATE_CONNECTED -> waits.connected.complete(Unit)
+                    else -> {
+                        val e = IOException("the camera's Bluetooth closed ($status)")
+                        waits.connected.completeExceptionally(e)
+                        waits.discovered.completeExceptionally(e)
+                        waits.read?.completeExceptionally(e)
+                        waits.written?.completeExceptionally(e)
+                    }
+                }
+            }
+
+            override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
+                if (status == BluetoothGatt.GATT_SUCCESS) waits.discovered.complete(Unit)
+                else waits.discovered.completeExceptionally(IOException("the camera's services were not read ($status)"))
+            }
+
+            override fun onCharacteristicRead(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
+                if (status == BluetoothGatt.GATT_SUCCESS) waits.read?.complete(value)
+                else waits.read?.completeExceptionally(IOException("the camera refused a read ($status)"))
+            }
+
+            override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) {
+                if (status == BluetoothGatt.GATT_SUCCESS) waits.written?.complete(Unit)
+                else waits.written?.completeExceptionally(IOException("the camera refused its Wi-Fi on ($status)"))
+            }
+        }
+        val g = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
+            ?: throw IOException("the camera's Bluetooth could not be opened")
+        gatt = g
+        try {
+            withTimeout(15_000) { waits.connected.await() }
+            g.discoverServices()
+            withTimeout(15_000) { waits.discovered.await() }
+            val wlan = g.getService(WLAN) ?: throw IOException("the camera has no Wi-Fi control service")
+            suspend fun read(uuid: UUID): String {
+                val c = wlan.getCharacteristic(uuid) ?: throw IOException("the camera lacks $uuid")
+                val wait = CompletableDeferred<ByteArray>().also { waits.read = it }
+                if (!g.readCharacteristic(c)) throw IOException("the camera's $uuid was not read")
+                // UTF-8, padded with NULs at its end.
+                return withTimeout(10_000) { wait.await() }.toString(Charsets.UTF_8).trimEnd('\u0000')
+            }
+            val type = wlan.getCharacteristic(NETWORK_TYPE) ?: throw IOException("the camera lacks its network type")
+            val wait = CompletableDeferred<Unit>().also { waits.written = it }
+            val started = g.writeCharacteristic(type, byteArrayOf(ACCESS_POINT), BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+            if (started != BluetoothGatt.GATT_SUCCESS) throw IOException("the camera's Wi-Fi was not asked on ($started)")
+            withTimeout(10_000) { wait.await() }
+            return CameraWlan(read(SSID), read(PASSPHRASE))
+        } catch (e: Exception) {
+            close()
+            throw e
+        }
+    }
+
+    /** The Bluetooth link let go. Nothing is written to the camera. */
+    fun close() {
+        gatt?.let { runCatching { it.disconnect() }; runCatching { it.close() } }
+        gatt = null
+    }
+}
