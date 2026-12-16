@@ -43,11 +43,21 @@ camera is taken from the paired devices, with no scan, so no location
 is asked, as the user wanted. Typing the name and password stays, for
 a camera not paired.
 
-## Not yet tried
+## Two cameras paired
 
-Written while the camera was off: none of it has met a GR IV. To try
-with the camera on and GR WORLD stopped: that the write is taken
-(`onCharacteristicWrite` success), that the access point comes up, that
-the SSID and passphrase read are the camera's (§773's `/v1/props`
-gives the same), and that the access point stays while the app is
-joined, and when the Bluetooth link closes.
+The phone was paired with two GR cameras, the user's GR IV Monochrome
+(`GR_ME05ABF`) and another (`GR_D42163`); the first try took the first
+of the list, the other one, and timed out. Where several are paired the
+screen now lists them to choose from, and keeps the choice.
+
+## On the phone
+
+The GR IV Monochrome 1.11 on, GR WORLD stopped, the app's button: the
+write was taken, the network name and password read, the network
+joined without Android asking again, and the camera read, in 9 s from
+the press. The camera closed the Bluetooth link soon after, and its
+Wi-Fi stayed: thirty seconds on, its thumbnails loaded and `/v1/ping`
+answered. Three photos (about 100 MB) imported with the screen turned
+off as the batch began, the phone asleep throughout: all written in
+11 s (§774's wake and Wi-Fi locks). The test copies were deleted after;
+the user's imports were left as they were.

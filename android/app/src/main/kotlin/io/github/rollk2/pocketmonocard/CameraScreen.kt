@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -108,14 +109,24 @@ fun CameraScreen(onBack: () -> Unit) {
     // read from it, then joined (§776).
     var waking by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    // Several GR cameras may be paired (a GR III beside the GR IV): the
+    // one chosen is kept.
+    var cameraName by remember { mutableStateOf(cameraPrefs(context).getString("camera", null)) }
+    var pairedNames by remember { mutableStateOf<List<String>>(emptyList()) }
     val wake = {
         val cameras = CameraBle.paired(app)
+        pairedNames = cameras.mapNotNull { it.name }
+        val device = cameras.firstOrNull { it.name == cameraName } ?: cameras.singleOrNull()
         if (cameras.isEmpty()) {
             waking = "No GR camera is paired with the phone, or Bluetooth is off. Pair it once (GR WORLD does), then try again."
+        } else if (device == null) {
+            waking = "Several GR cameras are paired with the phone: choose one."
         } else {
-            waking = "Turning on the Wi-Fi of ${cameras.first().name}…"
+            cameraName = device.name
+            cameraPrefs(context).edit().putString("camera", device.name).apply()
+            waking = "Turning on the Wi-Fi of ${device.name}…"
             scope.launch {
-                waking = runCatching { CameraBle.wake(app, cameras.first()) }.fold(
+                waking = runCatching { CameraBle.wake(app, device) }.fold(
                     { wlan ->
                         ssid = wlan.ssid
                         password = wlan.password
@@ -232,6 +243,21 @@ fun CameraScreen(onBack: () -> Unit) {
                     modifier = Modifier.padding(top = 8.dp),
                 ) { Text("Turn on the camera's Wi-Fi and connect") }
                 waking?.let { Text(it, color = Color.LightGray, style = MaterialTheme.typography.bodySmall) }
+                if (pairedNames.size > 1) {
+                    Row {
+                        pairedNames.forEach { name ->
+                            FilterChip(
+                                selected = name == cameraName,
+                                onClick = {
+                                    cameraName = name
+                                    cameraPrefs(context).edit().putString("camera", name).apply()
+                                },
+                                label = { Text(name) },
+                                modifier = Modifier.padding(end = 6.dp),
+                            )
+                        }
+                    }
+                }
                 Text(
                     "Or, the camera's Wi-Fi already on, its network name and password typed:",
                     Modifier.padding(top = 12.dp),
