@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -132,8 +133,34 @@ fun Editor(model: EditorModel) {
     LaunchedEffect(imports.finished) { if (imports.finished > 0) model.loadGallery() }
     BackHandler(enabled = about || settings || camera) { about = false; settings = false; camera = false }
     BackHandler(enabled = !about && !settings && !camera && !state.inGallery) { model.toGallery() }
+    var pairNow by remember { mutableStateOf(false) }
+    // The first open with no GR camera paired: pairing offered once (§5034).
+    // Without the nearby devices leave the phone's pairings cannot be read:
+    // asked then all the same, the user saying whether it is paired.
+    var offerPairing by remember {
+        mutableStateOf(
+            !cameraPrefs(app).getBoolean("offered", false) &&
+                runCatching { CameraBle.paired(app).isEmpty() }.getOrDefault(true) &&
+                !cameraPrefs(app).getBoolean("by_hand", false),
+        )
+    }
+    if (offerPairing) {
+        val done = { offerPairing = false; cameraPrefs(app).edit().putBoolean("offered", true).apply() }
+        AlertDialog(
+            onDismissRequest = done,
+            title = { Text("Pair your GR camera") },
+            text = { Text("Monocard Pocket imports from a RICOH GR over its Wi-Fi. Pair the camera once; then Camera wakes it and connects on its own. If it is paired with this phone already, there is nothing to do.") },
+            confirmButton = { TextButton(onClick = { done(); pairNow = true; settings = true }) { Text("Pair now") } },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = done) { Text("Already paired") }
+                    TextButton(onClick = done) { Text("Later") }
+                }
+            },
+        )
+    }
     if (camera) {
-        CameraScreen(onBack = { camera = false })
+        CameraScreen(onBack = { camera = false }, onSettings = { camera = false; pairNow = true; settings = true })
         return
     }
     if (about) {
@@ -141,7 +168,7 @@ fun Editor(model: EditorModel) {
         return
     }
     if (settings) {
-        Settings(onBack = { settings = false })
+        Settings(onBack = { settings = false; pairNow = false }, pairNow = pairNow)
         return
     }
     state.choosing?.takeIf { state.trash == null }?.let { entry ->
@@ -163,6 +190,16 @@ fun Editor(model: EditorModel) {
                 TextButton(onClick = { pick.launch(RAW_TYPES) }) { Text("Files") }
             }
             Note(state, model)
+            // A batch importing while the app does something else, or
+            // after the camera screen was left: shown, and a tap goes back.
+            if (imports.running) {
+                Text(
+                    "Importing ${minOf(imports.done + 1, imports.total)} of ${imports.total} from the camera · tap to see",
+                    Modifier.fillMaxWidth().clickable { camera = true }.padding(horizontal = 16.dp, vertical = 6.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             when {
                 state.entries.isNotEmpty() ->
                     GalleryGrid(state.entries, state.edited, app, onOpen = model::openEntry, onDelete = model::askTrash)

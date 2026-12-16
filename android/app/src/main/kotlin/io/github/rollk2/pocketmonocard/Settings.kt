@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -40,7 +42,7 @@ import androidx.compose.ui.unit.dp
 /** Two destinations, Imports and Exports, each a volume, a root and a
  *  folder; saved as they change. */
 @Composable
-fun Settings(onBack: () -> Unit) {
+fun Settings(onBack: () -> Unit, pairNow: Boolean = false) {
     val context = LocalContext.current
     val volumes = remember { Destinations.volumes(context) }
     Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
@@ -49,6 +51,7 @@ fun Settings(onBack: () -> Unit) {
             Text("Settings", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = Color.LightGray)
         }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+            CameraSettings(pairNow)
             DestinationEditor(
                 "Imports",
                 "Where raws imported from the camera go.",
@@ -157,5 +160,60 @@ private fun LedgerFile() {
         TextButton(onClick = { load.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }) { Text("Read a file") }
     }
     said?.let { Text(it, color = Color.LightGray, style = MaterialTheme.typography.bodySmall) }
+}
+
+/** The camera the app connects to (§5034): the GR cameras paired with the
+ *  phone, the one chosen kept; a camera paired from here; and, for one
+ *  that is not, its network typed by hand. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CameraSettings(pairNow: Boolean) {
+    val context = LocalContext.current
+    val app = context.applicationContext
+    val prefs = cameraPrefs(context)
+    fun pairedNames() = runCatching { CameraBle.paired(app).mapNotNull { it.name } }.getOrDefault(emptyList())
+    var paired by remember { mutableStateOf(pairedNames()) }
+    var chosen by remember { mutableStateOf(prefs.getString("camera", null)) }
+    Text("Camera", style = MaterialTheme.typography.titleMedium, color = Color.White)
+    Text(
+        if (paired.isEmpty()) "No GR camera is paired with this phone yet."
+        else "Camera, in the gallery, wakes and connects to this one:",
+        color = Color.Gray,
+        style = MaterialTheme.typography.bodySmall,
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        paired.forEach { name ->
+            FilterChip(
+                selected = name == chosen || (chosen == null && paired.size == 1),
+                onClick = { chosen = name; prefs.edit().putString("camera", name).apply() },
+                label = { Text(name) },
+            )
+        }
+    }
+    PairCamera(onPaired = { paired = pairedNames() }, startOpen = pairNow)
+    var byHand by remember { mutableStateOf(prefs.getBoolean("by_hand", false)) }
+    var ssid by remember { mutableStateOf(prefs.getString("ssid", "") ?: "") }
+    var password by remember { mutableStateOf(prefs.getString("password", "") ?: "") }
+    TextButton(onClick = { byHand = !byHand; prefs.edit().putBoolean("by_hand", byHand).apply() }) {
+        Text(if (byHand) "Stop using a network typed by hand" else "A camera not paired: type its network")
+    }
+    if (byHand) {
+        OutlinedTextField(
+            ssid,
+            { ssid = it.trim(); prefs.edit().putString("ssid", ssid).apply() },
+            label = { Text("Network name") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            password,
+            { password = it; prefs.edit().putString("password", password).apply() },
+            label = { Text("Password") },
+            singleLine = true,
+            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    Spacer(Modifier.height(8.dp))
 }
 

@@ -64,7 +64,7 @@ import kotlinx.coroutines.withContext
 
 /** The camera's network name and password, kept in the app alone (out of
  *  its backups) so they are typed once. */
-private fun cameraPrefs(context: Context) = context.getSharedPreferences("camera", Context.MODE_PRIVATE)
+internal fun cameraPrefs(context: Context) = context.getSharedPreferences("camera", Context.MODE_PRIVATE)
 
 private val thumbs = LruCache<String, Bitmap>(200)
 private val reading = Semaphore(2)
@@ -74,7 +74,7 @@ private fun CameraPhoto.id() = "$store/$dir/$file"
 private const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
 
 @Composable
-fun CameraScreen(onBack: () -> Unit) {
+fun CameraScreen(onBack: () -> Unit, onSettings: () -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext
     val link by CameraLink.state.collectAsState()
@@ -111,20 +111,30 @@ fun CameraScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     // Several GR cameras may be paired (a GR III beside the GR IV): the
     // one chosen is kept.
-    var cameraName by remember { mutableStateOf(cameraPrefs(context).getString("camera", null)) }
-    var pairedNames by remember { mutableStateOf<List<String>>(emptyList()) }
+    // Not paired, nothing to connect to: said, with the way to Settings.
+    var unpaired by remember { mutableStateOf(false) }
+    // Several GR cameras paired and none chosen yet: asked once, kept.
+    var choices by remember { mutableStateOf<List<String>>(emptyList()) }
     val wake = {
+        val chosenName = cameraPrefs(context).getString("camera", null)
         val cameras = CameraBle.paired(app)
-        pairedNames = cameras.mapNotNull { it.name }
-        val device = cameras.firstOrNull { it.name == cameraName } ?: cameras.singleOrNull()
-        if (cameras.isEmpty()) {
-            waking = "No GR camera is paired with the phone, or Bluetooth is off. Pair it once (GR WORLD does), then try again."
+        val device = cameras.firstOrNull { it.name == chosenName } ?: cameras.singleOrNull()
+        choices = if (device == null && cameras.size > 1) cameras.mapNotNull { it.name } else emptyList()
+        val typed = cameraPrefs(context).getBoolean("by_hand", false)
+        if (device == null && typed) {
+            // A camera not paired, its network typed in Settings.
+            waking = null
+            joinWithLeave()
+        } else if (device == null && choices.isNotEmpty()) {
+            unpaired = false
+            waking = null
         } else if (device == null) {
-            waking = "Several GR cameras are paired with the phone: choose one."
+            unpaired = true
+            waking = null
         } else {
-            cameraName = device.name
+            unpaired = false
             cameraPrefs(context).edit().putString("camera", device.name).apply()
-            waking = "Turning on the Wi-Fi of ${device.name}…"
+            waking = "Waking ${device.name}…"
             scope.launch {
                 waking = runCatching {
                     CameraBle.wake(app, device)
@@ -135,13 +145,25 @@ fun CameraScreen(onBack: () -> Unit) {
                         joinWithLeave()
                         null
                     },
-                    { "The camera's Wi-Fi was not turned on: ${it.message}. Is the camera on, and GR WORLD stopped?" },
+                    { "Could not wake ${device.name}: ${it.message}" },
                 )
             }
         }
     }
     val bluetooth = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) wake() else waking = "Monocard Pocket needs leave to reach the paired camera (nearby devices)"
+        if (granted) wake() else waking = "Could not wake the camera: Monocard Pocket needs leave to reach nearby devices"
+    }
+    val connect = {
+        if (ContextCompat.checkSelfPermission(app, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) {
+            wake()
+        } else {
+            bluetooth.launch(Manifest.permission.BLUETOOTH_CONNECT)
+        }
+    }
+    // Opened, the screen connects at once, the camera on or off (§5034);
+    // already on its network (a batch running), it reads it again.
+    LaunchedEffect(Unit) {
+        if (CameraLink.state.value !is CameraLink.State.On && CameraLink.state.value !is CameraLink.State.Asking) connect()
     }
 
     // The network let go when the screen is, unless a batch still runs:
@@ -164,7 +186,7 @@ fun CameraScreen(onBack: () -> Unit) {
     var reads by remember { mutableStateOf(0) }
     LaunchedEffect(link, reads) {
         if (link !is CameraLink.State.On) return@LaunchedEffect
-        listing = "Reading the camera"
+        listing = "Reading its photos…"
         val read = withContext(Dispatchers.IO) {
             runCatching {
                 // Just joined, the camera's server may not answer yet:
@@ -215,70 +237,49 @@ fun CameraScreen(onBack: () -> Unit) {
             }
         }
         if (link !is CameraLink.State.On) {
-            Column(Modifier.padding(16.dp)) {
-                Text(
-                    "The camera, on or off, paired with the phone (GR WORLD pairs it once): it is started, " +
-                        "its Wi-Fi turned on and joined. Nothing to type. No location is needed.",
-                    color = Color.Gray,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Button(
-                    onClick = {
-                        if (ContextCompat.checkSelfPermission(app, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) {
-                            wake()
-                        } else {
-                            bluetooth.launch(Manifest.permission.BLUETOOTH_CONNECT)
-                        }
-                    },
-                    enabled = waking?.endsWith("…") != true && link !is CameraLink.State.Asking,
-                    modifier = Modifier.padding(top = 12.dp).fillMaxWidth(),
-                ) { Text(if (link is CameraLink.State.Asking) "Joining the camera's Wi-Fi…" else "Connect to the camera") }
-                waking?.let { Text(it, color = Color.LightGray, style = MaterialTheme.typography.bodySmall) }
-                if (pairedNames.size > 1) {
-                    Row {
-                        pairedNames.forEach { name ->
-                            FilterChip(
-                                selected = name == cameraName,
+            Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                val failed = (link as? CameraLink.State.Failed)?.why ?: waking?.takeIf { it.startsWith("Could not") }
+                when {
+                    choices.isNotEmpty() -> {
+                        Text("Which camera?", color = Color.White)
+                        choices.forEach { name ->
+                            Button(
                                 onClick = {
-                                    cameraName = name
                                     cameraPrefs(context).edit().putString("camera", name).apply()
+                                    choices = emptyList()
+                                    connect()
                                 },
-                                label = { Text(name) },
-                                modifier = Modifier.padding(end = 6.dp),
-                            )
+                                modifier = Modifier.padding(top = 8.dp).fillMaxWidth(),
+                            ) { Text(name) }
                         }
                     }
-                }
-                (link as? CameraLink.State.Failed)?.let { Text(it.why, color = Color(0xFFE57373)) }
-                PairCamera(onPaired = { pairedNames = CameraBle.paired(app).mapNotNull { it.name } })
-                // By hand, for a camera not paired: out of the way (§5032).
-                var byHand by remember { mutableStateOf(false) }
-                TextButton(onClick = { byHand = !byHand }, modifier = Modifier.padding(top = 12.dp)) {
-                    Text(if (byHand) "Hide the network typed by hand" else "Type the network by hand")
-                }
-                if (byHand) {
-                    OutlinedTextField(ssid, { ssid = it.trim() }, label = { Text("Network name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(
-                        password,
-                        { password = it },
-                        label = { Text("Password") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    TextButton(
-                        onClick = { joinWithLeave() },
-                        enabled = ssid.isNotEmpty() && link !is CameraLink.State.Asking,
-                    ) { Text("Connect with this network") }
-                }
-                if (remember { CameraLink.grWorldInstalled(app) }) {
-                    Text(
-                        "GR WORLD takes the camera's Wi-Fi back while it runs: force it to stop first.",
-                        Modifier.padding(top = 8.dp),
-                        color = Color.Gray,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+                    unpaired -> {
+                        Text("No camera is paired with this phone yet.", color = Color.White)
+                        Button(onClick = onSettings, modifier = Modifier.padding(top = 16.dp)) { Text("Pair a camera in Settings") }
+                    }
+                    failed != null -> {
+                        Text(failed, color = Color(0xFFE57373))
+                        if (remember { CameraLink.grWorldInstalled(app) }) {
+                            Text(
+                                "If GR WORLD is open, force it to stop: it takes the camera's Wi-Fi back.",
+                                Modifier.padding(top = 8.dp),
+                                color = Color.Gray,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        Button(onClick = { connect() }, modifier = Modifier.padding(top = 16.dp)) { Text("Try again") }
+                    }
+                    else -> {
+                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 16.dp))
+                        Text(
+                            when {
+                                link is CameraLink.State.Asking -> "Joining the camera's Wi-Fi…"
+                                waking != null -> waking!!
+                                else -> "Connecting…"
+                            },
+                            color = Color.White,
+                        )
+                    }
                 }
             }
             return@Column
@@ -382,11 +383,11 @@ private fun CameraTile(p: CameraPhoto, chosen: Boolean, imported: Boolean, onTap
  *  camera in its pairing mode is found nearby, chosen, and paired with
  *  Android's own code, confirmed on the phone and on the camera. */
 @Composable
-private fun PairCamera(onPaired: () -> Unit) {
+internal fun PairCamera(onPaired: () -> Unit, startOpen: Boolean = false) {
     val context = LocalContext.current
     val app = context.applicationContext
     val scope = rememberCoroutineScope()
-    var open by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(startOpen) }
     var said by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val found = remember { mutableStateListOf<android.bluetooth.BluetoothDevice>() }
@@ -429,7 +430,7 @@ private fun PairCamera(onPaired: () -> Unit) {
                 said = "Pairing ${d.name}: confirm the code on the phone and on the camera…"
                 scope.launch {
                     said = runCatching { CameraBle.pair(app, d) }.fold(
-                        { onPaired(); "${d.name} is paired: connect to it above." },
+                        { onPaired(); "${d.name} is paired: Camera, in the gallery, now connects to it." },
                         { "${d.name} was not paired: ${it.message}" },
                     )
                     busy = false
