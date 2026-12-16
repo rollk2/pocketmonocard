@@ -250,6 +250,7 @@ fun CameraScreen(onBack: () -> Unit) {
                     }
                 }
                 (link as? CameraLink.State.Failed)?.let { Text(it.why, color = Color(0xFFE57373)) }
+                PairCamera(onPaired = { pairedNames = CameraBle.paired(app).mapNotNull { it.name } })
                 // By hand, for a camera not paired: out of the way (§5032).
                 var byHand by remember { mutableStateOf(false) }
                 TextButton(onClick = { byHand = !byHand }, modifier = Modifier.padding(top = 12.dp)) {
@@ -376,3 +377,67 @@ private fun CameraTile(p: CameraPhoto, chosen: Boolean, imported: Boolean, onTap
         }
     }
 }
+
+/** A camera paired from the app, as GR WORLD pairs it (§5033): the
+ *  camera in its pairing mode is found nearby, chosen, and paired with
+ *  Android's own code, confirmed on the phone and on the camera. */
+@Composable
+private fun PairCamera(onPaired: () -> Unit) {
+    val context = LocalContext.current
+    val app = context.applicationContext
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+    var said by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val found = remember { mutableStateListOf<android.bluetooth.BluetoothDevice>() }
+    var scanning by remember { mutableStateOf<android.bluetooth.le.ScanCallback?>(null) }
+    DisposableEffect(Unit) { onDispose { CameraBle.stopScan(app, scanning) } }
+    val start = {
+        found.clear()
+        said = "Looking for cameras nearby…"
+        scanning = runCatching {
+            CameraBle.scan(app) { d -> if (found.none { it.address == d.address }) found += d }
+        }.getOrElse { said = "Cannot look for cameras: ${it.message}"; null }
+    }
+    val leave = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        if (granted.values.all { it }) start() else said = "Monocard Pocket needs leave to find nearby devices"
+    }
+    TextButton(onClick = { open = !open; if (!open) { CameraBle.stopScan(app, scanning); scanning = null } }, modifier = Modifier.padding(top = 8.dp)) {
+        Text(if (open) "Hide pairing" else "Pair a camera")
+    }
+    if (!open) return
+    Text(
+        "On the camera, open its pairing with a smartphone (its Bluetooth menu), then look for it here. " +
+            "The same code shows on both screens: Execute Pairing on the camera, and pair on the phone. " +
+            "No location is needed.",
+        color = Color.Gray,
+        style = MaterialTheme.typography.bodySmall,
+    )
+    TextButton(
+        onClick = {
+            val wanted = arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+            if (wanted.all { ContextCompat.checkSelfPermission(app, it) == PackageManager.PERMISSION_GRANTED }) start() else leave.launch(wanted)
+        },
+        enabled = !busy,
+    ) { Text("Look for cameras") }
+    found.forEach { d ->
+        TextButton(
+            onClick = {
+                CameraBle.stopScan(app, scanning)
+                scanning = null
+                busy = true
+                said = "Pairing ${d.name}: confirm the code on the phone and on the camera…"
+                scope.launch {
+                    said = runCatching { CameraBle.pair(app, d) }.fold(
+                        { onPaired(); "${d.name} is paired: connect to it above." },
+                        { "${d.name} was not paired: ${it.message}" },
+                    )
+                    busy = false
+                }
+            },
+            enabled = !busy,
+        ) { Text("Pair ${d.name}") }
+    }
+    said?.let { Text(it, color = Color.LightGray, style = MaterialTheme.typography.bodySmall) }
+}
+

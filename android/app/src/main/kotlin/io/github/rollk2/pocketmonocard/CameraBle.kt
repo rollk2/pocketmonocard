@@ -15,6 +15,12 @@ import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.content.IntentFilter
+import android.content.Intent
+import android.content.BroadcastReceiver
+import android.bluetooth.le.ScanSettings
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanCallback
 import android.content.Context
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
@@ -157,6 +163,99 @@ object CameraBle {
         } catch (e: Exception) {
             close()
             throw e
+        }
+    }
+
+    private val CONTROL = UUID.fromString("0F291746-0C80-4726-87A7-3C501FD3B4B6")
+    private val PAIRED_NAME = UUID.fromString("FE3A32F8-A189-42DE-A391-BC81AE4DAA76")
+
+    /** GR cameras advertising nearby, each told to `found` once, until
+     *  the scan returned is stopped. A camera in its pairing mode is
+     *  among them; no location is asked (§5033). */
+    fun scan(context: Context, found: (BluetoothDevice) -> Unit): ScanCallback? {
+        val scanner = context.getSystemService(BluetoothManager::class.java)?.adapter?.bluetoothLeScanner ?: return null
+        val seen = HashSet<String>()
+        val callback = object : ScanCallback() {
+            override fun onScanResult(type: Int, result: ScanResult) {
+                val d = result.device
+                val name = result.scanRecord?.deviceName ?: d.name ?: return
+                if (name.startsWith("GR_") && seen.add(d.address)) found(d)
+            }
+        }
+        scanner.startScan(null, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), callback)
+        return callback
+    }
+
+    fun stopScan(context: Context, callback: ScanCallback?) {
+        callback ?: return
+        runCatching { context.getSystemService(BluetoothManager::class.java)?.adapter?.bluetoothLeScanner?.stopScan(callback) }
+    }
+
+    /** `device`, a camera in its pairing mode, paired with the phone as
+     *  GR WORLD pairs it (§5033): a link, Android's own pairing (the
+     *  same code on both screens, confirmed on each), then the phone's
+     *  name written to the camera's paired device name, which the camera
+     *  shows. Nothing else is written. */
+    suspend fun pair(context: Context, device: BluetoothDevice) {
+        close()
+        val bonded = CompletableDeferred<Unit>()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) {
+                val d = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+                if (d?.address != device.address) return
+                when (intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR)) {
+                    BluetoothDevice.BOND_BONDED -> bonded.complete(Unit)
+                    BluetoothDevice.BOND_NONE -> bonded.completeExceptionally(IOException("the pairing was refused or ran out of time"))
+                }
+            }
+        }
+        androidx.core.content.ContextCompat.registerReceiver(
+            context, receiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED),
+            androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
+        )
+        try {
+            val waits = Waits()
+            val callback = object : BluetoothGattCallback() {
+                override fun onConnectionStateChange(g: BluetoothGatt, status: Int, state: Int) {
+                    if (state == BluetoothProfile.STATE_CONNECTED) waits.connected.complete(Unit)
+                    else {
+                        val e = IOException("the camera's Bluetooth closed ($status)")
+                        waits.connected.completeExceptionally(e)
+                        waits.discovered.completeExceptionally(e)
+                        waits.written?.completeExceptionally(e)
+                    }
+                }
+                override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
+                    if (status == BluetoothGatt.GATT_SUCCESS) waits.discovered.complete(Unit)
+                    else waits.discovered.completeExceptionally(IOException("the camera's services were not read ($status)"))
+                }
+                override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) {
+                    if (status == BluetoothGatt.GATT_SUCCESS) waits.written?.complete(Unit)
+                    else waits.written?.completeExceptionally(IOException("the camera refused the phone's name ($status)"))
+                }
+            }
+            val g = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
+                ?: throw IOException("the camera's Bluetooth could not be opened")
+            gatt = g
+            withTimeout(20_000) { waits.connected.await() }
+            if (device.bondState != BluetoothDevice.BOND_BONDED) {
+                if (!device.createBond()) throw IOException("Android would not pair with the camera")
+                // The user compares the code on both screens and confirms.
+                withTimeout(120_000) { bonded.await() }
+            }
+            g.discoverServices()
+            withTimeout(20_000) { waits.discovered.await() }
+            val name = g.getService(CONTROL)?.getCharacteristic(PAIRED_NAME)
+            if (name != null) {
+                val wait = CompletableDeferred<Unit>().also { waits.written = it }
+                val model = android.os.Build.MODEL.take(20).toByteArray(Charsets.UTF_8)
+                if (g.writeCharacteristic(name, model, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == BluetoothGatt.GATT_SUCCESS) {
+                    runCatching { withTimeout(10_000) { wait.await() } }
+                }
+            }
+        } finally {
+            runCatching { context.unregisterReceiver(receiver) }
+            close()
         }
     }
 

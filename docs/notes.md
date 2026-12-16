@@ -797,3 +797,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§5030. The camera off stays off](notes/5030-the-camera-off-stays-off.md) (2026-12-16)
 - [§5031. The camera woken as GR WORLD wakes it](notes/5031-the-camera-woken-as-gr-world-wakes-it.md) (2026-12-16)
 - [§5032. Nothing to type](notes/5032-nothing-to-type.md) (2026-12-16)
+- [§5033. Paired from the app](notes/5033-paired-from-the-app.md) (2026-12-16)

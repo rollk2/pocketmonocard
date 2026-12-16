@@ -382,8 +382,9 @@ A GR IV HDF client reported much heat in long live view. (reported) [P4]
 - Bluetooth: any write, but for two the user decided for the Android app (notes §5025,
   §5031): the WLAN network type set to 1, the camera's access point on; and, where it reads
   2 (BLE startup, the camera off), the operation mode set to 1, playback, which starts the
-  camera as GR WORLD does. The camera's power was written 1 in a test, with the user's leave,
-  and does not turn a GR IV on (notes §5030).
+  camera as GR WORLD does; and, as the app pairs the camera, the phone's model to the paired
+  device name, as GR WORLD writes it (notes §5033). The camera's power was written 1 in a
+  test, with the user's leave, and does not turn a GR IV on (notes §5030).
 
 ## License and risk
 

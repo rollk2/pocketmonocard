@@ -18,6 +18,11 @@
     <!-- The camera paired with the phone (GR WORLD's pairing serves), its
          Wi-Fi turned on over Bluetooth (§5025). No scan: no location. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- A camera in its pairing mode found nearby, to pair it from the app
+         (§5033): never used for location, so no location is asked. -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation" />
     <!-- The batch held awake with the screen off: the CPU and the Wi-Fi. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- GR WORLD looked for, to say it holds the camera's Wi-Fi (§5026). -->
