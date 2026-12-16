@@ -16,29 +16,39 @@ If you select more than one photo, a key or a menu item acts on all of them. **C
 
 Marks are kept in the `.mcd` file of the photo, with your edit. All [versions](presets-and-history.md#versions) of a photo share them. To find photos by their marks, use the [filter bar](library.md#the-filter-bar).
 
-## The Cull tab
+## The photo bar
 
-Click **Cull** above the photo, or press **C** in the grid. In the Develop tab with a monochrome photo open, **C** shows the clip map. Click **Cull** there.
+A bar is under the photo in the Loupe, and under the grid in the Library. From left to right:
 
-![The Cull tab with a photo of sheets on a line](images/cull.webp "The Cull tab")
-
-The panel has these rows under CULLING:
-
-![The CULLING section](images/cull-panel.webp "CULLING, enlarged")
-
-| Row | What it does |
+| Mark | What a click does |
 | --- | --- |
-| **Picture** | **Camera JPEG** shows the camera's picture, which opens fast. **Developed** shows your edit |
-| **Turn** | Turns the photo: **Left** or **Right** |
-| **Show** | The filter bar |
-| **Compare** | Shows **1**, **2**, or **4** photos. It is available with **Camera JPEG** |
-| **Move on after a rating, flag or label** | Goes to the next photo after each mark. It is off at first |
-| **Move N rejects...** | Moves the rejects of the folder |
-| **Delete selection...** | Deletes the selected photos |
-| **Delete rejects folder...** | Deletes the photos in the `rejects` folder |
-| **Develop** | Goes to the Develop tab |
+| Flag, cross | Picks or rejects the photo. A click on the one that is lit clears the flag |
+| Five stars | Sets the stars. A click on the last lit star clears them |
+| Four dots | Sets the red, yellow, green, or blue label. A click on the lit one clears it |
+| Two arrows | Turns the photo left or right |
+| Crop | Opens the [Crop](crop-and-retouch.md) tab. In the Loupe only |
+| Picture | Turns the cull view on or off |
+| Bin | A menu: **Move N rejects...**, **Move back**, **Delete selection...**, **Delete rejects folder...**, and the rejects of an archive |
 
-METADATA is below CULLING, with the title, the caption, the keywords, and the capture data.
+A click acts on all the selected photos, as the keys do. In the Loupe, the zoom and **Fit** are at the right of the bar.
+
+## The cull view
+
+The cull view shows the camera's JPEG, which opens fast. It is a view, not a tab. To turn it on, click the picture mark in the photo bar, choose **View** > **Cull view**, or press **C** in the grid. In the Develop tab with a monochrome photo open, **C** shows the clip map: use the mark or the menu there. To leave the view, click a tab, or press **Enter**, **D**, or **Esc**.
+
+![The cull view with a photo of sheets on a line](images/cull.webp "The cull view")
+
+The cull view has no panel of its own. Its commands are in these places:
+
+| Command | Where |
+| --- | --- |
+| **Camera JPEG** or **Developed** picture | The **View** menu, in the top bar |
+| Compare **1**, **2**, or **4** photos | **1 up**, **2 up**, **4 up** in the top bar, or **V** |
+| **Move on after a rating, flag or label** | The **View** menu. It is off at first |
+| Turn, rejects, and delete | The photo bar |
+| The filter | The **Filter** tab of the left pane |
+| Title and keywords | The **Metadata** tab of the left pane |
+
 
 ### Look closer
 

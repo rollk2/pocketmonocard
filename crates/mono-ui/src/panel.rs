@@ -1,4 +1,4 @@
-//! The six panels and a mask's own, as a table: every control with its
+//! The panels and a mask's own, as a table: every control with its
 //! words, its range, and the functions that read and write its field.
 //! The window shows [`rows`] and hands a move back by the control's id;
 //! the history's words, a panel's reset, and whether the develop must run
@@ -90,15 +90,24 @@ const FILTER: &str = "basic.filter";
 const DEBLOCK: &str = "denoise.deblock";
 
 /// The panels' names in pipeline order.
-pub const NAMES: [&str; 7] = [
+pub const NAMES: [&str; 8] = [
     "mono-look",
     "mono-basic",
     "mono-film",
+    "mono-print",
     "mono-light",
     "mono-detail",
-    "mono-highlights",
     "mono-finish",
+    "mono-advanced",
 ];
+
+/// The views' switches, which change the screen and not the photo: rows
+/// of [`PANELS`] for [`set`] and the keys, and of no panel on show. The
+/// window has them in its View menu.
+pub const VIEW: &str = "mono-view";
+
+/// The film curves of the FILM panel: looks, picked there and not in LOOK.
+pub const FILM_CURVE: &str = "film.curve";
 
 fn always<T>(_: &T) -> bool {
     true
@@ -337,66 +346,7 @@ pub static PANELS: LazyLock<Vec<Panel>> = LazyLock::new(|| {
         E(signed!("basic.blacks", "Blacks", basic.blacks)),
         E(signed!("basic.midtones", "Midtones", basic.midtones)),
         E(signed!("basic.whites", "Whites", highlights.shoulder)),
-        E(control(
-            "display.transform",
-            "Display transform",
-            Kind::Choice {
-                options: &["Sigmoid", "AgX"],
-                get: |e: &MonoEdit| index(&TRANSFORMS, &e.display.transform),
-                set: |e, i| e.display.transform = TRANSFORMS[i.min(1)],
-            },
-        )
-        // A film's print stands in for the transform.
-        .when(no_film)),
-        E(fold("display", "Transform")),
-        E(slider!(
-            "display.contrast",
-            "Contrast",
-            0.5..=3.0,
-            0.05,
-            2,
-            "",
-            MonoEdit,
-            display.contrast
-        )
-        .under("display")
-        .when(no_film)),
-        E(share!(
-            "display.shoulder",
-            "Shoulder",
-            0.0..=1.0,
-            MonoEdit,
-            display.shoulder
-        )
-        .under("display")
-        .when(no_film)),
-        E(
-            share!("display.toe", "Toe", 0.0..=1.0, MonoEdit, display.toe)
-                .under("display")
-                .when(no_film),
-        ),
-        E(share!(
-            "display.white",
-            "White ceiling",
-            0.5..=1.0,
-            MonoEdit,
-            display.white_ceiling
-        )
-        .under("display")
-        .when(no_film)),
-        E(slider!(
-            "display.black",
-            "Black floor",
-            0.0..=0.1,
-            0.001,
-            3,
-            "",
-            MonoEdit,
-            display.black_floor
-        )
-        .under("display")
-        .when(no_film)),
-        E(heading("curve-title", "Curve")),
+        E(fold("curve-fold", "Curve")),
     ];
     // The edit's presets start with Original: the curve the look gave,
     // the camera mode's on a frame that started from it.
@@ -427,7 +377,7 @@ pub static PANELS: LazyLock<Vec<Panel>> = LazyLock::new(|| {
             "curve.in-white",
             "curve.out-black",
             "curve.out-white",
-            "",
+            "curve-fold",
             "levels"
         )
         .into_iter()
@@ -489,30 +439,6 @@ pub static PANELS: LazyLock<Vec<Panel>> = LazyLock::new(|| {
             tone_eq.mask_exposure
         )
         .under("guide")),
-        V(control(
-            "view.zones",
-            "Zone view (Z)",
-            Kind::Toggle {
-                get: |s: &MonoUiState| s.zone_view,
-                set: |s, on| s.zone_view = on,
-            },
-        )),
-        V(control(
-            "view.zone-count",
-            "Zones",
-            Kind::Slider(Slider {
-                min: 5.0,
-                max: ZONE_COUNT as f32,
-                step: 1.0,
-                scale: 1.0,
-                places: 0,
-                unit: "",
-                get: |s: &MonoUiState| s.zone_count as f32,
-                set: |s, v| s.zone_count = (v.round() as u32).clamp(5, ZONE_COUNT),
-            }),
-        )
-        .when(|s| s.zone_view)),
-        V(button("masks", "Masks")),
     ]);
     let denoising: fn(&MonoEdit) -> bool = |e| e.denoise.mode != DenoiseMode::Off;
     let tuned: fn(&MonoEdit) -> bool =
@@ -532,30 +458,6 @@ pub static PANELS: LazyLock<Vec<Panel>> = LazyLock::new(|| {
         E(hundred!("denoise.detail", "Detail", denoise.detail).when(tuned)),
         E(hundred!("denoise.shadows", "Shadows", denoise.shadows).when(tuned)),
         E(hundred!("denoise.grain", "Keep sensor grain", denoise.keep_grain).when(denoising)),
-        E(control(
-            "denoise.raw-auto",
-            "Raw threshold from the profile",
-            Kind::Toggle {
-                get: |e: &MonoEdit| e.denoise.raw_threshold.is_none(),
-                set: |e, on| e.denoise.raw_threshold = if on { None } else { Some(0.0) },
-            },
-        )),
-        E(control(
-            "denoise.raw",
-            "Raw threshold",
-            Kind::Slider(Slider {
-                min: 0.0,
-                max: 100.0,
-                step: 1.0,
-                scale: 1.0,
-                places: 0,
-                unit: "",
-                get: |e: &MonoEdit| e.denoise.raw_threshold.unwrap_or(0.0),
-                set: |e, v| e.denoise.raw_threshold = Some(v),
-            }),
-        )
-        .when(|e| e.denoise.raw_threshold.is_some())),
-        V(button("burst", "Merge burst")),
         E(hundred!(
             "denoise.deblock",
             "Remove JPEG blocks",
@@ -595,46 +497,6 @@ pub static PANELS: LazyLock<Vec<Panel>> = LazyLock::new(|| {
         E(fold("eq-expert", "Curve by scale")),
         E(control("eq.scales", "Curve by scale", Kind::Scales).under("eq-expert")),
     ];
-    let highlights = vec![
-        V(control(
-            "view.clip",
-            "Clip map (C)",
-            Kind::Toggle {
-                get: |s: &MonoUiState| s.clip_map,
-                set: |s, on| s.clip_map = on,
-            },
-        )),
-        E(signed!(
-            "highlights.shoulder",
-            "Shoulder",
-            highlights.shoulder
-        )),
-        E(control(
-            "highlights.inpaint",
-            "Edge inpaint",
-            Kind::Toggle {
-                get: |e: &MonoEdit| e.highlights.inpaint,
-                set: |e, on| e.highlights.inpaint = on,
-            },
-        )),
-        E(control(
-            "highlights.radius",
-            "Radius",
-            Kind::Slider(Slider {
-                min: 2.0,
-                max: 6.0,
-                step: 1.0,
-                scale: 1.0,
-                places: 0,
-                unit: " px",
-                get: |e: &MonoEdit| e.highlights.inpaint_radius as f32,
-                set: |e, v| e.highlights.inpaint_radius = v.round().clamp(2.0, 6.0) as u32,
-            }),
-        )
-        .when(|e| e.highlights.inpaint)),
-        V(button("merge", "Merge brackets")),
-        V(note("highlights-help", words::HIGHLIGHTS_HELP)),
-    ];
     let mut film = vec![
         E(control(
             "film.stock",
@@ -643,6 +505,15 @@ pub static PANELS: LazyLock<Vec<Panel>> = LazyLock::new(|| {
                 options: &FilmStock::LABELS,
                 get: |e: &MonoEdit| index(&FilmStock::ALL, &e.film.stock),
                 set: |e, i| e.film.stock = FilmStock::ALL[i.min(FilmStock::ALL.len() - 1)],
+            },
+        )),
+        E(control(
+            FILM_CURVE,
+            "Film curves (t3mujinpack)",
+            Kind::Choice {
+                options: &looks::FILM_CURVES,
+                get: |e: &MonoEdit| looks::film_curve(&e.look.name),
+                set: looks::pick_film_curve,
             },
         )),
         E(slider!(
@@ -696,6 +567,61 @@ pub static PANELS: LazyLock<Vec<Panel>> = LazyLock::new(|| {
         )
         .when(has_film)),
         E(share!("film.edges", "Edge effect", 0.0..=2.0, MonoEdit, film.edges).when(has_film)),
+        V(note("film-help", words::FILM_HELP)),
+    ];
+    film.extend(vec![
+        E(fold("grain", "Grain")),
+        E(share!("grain.amount", "Amount", 0.0..=1.0, MonoEdit, grain.amount).under("grain")),
+        E(share!("grain.size", "Size", 0.0..=1.0, MonoEdit, grain.size).under("grain")),
+        E(share!(
+            "grain.roughness",
+            "Roughness",
+            0.0..=1.0,
+            MonoEdit,
+            grain.roughness
+        )
+        .under("grain")
+        .when(no_film)),
+        E(control(
+            "grain.iso",
+            "Link to ISO",
+            Kind::Toggle {
+                get: |e: &MonoEdit| e.grain.link_iso,
+                set: |e, on| e.grain.link_iso = on,
+            },
+        )
+        .under("grain")
+        .when(no_film)),
+    ]);
+    let finish = vec![
+        E(fold("vignette", "Vignette")),
+        E(signed!("vignette.amount", "Amount", vignette.amount).under("vignette")),
+        E(hundred!("vignette.midpoint", "Midpoint", vignette.midpoint).under("vignette")),
+        E(hundred!("vignette.feather", "Feather", vignette.feather).under("vignette")),
+        E(hundred!("vignette.roundness", "Roundness", vignette.roundness).under("vignette")),
+        E(fold("solarize", "Solarize")),
+        E(control(
+            "solarize.kind",
+            "Solarize",
+            Kind::Choice {
+                options: &["Off", "Mid", "Ends", "Shadows", "Fitted"],
+                get: |e: &MonoEdit| index(&SOLARIZES, &e.solarize.kind),
+                set: |e, i| e.solarize.kind = SOLARIZES[i.min(4)],
+            },
+        )
+        .under("solarize")),
+        E(share!(
+            "solarize.strength",
+            "Strength",
+            0.0..=1.0,
+            MonoEdit,
+            solarize.strength
+        )
+        .when(|e| e.solarize.kind != SolarizeKind::Off)
+        .under("solarize")),
+        V(note("filter-help", words::FILTER_HELP)),
+    ];
+    let print: Vec<Row> = vec![
         E(control(
             "paper.stock",
             "Paper",
@@ -818,33 +744,6 @@ pub static PANELS: LazyLock<Vec<Panel>> = LazyLock::new(|| {
             MonoEdit,
             paper.tannin
         )),
-        V(note("film-help", words::FILM_HELP)),
-    ];
-    film.extend(vec![
-        E(fold("grain", "Grain")),
-        E(share!("grain.amount", "Amount", 0.0..=1.0, MonoEdit, grain.amount).under("grain")),
-        E(share!("grain.size", "Size", 0.0..=1.0, MonoEdit, grain.size).under("grain")),
-        E(share!(
-            "grain.roughness",
-            "Roughness",
-            0.0..=1.0,
-            MonoEdit,
-            grain.roughness
-        )
-        .under("grain")
-        .when(no_film)),
-        E(control(
-            "grain.iso",
-            "Link to ISO",
-            Kind::Toggle {
-                get: |e: &MonoEdit| e.grain.link_iso,
-                set: |e, on| e.grain.link_iso = on,
-            },
-        )
-        .under("grain")
-        .when(no_film)),
-    ]);
-    let finish = vec![
         E(fold("toning", "Toning")),
         E(control(
             "toning.preset",
@@ -956,32 +855,149 @@ pub static PANELS: LazyLock<Vec<Panel>> = LazyLock::new(|| {
         )
         .under("toning")
         .when(silver)),
-        E(fold("vignette", "Vignette")),
-        E(signed!("vignette.amount", "Amount", vignette.amount).under("vignette")),
-        E(hundred!("vignette.midpoint", "Midpoint", vignette.midpoint).under("vignette")),
-        E(hundred!("vignette.feather", "Feather", vignette.feather).under("vignette")),
-        E(hundred!("vignette.roundness", "Roundness", vignette.roundness).under("vignette")),
-        E(fold("solarize", "Solarize")),
+    ];
+    let advanced = vec![
         E(control(
-            "solarize.kind",
-            "Solarize",
+            "display.transform",
+            "Display transform",
             Kind::Choice {
-                options: &["Off", "Mid", "Ends", "Shadows", "Fitted"],
-                get: |e: &MonoEdit| index(&SOLARIZES, &e.solarize.kind),
-                set: |e, i| e.solarize.kind = SOLARIZES[i.min(4)],
+                options: &["Sigmoid", "AgX"],
+                get: |e: &MonoEdit| index(&TRANSFORMS, &e.display.transform),
+                set: |e, i| e.display.transform = TRANSFORMS[i.min(1)],
             },
         )
-        .under("solarize")),
+        // A film's print stands in for the transform.
+        .when(no_film)),
+        E(fold("display", "Transform")),
+        E(slider!(
+            "display.contrast",
+            "Contrast",
+            0.5..=3.0,
+            0.05,
+            2,
+            "",
+            MonoEdit,
+            display.contrast
+        )
+        .under("display")
+        .when(no_film)),
         E(share!(
-            "solarize.strength",
-            "Strength",
+            "display.shoulder",
+            "Shoulder",
             0.0..=1.0,
             MonoEdit,
-            solarize.strength
+            display.shoulder
         )
-        .when(|e| e.solarize.kind != SolarizeKind::Off)
-        .under("solarize")),
-        V(fold("view-group", "View and proof")),
+        .under("display")
+        .when(no_film)),
+        E(
+            share!("display.toe", "Toe", 0.0..=1.0, MonoEdit, display.toe)
+                .under("display")
+                .when(no_film),
+        ),
+        E(share!(
+            "display.white",
+            "White ceiling",
+            0.5..=1.0,
+            MonoEdit,
+            display.white_ceiling
+        )
+        .under("display")
+        .when(no_film)),
+        E(slider!(
+            "display.black",
+            "Black floor",
+            0.0..=0.1,
+            0.001,
+            3,
+            "",
+            MonoEdit,
+            display.black_floor
+        )
+        .under("display")
+        .when(no_film)),
+        E(heading("highlights-heading", "Highlights")),
+        E(control(
+            "highlights.inpaint",
+            "Edge inpaint",
+            Kind::Toggle {
+                get: |e: &MonoEdit| e.highlights.inpaint,
+                set: |e, on| e.highlights.inpaint = on,
+            },
+        )),
+        E(control(
+            "highlights.radius",
+            "Radius",
+            Kind::Slider(Slider {
+                min: 2.0,
+                max: 6.0,
+                step: 1.0,
+                scale: 1.0,
+                places: 0,
+                unit: " px",
+                get: |e: &MonoEdit| e.highlights.inpaint_radius as f32,
+                set: |e, v| e.highlights.inpaint_radius = v.round().clamp(2.0, 6.0) as u32,
+            }),
+        )
+        .when(|e| e.highlights.inpaint)),
+        V(note("highlights-help", words::HIGHLIGHTS_HELP)),
+        E(heading("raw-heading", "Raw")),
+        E(control(
+            "denoise.raw-auto",
+            "Raw threshold from the profile",
+            Kind::Toggle {
+                get: |e: &MonoEdit| e.denoise.raw_threshold.is_none(),
+                set: |e, on| e.denoise.raw_threshold = if on { None } else { Some(0.0) },
+            },
+        )),
+        E(control(
+            "denoise.raw",
+            "Raw threshold",
+            Kind::Slider(Slider {
+                min: 0.0,
+                max: 100.0,
+                step: 1.0,
+                scale: 1.0,
+                places: 0,
+                unit: "",
+                get: |e: &MonoEdit| e.denoise.raw_threshold.unwrap_or(0.0),
+                set: |e, v| e.denoise.raw_threshold = Some(v),
+            }),
+        )
+        .when(|e| e.denoise.raw_threshold.is_some())),
+    ];
+    let view = vec![
+        V(control(
+            "view.zones",
+            "Zone view (Z)",
+            Kind::Toggle {
+                get: |s: &MonoUiState| s.zone_view,
+                set: |s, on| s.zone_view = on,
+            },
+        )),
+        V(control(
+            "view.zone-count",
+            "Zones",
+            Kind::Slider(Slider {
+                min: 5.0,
+                max: ZONE_COUNT as f32,
+                step: 1.0,
+                scale: 1.0,
+                places: 0,
+                unit: "",
+                get: |s: &MonoUiState| s.zone_count as f32,
+                set: |s, v| s.zone_count = (v.round() as u32).clamp(5, ZONE_COUNT),
+            }),
+        )
+        .when(|s| s.zone_view)),
+        V(control(
+            "view.clip",
+            "Clip map (C)",
+            Kind::Toggle {
+                get: |s: &MonoUiState| s.clip_map,
+                set: |s, on| s.clip_map = on,
+            },
+        )),
         V(control(
             "view.surround",
             "Surround",
@@ -992,8 +1008,7 @@ pub static PANELS: LazyLock<Vec<Panel>> = LazyLock::new(|| {
                     s.surround = [Surround::Grey, Surround::Black, Surround::White][i.min(2)]
                 },
             },
-        )
-        .under("view-group")),
+        )),
         V(control(
             "view.split",
             "Picture",
@@ -1002,8 +1017,7 @@ pub static PANELS: LazyLock<Vec<Panel>> = LazyLock::new(|| {
                 get: |s: &MonoUiState| s.split.index(),
                 set: |s, i| s.split = Split::from_index(i),
             },
-        )
-        .under("view-group")),
+        )),
         V(control(
             "view.proof",
             "Paper proof",
@@ -1012,25 +1026,18 @@ pub static PANELS: LazyLock<Vec<Panel>> = LazyLock::new(|| {
                 get: |s: &MonoUiState| s.proof.index(),
                 set: |s, i| s.proof = Proof::from_index(i),
             },
-        )
-        .under("view-group")),
-        V(note("keys-help", words::KEYS_HELP).under("view-group")),
-        V(button("crop", "Crop and straighten")),
-        V(button("lens", "Lens corrections")),
-        V(note("filter-help", words::FILTER_HELP)),
+        )),
+        V(note("keys-help", words::KEYS_HELP)),
     ];
     let titles = [
-        "LOOK",
-        "BASIC",
-        "FILM",
-        "LIGHT",
-        "DETAIL",
-        "HIGHLIGHTS",
-        "FINISH",
+        "LOOK", "BASIC", "FILM", "PRINT", "LIGHT", "DETAIL", "FINISH", "ADVANCED", "VIEW",
     ];
-    let rows = [look, basic, film, light, detail, highlights, finish];
+    let rows = [
+        look, basic, film, print, light, detail, finish, advanced, view,
+    ];
     NAMES
         .into_iter()
+        .chain([VIEW])
         .zip(titles)
         .zip(rows)
         .map(|((name, title), rows)| Panel { name, title, rows })
@@ -1123,7 +1130,7 @@ pub struct RowView {
 }
 
 /// The folds open on a first run.
-pub const OPEN: [&str; 1] = ["grain"];
+pub const OPEN: [&str; 2] = ["grain", "curve-fold"];
 
 /// `c` over `t`, `d` a fresh one; `open` the folds open.
 fn view<T>(c: &Control<T>, t: &T, d: &T, open: &BTreeSet<String>) -> Option<RowView> {
@@ -1316,7 +1323,7 @@ pub fn reset(name: &str, e: &mut MonoEdit, o: &MonoEdit) -> bool {
         }
     }
     // The slider's write makes a threshold the profile's again a number.
-    if name == "mono-detail" {
+    if name == "mono-advanced" {
         e.denoise.raw_threshold = o.denoise.raw_threshold;
     }
     // No control holds the fitted solarize's curve.
@@ -1482,9 +1489,9 @@ pub fn describe(b: &MonoEdit, a: &MonoEdit) -> Option<String> {
     for panel in PANELS.iter() {
         for row in &panel.rows {
             let Row::Edit(c) = row else { continue };
-            // Whites and the shoulder are one value, said once; a preset
-            // stands for what it set.
-            if c.id == "highlights.shoulder" {
+            // A preset stands for what it set; a film curve is a look,
+            // said above.
+            if c.id == FILM_CURVE {
                 continue;
             }
             if let Some(words) = moved(c, b, a) {
@@ -1817,9 +1824,9 @@ mod tests {
     #[test]
     fn folded_rows_are_out_and_a_preset_is_one_move() {
         let (e, s) = (MonoEdit::default(), MonoUiState::default());
-        let shut = rows("mono-basic", &e, &s, &BTreeSet::new());
+        let shut = rows("mono-advanced", &e, &s, &BTreeSet::new());
         assert!(shut.iter().all(|r| r.id != "display.toe"));
-        let open = rows("mono-basic", &e, &s, &["display".to_string()].into());
+        let open = rows("mono-advanced", &e, &s, &["display".to_string()].into());
         assert!(open.iter().any(|r| r.id == "display.toe" && r.inset));
         let mut a = e.clone();
         a.toning = toning(1);
@@ -1832,7 +1839,7 @@ mod tests {
     fn the_split_and_the_processes_show_their_own_rows() {
         let s = MonoUiState::default();
         let shown = |e: &MonoEdit, id: &str| {
-            rows("mono-film", e, &s, &BTreeSet::new())
+            rows("mono-print", e, &s, &BTreeSet::new())
                 .iter()
                 .any(|r| r.id == id && r.enabled)
         };

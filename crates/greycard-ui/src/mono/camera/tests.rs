@@ -454,7 +454,7 @@ fn with_no_tile_the_window_says_why() {
     settle(&app);
     assert_eq!(
         view(&app).get_empty(),
-        "Connect the camera with a USB cable and turn it on."
+        "Connect the camera with a USB cable and turn it on, put a card in the reader, or click Choose folder."
     );
     assert!(!view(&app).get_all_ready());
     hear(&app, &state, Event::Connected(NAME.into()));
@@ -686,6 +686,52 @@ fn the_buttons_take_what_is_selected_or_not_imported() {
 
 /// The pictures of the folder `MONOCARD_CAPTURE_PHOTOS` names, for tiles of
 /// a capture in place of the drawn ones.
+/// A folder is a source as a card is: the window has Verify and Add in
+/// place for it, and neither for a camera on the cable.
+#[test]
+fn a_folder_is_a_source_with_verify_and_add_in_place() {
+    let (app, state) = camera(many(3));
+    let labels = ["Verify against the card", "Add in place"];
+    let shown = |app: &App| labels.map(|l| ElementHandle::find_by_accessible_label(app, l).count());
+    assert_eq!(shown(&app), [0, 0], "a camera on the cable");
+    assert!(
+        ElementHandle::find_by_accessible_label(&app, "Choose a folder to import from").count()
+            == 1
+    );
+
+    let dir = crate::testing::scratch_dir("mono-camera-folder");
+    std::fs::write(dir.join("R0000001.JPG"), b"0123456789").unwrap();
+    folder_chosen(&mut state.borrow_mut(), &app, dir.clone());
+    settle(&app);
+    assert!(view(&app).get_card());
+    assert_eq!(usb::on_disk(&state.borrow()), Some(dir.clone()));
+    assert_eq!(shown(&app), [1, 1]);
+    // Verify is the sheet's own switch.
+    click(&app, "Verify against the card");
+    assert!(app.get_import_verify());
+
+    // Add in place takes the copy's rows away, and comes back off the
+    // next time the window opens.
+    click(&app, "Add in place");
+    settle(&app);
+    assert!(view(&app).get_in_place());
+    // The copy's Folders row is gone; the left pane's tab has the name too.
+    assert_eq!(
+        ElementHandle::find_by_accessible_label(&app, "Folders").count(),
+        1
+    );
+    assert_eq!(
+        ElementHandle::find_by_accessible_label(&app, "Add the folder to the library in place")
+            .count(),
+        1
+    );
+    close(&app);
+    settle(&app);
+    show(&mut state.borrow_mut(), &app);
+    assert!(!view(&app).get_in_place());
+    crate::testing::remove_dir_retry(&dir);
+}
+
 fn photos_named() -> Vec<image::RgbImage> {
     let Some(dir) = std::env::var_os("MONOCARD_CAPTURE_PHOTOS") else {
         return Vec::new();

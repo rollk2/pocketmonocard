@@ -763,6 +763,8 @@ in its section; the roadmap and the changelog only point at it.
 - [§749. A held pan, and the Original curve](notes/749-a-held-pan-and-the-original-curve.md) (2026-11-29)
 - [§750. A card opens the import, counts what is imported, and can delete](notes/750-a-card-opens-the-import-counts-and-deletes.md) (2026-12-13)
 - [§751. A card in the camera window, and a zoom held to fit](notes/751-a-card-in-the-camera-window-and-a-zoom-held-to-fit.md) (2026-12-13)
+- [§752. A simpler frame, after Negative Lab Pro](notes/752-a-simpler-frame-after-negative-lab-pro.md) (2026-12-15)
+- [§753. Monocard's own window](notes/753-monocards-own-window.md) (2026-12-15)
 - [§5001. The engine on an Android phone](notes/5001-the-engine-on-an-android-phone.md) (2026-12-14)
 - [§5002. Pocket Monocard: the app's shape](notes/5002-pocket-monocard-the-apps-shape.md) (2026-12-14)
 - [§5003. The viewport shader on Adreno](notes/5003-the-viewport-shader-on-adreno.md) (2026-12-14)
@@ -790,3 +792,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§5025. The camera's Wi-Fi over Bluetooth](notes/5025-the-cameras-wi-fi-over-bluetooth.md) (2026-12-16)
 - [§5026. The camera woken, and two small fixes](notes/5026-the-camera-woken-and-two-small-fixes.md) (2026-12-16)
 - [§5027. The fork's notes in their own range](notes/5027-the-forks-notes-in-their-own-range.md) (2026-12-16)
+- [§5028. Monocard 0.9 merged](notes/5028-monocard-0-9-merged.md) (2026-12-16)

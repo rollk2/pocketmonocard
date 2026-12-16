@@ -273,8 +273,7 @@ fn a_bracket_is_merged_named_stacked_and_given_its_reference_edit() {
 fn a_focus_stack_is_merged_named_stacked_and_given_its_reference_edit() {
     // The item, guarded as the other merges are.
     let menu =
-        std::fs::read_to_string(Path::new(greycard_slint::PANEL_DIR).join("frame-menu.slint"))
-            .unwrap();
+        std::fs::read_to_string(Path::new(crate::PANEL_DIR).join("frame-menu.slint")).unwrap();
     let item = menu
         .split("MenuItem {")
         .zip(menu.split("MenuItem {").skip(1))
@@ -400,8 +399,7 @@ fn a_focus_stack_is_merged_named_stacked_and_given_its_reference_edit() {
 #[test]
 fn a_burst_is_merged_named_stacked_and_given_its_reference_edit() {
     let menu =
-        std::fs::read_to_string(Path::new(greycard_slint::PANEL_DIR).join("frame-menu.slint"))
-            .unwrap();
+        std::fs::read_to_string(Path::new(crate::PANEL_DIR).join("frame-menu.slint")).unwrap();
     let item = menu
         .split("MenuItem {")
         .zip(menu.split("MenuItem {").skip(1))

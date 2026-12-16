@@ -44,6 +44,7 @@ mod offered;
 mod page;
 #[cfg(mono_usb)]
 mod sheet;
+mod window;
 
 /// A window over two frames, the first open and a monochrome sensor's.
 fn open() -> (App, Rc<Shared>) {
@@ -184,7 +185,7 @@ fn a_monochrome_jpeg_is_edited_like_a_raw() {
     assert!(shown("display.transform"));
 }
 
-/// The six panels with no file, on a monochrome frame, and on a color one,
+/// The panels with no file, on a monochrome frame, and on a color one,
 /// and never a color tool.
 #[test]
 fn the_six_panels_are_all_there_is_whatever_is_open() {
@@ -219,14 +220,15 @@ fn the_six_panels_are_all_there_is_whatever_is_open() {
     assert_eq!(app.get_picking(), "", "no white balance pipette");
     press(&app, "s");
     assert!(!app.get_proofing(), "no color proof");
-    // The lens panel and a mask have none either.
-    mono.invoke_pressed("lens".into());
+    // The lens panel, on the Crop tab, has none either.
+    app.set_panel_tab("Crop".into());
     settle(&app);
     no_color_tool(&app, "the lens panel");
-    // Merge burst with one frame chosen says what it wants.
-    assert!(count_labeled(&app, "Merge burst") > 0);
-    mono.invoke_pressed("burst".into());
-    assert_eq!(app.get_status(), words::BURST_WANTS);
+    app.set_panel_tab("Develop".into());
+    // The panels hold no jump to a tab or a menu's command.
+    for gone in ["Merge burst", "Merge brackets", "Lens corrections"] {
+        assert_eq!(count_labeled(&app, gone), 0, "{gone}");
+    }
 
     // With no file.
     let app = window(0);
@@ -246,6 +248,10 @@ fn the_sheets_offer_no_wide_color_space_and_no_color_proof() {
         .set_size(slint::LogicalSize::new(1500.0, 6000.0));
     app.set_export_open(true);
     settle(&app);
+    // The rows are under Options.
+    let (at, size) = labeled(&app, "Export options");
+    crate::testing::click(&app, at.x + size.width / 2.0, at.y + size.height / 2.0);
+    crate::testing::settle(&app);
     assert!(count_labeled(&app, "Grey Gamma 2.2") > 0);
     assert_eq!(count_labeled(&app, "Rec.2020"), 0, "the export sheet");
     app.set_export_open(false);
@@ -313,9 +319,9 @@ fn a_slider_goes_into_the_sidecar_the_history_and_back() {
     assert_eq!(mono_of(&state).basic.exposure, 0.5);
     assert_eq!(value(&app, "basic.exposure").value, 0.5);
 
-    // Whites and the shoulder are one value on two panels.
+    // Whites writes the shoulder's field, which has no row of its own.
     mono.invoke_slid("basic.whites".into(), -40.0);
-    assert_eq!(value(&app, "highlights.shoulder").value, -40.0);
+    assert_eq!(value(&app, "basic.whites").value, -40.0);
     // A color frame's read leaves the section as the edit has it.
     let edit = current(&state);
     mono.set_frame(false);
@@ -490,7 +496,14 @@ fn the_keys_are_the_views_on_a_mono_frame_alone() {
     let mono = app.global::<Mono>();
     press(&app, "z");
     assert!(ui_state().zone_view && mono.get_zone_view());
-    assert!(value(&app, "view.zones").on);
+    // The View menu's switch is the same one.
+    mono.invoke_toggled("view.zones".into(), false);
+    assert!(!ui_state().zone_view && !mono.get_zone_view());
+    mono.invoke_slid("view.zone-count".into(), 7.0);
+    assert_eq!(mono.get_zones().row_count(), 7);
+    press(&app, "z");
+    // No panel has the views' rows.
+    assert!(mono.get_panels().iter().all(|p| p.name != "mono-view"));
     press(&app, "c");
     assert!(ui_state().clip_map && !app.get_cull_mode());
     press(&app, "s");
@@ -523,16 +536,13 @@ fn the_keys_are_the_views_on_a_mono_frame_alone() {
 fn the_surround_is_the_canvas() {
     let (app, _state) = open();
     let mono = app.global::<Mono>();
-    mono.invoke_fold("view-group".into(), true);
     for name in ["18% grey", "Black", "White"] {
         mono.invoke_picked("view.surround".into(), name.into());
         assert_eq!(crate::render::canvas_name(app.get_canvas_choice()), name);
-        assert_eq!(value(&app, "view.surround").current, name);
     }
-    // Chosen elsewhere, it is the row's, and an edit leaves it.
+    // Chosen elsewhere, an edit leaves it.
     app.set_canvas_choice(crate::render::canvas_choice("Mid grey"));
     app.invoke_canvas_changed();
-    assert_eq!(value(&app, "view.surround").current, "");
     mono.invoke_slid("basic.contrast".into(), 10.0);
     assert_eq!(
         crate::render::canvas_name(app.get_canvas_choice()),
@@ -553,6 +563,7 @@ fn the_welcome_shows_once() {
     assert!(crate::settings::Settings::load().mono_welcomed);
     mono.invoke_welcome_closed(true);
     assert!(!mono.get_welcome());
+    assert!(mono.get_clip_map(), "Show Highlights turns the clip map on");
     WELCOMED.set(false);
     welcome(&app, "RICOH", "RICOH GR IV Monochrome");
     assert!(!mono.get_welcome(), "the next run's setting remembers");
@@ -560,7 +571,7 @@ fn the_welcome_shows_once() {
     // The inner folds, written as they move and put back.
     mono.invoke_fold("toning".into(), true);
     let open = crate::settings::Settings::load().mono_open;
-    assert_eq!(open, ["grain", "toning"]);
+    assert_eq!(open, ["curve-fold", "grain", "toning"]);
     show_open_folds(&app, &[]);
     assert!(!value(&app, "toning").on);
     show_open_folds(&app, &open);
@@ -751,7 +762,9 @@ fn a_look_is_renamed_exported_and_deleted_from_the_panel() {
         .set_size(slint::LogicalSize::new(1500.0, 6000.0));
     let mono = app.global::<Mono>();
     let offered = |app: &App| {
-        settle(app);
+        // A group of tiles a look brought in is built over the next
+        // events.
+        crate::testing::settle(app);
         ["Rename look", "Export look", "Delete look"].map(|l| count_labeled(app, l) > 0)
     };
     assert_eq!(offered(&app), [false; 3], "no look");
@@ -873,7 +886,11 @@ fn the_looks_are_drawn_of_the_picture() {
         raw: None,
     };
     let made = picture::thumbs(&frame, &MonoEdit::default(), || true);
-    assert_eq!(made.len(), looks::all().len() + 1);
+    let tiles = looks::all()
+        .iter()
+        .filter(|l| !looks::is_film_curve(&l.name))
+        .count();
+    assert_eq!(made.len(), tiles + 1);
     let of = |name: &str| &made.iter().find(|(n, _)| n == name).unwrap().1;
     assert_eq!((of("").width(), of("").height()), (150, 100));
     let first = of("").as_bytes();
@@ -885,18 +902,16 @@ fn the_looks_are_drawn_of_the_picture() {
 }
 
 #[test]
-fn the_lens_row_opens_and_shuts_its_section() {
+fn the_lens_panel_is_on_the_crop_tab() {
     let (app, _state) = open();
     app.window()
         .set_size(slint::LogicalSize::new(1500.0, 6000.0));
-    let mono = app.global::<Mono>();
-    mono.invoke_pressed("lens".into());
-    assert!(mono.get_sections().iter().any(|s| s == "lens"));
+    settle(&app);
+    assert_eq!(crate::testing::count_labeled(&app, "Distortion"), 0);
+    app.set_panel_tab("Crop".into());
     settle(&app);
     assert_eq!(crate::testing::count_labeled(&app, "Defringe"), 0);
     assert_eq!(crate::testing::count_labeled(&app, "Distortion"), 1);
-    mono.invoke_pressed("lens".into());
-    assert!(!mono.get_sections().iter().any(|s| s == "lens"));
 }
 
 /// Undo, paste, presets, and sync go by this: what moves a plane develops
@@ -1106,4 +1121,178 @@ fn a_card_is_offered_once_each_time_it_is_put_in() {
         super::card::arrived(&mut seen, now(), dcim),
         vec![p("/Volumes/GR/DCIM")]
     );
+}
+
+/// Monocard's frame round the panels: no Cull tab, the marks under the
+/// tabs, and Copy, Paste, Sync, and Reset at the foot.
+#[test]
+fn the_marks_and_the_foot_are_in_every_tab() {
+    let (app, _state) = open();
+    app.window()
+        .set_size(slint::LogicalSize::new(1500.0, 1200.0));
+    let keys = Rc::new(RefCell::new(Vec::new()));
+    let seen = keys.clone();
+    app.on_meta_key(move |k| {
+        seen.borrow_mut().push(k.to_string());
+        true
+    });
+    let asked = Rc::new(Cell::new((0, 0, 0)));
+    let a = asked.clone();
+    app.on_copy_asked(move || a.set((a.get().0 + 1, a.get().1, a.get().2)));
+    let a = asked.clone();
+    app.on_menu_reset(move || a.set((a.get().0, a.get().1 + 1, a.get().2)));
+    let a = asked.clone();
+    app.on_cull_asked(move || a.set((a.get().0, a.get().1, a.get().2 + 1)));
+    let click = |label: &str| {
+        let (at, size) = labeled(&app, label);
+        crate::testing::click(&app, at.x + size.width / 2.0, at.y + size.height / 2.0);
+        settle(&app);
+    };
+    for tab in ["Develop", "Crop", "Masks", "Retouch"] {
+        app.set_panel_tab(tab.into());
+        crate::testing::settle(&app);
+        assert_eq!(count_labeled(&app, "Cull mode"), 0, "{tab}");
+        assert_eq!(count_labeled(&app, "Pick (P)"), 1, "{tab}");
+        assert_eq!(count_labeled(&app, "Copy settings (Ctrl+C)"), 1, "{tab}");
+        assert_eq!(count_labeled(&app, "View menu"), 1, "{tab}");
+    }
+    app.set_panel_tab("Develop".into());
+    crate::testing::settle(&app);
+    click("Pick (P)");
+    click("3 stars");
+    click("Green label (8)");
+    assert_eq!(*keys.borrow(), ["p", "3", "8"]);
+    // A mark the photo has comes off by the same press.
+    app.set_frame_rating(3);
+    app.set_frame_flag(1);
+    crate::testing::settle(&app);
+    click("3 stars");
+    click("Pick (P)");
+    assert_eq!(keys.borrow()[3..], ["0", "u"]);
+    click("Copy settings (Ctrl+C)");
+    click("Reset to Original");
+    click("Camera JPEG view, to cull (C)");
+    assert_eq!(asked.get(), (1, 1, 1));
+    // Sync is at the foot too; PRESETS has no button for it.
+    let sync = "Sync the selected photos to this one (Ctrl+Shift+S)";
+    assert_eq!(count_labeled(&app, sync), 1);
+    assert_eq!(count_labeled(&app, "Sync..."), 0);
+}
+
+/// Monocard's export sheet opens short, with its rows under Options.
+#[test]
+fn the_export_sheet_opens_with_its_rows_folded() {
+    let (app, _state) = open();
+    app.set_export_open(true);
+    crate::testing::settle(&app);
+    assert_eq!(count_labeled(&app, "Export options"), 1);
+    let rows = |app: &App| {
+        use i_slint_backend_testing::ElementHandle;
+        let row = ElementHandle::find_by_element_id(app, "ExportSheet::quality-slider").next();
+        row.is_some_and(|r| r.size().height > 0.0 && r.absolute_position().y < 950.0)
+            && count_labeled(app, "Hide options") > 0
+    };
+    assert!(!rows(&app), "folded");
+    let (at, size) = labeled(&app, "Export options");
+    crate::testing::click(&app, at.x + size.width / 2.0, at.y + size.height / 2.0);
+    crate::testing::settle(&app);
+    assert!(rows(&app), "open");
+}
+
+/// The window drawn, for a look at it: `MONOCARD_CAPTURES=DIR cargo test
+/// -p greycard-ui --no-default-features --features mono-usb --bin
+/// greycard-ui mono::tests::capture_the_window -- --ignored`.
+#[test]
+#[ignore]
+fn capture_the_window() {
+    let Some(out) = std::env::var_os("MONOCARD_CAPTURES").map(PathBuf::from) else {
+        return;
+    };
+    std::fs::create_dir_all(&out).unwrap();
+    crate::testing::drawing_backend();
+    let (app, _state) = open();
+    let shot = |name: &str| {
+        crate::testing::settle(&app);
+        let _ = app.window().take_snapshot();
+        crate::testing::settle(&app);
+        let s = app.window().take_snapshot().expect("a drawing backend");
+        image::RgbaImage::from_raw(s.width(), s.height(), s.as_bytes().to_vec())
+            .unwrap()
+            .save(out.join(format!("{name}.png")))
+            .unwrap();
+    };
+    app.window()
+        .set_size(slint::LogicalSize::new(1440.0, 900.0));
+    shot("window-develop");
+    app.set_panel_tab("Crop".into());
+    shot("window-crop");
+    app.set_panel_tab("History".into());
+    shot("window-history");
+    app.set_panel_tab("Cull".into());
+    shot("window-cull");
+    app.set_panel_tab("Develop".into());
+    app.set_grid_open(true);
+    shot("window-library");
+    app.set_grid_open(false);
+    app.set_export_open(true);
+    shot("window-export");
+    app.set_export_open(false);
+    app.set_settings_category("Editing".into());
+    app.set_settings_open(true);
+    shot("window-settings");
+    app.set_settings_open(false);
+    app.invoke_camera_show("Modes".into());
+    shot("window-camera-modes");
+}
+
+/// The left pane is the library in the Loupe too, and the presets, the
+/// snapshots, and the history are the right pane's History tab.
+#[test]
+fn the_left_pane_is_the_library_and_history_is_a_tab() {
+    use i_slint_backend_testing::ElementHandle;
+    let (app, _state) = open();
+    app.window()
+        .set_size(slint::LogicalSize::new(1500.0, 1400.0));
+    let built = |app: &App, kind: &str| {
+        crate::testing::settle(app);
+        ElementHandle::find_by_element_type_name(app, kind).count()
+    };
+    let tab = |app: &App, name: &str| {
+        let (at, size) = labeled(app, name);
+        crate::testing::click(app, at.x + size.width / 2.0, at.y + size.height / 2.0);
+    };
+    for grid in [true, false] {
+        app.set_grid_open(grid);
+        // The pane's tabs: Folders, Filter, and Metadata.
+        tab(&app, "Folders");
+        assert_eq!(built(&app, "RootsSection"), 1, "grid {grid}");
+        assert_eq!(built(&app, "MetaSection"), 0, "grid {grid}");
+        tab(&app, "Metadata");
+        assert_eq!(built(&app, "RootsSection"), 0, "grid {grid}");
+        assert_eq!(built(&app, "MetaSection"), 1, "grid {grid}");
+        tab(&app, "Filter");
+        assert_eq!(built(&app, "MetaSection"), 0, "grid {grid}");
+        // The grid's header has a filter bar of its own.
+        assert_eq!(
+            built(&app, "FilterBar"),
+            1 + usize::from(grid),
+            "grid {grid}"
+        );
+        assert_eq!(built(&app, "HistorySection"), 0, "grid {grid}");
+    }
+    // The cull view has no section: its rows are the bars' and the menus'.
+    assert_eq!(built(&app, "CullSection"), 0);
+    assert_eq!(count_labeled(&app, "Rejects and delete"), 1);
+    assert_eq!(count_labeled(&app, "Report a problem..."), 1);
+    assert_eq!(
+        count_labeled(&app, "Import..."),
+        usize::from(cfg!(mono_usb))
+    );
+    assert_eq!(count_labeled(&app, "Camera..."), 1);
+    app.set_panel_tab("History".into());
+    for section in ["PresetsSection", "SnapshotsSection", "HistorySection"] {
+        assert_eq!(built(&app, section), 1, "{section}");
+    }
+    assert_eq!(count_labeled(&app, "New version from the original"), 1);
+    assert_eq!(count_labeled(&app, "Sync..."), 0, "the foot has Sync");
 }

@@ -1,18 +1,18 @@
 # Presets, history, and versions
 
-Use presets and Sync to put an edit on other photos. Use the history, snapshots, and versions to keep and compare edits of one photo. In the Develop tab, the left pane has NAVIGATOR, PRESETS, SNAPSHOTS, and HISTORY. On a Mac, use Cmd where this guide says Ctrl.
+Use presets and Sync to put an edit on other photos. Use the history, snapshots, and versions to keep and compare edits of one photo. The **History** tab of the right pane has PRESETS, SNAPSHOTS, and HISTORY. On a Mac, use Cmd where this guide says Ctrl.
 
 ## Undo
 
 Press **Ctrl+Z** to undo a step, and **Ctrl+Shift+Z** or **Ctrl+Y** to redo it. Press **\\** to see the photo as it was before the edit.
 
-To remove all of the edit, choose **Reset to Original** in the photo's menu. You can undo this too.
+To remove all of the edit, click **Reset** at the foot of the right pane, or choose **Reset to Original** in the photo's menu. It acts on the selected photos. You can undo this too.
 
 ## History
 
 HISTORY lists the steps of your edit, such as "Exposure +0.50 EV", "Look: Street", or "Preset: Soft". It keeps the last 50 steps and **Original**. An export adds a row too.
 
-![The left pane with PRESETS, SNAPSHOTS, and HISTORY](images/history.webp "The left pane of Develop")
+![PRESETS, SNAPSHOTS, and HISTORY](images/history.webp "PRESETS, SNAPSHOTS, and HISTORY")
 
 Hold the pointer over a step to see it on the photo. Click it to go back to it. The steps after it stay until you change something. **Reset to Original** puts the photo back to the start.
 
@@ -31,6 +31,8 @@ Hold the pointer over a snapshot to see it on the photo. Each one has buttons to
 
 A version is a second edit of the same photo file. The photo is shown one time for each version.
 
+On the **History** tab, **New version** makes a version from this edit, and **From the original** makes one with no edit. The other commands are in the photo's menu:
+
 | In the photo's menu | What it does |
 | --- | --- |
 | **New version** (**Ctrl+'**) | Makes a version that starts from this edit |
@@ -38,7 +40,7 @@ A version is a second edit of the same photo file. The photo is shown one time f
 | **Rename version...** | Changes its name |
 | **Swap with the original** | Makes this version the photo's own edit, and the other one the version |
 | **Delete version...** | Asks, and then deletes this version. It cannot be undone |
-| **Compare versions** | Shows the versions side by side in the Cull tab |
+| **Compare versions** | Shows the versions side by side in the cull view |
 
 All versions are in the same `.mcd` file. They share the stars, the flag, the label, and the keywords. An export of a version has the name of the version, such as `IMG_0001-Name.jpg`.
 
@@ -47,7 +49,7 @@ All versions are in the same `.mcd` file. They share the stars, the flag, the la
 ### Sync
 
 1. Select the photos. The photo that you are on gives the edit.
-2. Click **Sync...** under PRESETS, press **Ctrl+Shift+S**, or use the button at the top of the panel, **Sync N frames to this one...**.
+2. Click **Sync** at the foot of the right pane, or press **Ctrl+Shift+S**.
 3. In **Sync settings**, check what to copy.
 4. Click **Apply**.
 
@@ -57,12 +59,12 @@ Everything but the masks is checked at first. You can check a whole section or i
 
 Crop and retouch are never copied.
 
-To sync at once with no sheet, middle-click the sync button or a photo.
+To sync at once with no sheet, middle-click **Sync** or a photo.
 
 ### Copy and paste
 
-1. On one photo, press **Ctrl+C**, or choose **Copy settings** in its menu.
-2. Select other photos, and press **Ctrl+V**, or choose **Paste settings**.
+1. On one photo, click **Copy** at the foot of the right pane, press **Ctrl+C**, or choose **Copy settings** in its menu.
+2. Select other photos, and click **Paste**, press **Ctrl+V**, or choose **Paste settings**.
 3. Check what to paste and click **Paste**.
 
 ## Presets

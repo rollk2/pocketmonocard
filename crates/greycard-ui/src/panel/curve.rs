@@ -1892,8 +1892,8 @@ mod tests {
         app.set_curve_channel("RGB".into());
         set_curve_points(&app, Channel::Rgb, &[[0.0, 0.0], [0.5, 0.5], [1.0, 1.0]]);
         select_point(&app, Some(1));
-        // The stock accent first: a mono build's window starts with it off.
-        app.global::<crate::Mono>().set_on(false);
+        // Greycard's accent first, whichever window this is.
+        app.global::<crate::Edition>().set_monochrome(false);
         let picture = draw_curve(&app, None).to_rgba8().unwrap();
         let (n, scale) = curve_raster(&app);
         let at = |x: usize, y_up: usize| {
@@ -1922,7 +1922,7 @@ mod tests {
         assert_eq!(at(c, c), [0xff; 3], "the selected point's middle");
         assert!(accent >= 2, "{accent} pixels of the accent ring");
         // Under Monocard's amber accent, the ring is amber.
-        app.global::<crate::Mono>().set_on(true);
+        app.global::<crate::Edition>().set_monochrome(true);
         let picture = draw_curve(&app, None).to_rgba8().unwrap();
         let at = |x: usize, y_up: usize| {
             let p = picture.as_slice()[(n - 1 - y_up) * n + x];

@@ -1,0 +1,22 @@
+// What another window built on these panels changes of them. Greycard's
+// own values are the defaults, and Greycard's window sets none of them.
+// Monocard's window (crates/mono-ui/ui/app.slint) sets them as it opens.
+// Imports nothing, so the theme may read it.
+
+export global Edition {
+    /// The window edits one channel: no color tool is offered, and the
+    /// accent is not a color of the picture's.
+    in-out property <bool> monochrome: false;
+    /// The face of the figures; the system's own while empty.
+    in-out property <string> figures;
+    /// The name of the profile row of the export sheet and of Settings.
+    in-out property <string> profile-label;
+    /// Where the sidecars go, in words: in a hidden folder, and beside
+    /// the raw.
+    in-out property <string> sidecar-hidden;
+    in-out property <string> sidecar-beside;
+    /// What the sync sheet says of what never copies.
+    in-out property <string> sync-note;
+    /// What the PRESETS list says while it is empty.
+    in-out property <string> presets-empty;
+}

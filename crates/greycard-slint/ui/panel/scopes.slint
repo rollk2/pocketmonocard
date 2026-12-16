@@ -1,8 +1,7 @@
 // The top of the panel, pinned over the sections: the file and what it
 // was shot at, the undo and redo buttons, and the scopes.
 
-import { Mono } from "../../../mono-ui/ui/state.slint";
-import { RawScope } from "../../../mono-ui/ui/raw.slint";
+import { Edition } from "../edition.slint";
 import { Theme } from "../theme.slint";
 import { NameTip, PanelButton, Segmented, ClipMark } from "../controls.slint";
 import { ScopeMark } from "../structs.slint";
@@ -60,7 +59,7 @@ export component PanelHead inherits VerticalLayout {
     callback sync-now-asked();
 
     // The scope on show: over a frame with no raw histogram, the picture's.
-    property <string> shown: root.scope == "Raw" && !Mono.raw-here ? "RGB" : root.scope;
+    property <string> shown: root.scope;
 
     // While the vectorscope shows, the shot's lines fold away to make
     // room for its circle; the file's name and the undo buttons stay.
@@ -150,7 +149,7 @@ export component PanelHead inherits VerticalLayout {
                 height: 14px;
                 color: Theme.text-secondary;
                 font-size: Theme.font-sm;
-                font-family: Mono.figures;
+                font-family: Edition.figures;
                 overflow: elide;
             }
             if !root.shot-folded: Text {
@@ -297,7 +296,6 @@ export component PanelHead inherits VerticalLayout {
                     root.warn-changed();
                 }
             }
-            if root.shown == "Raw": RawScope { }
         }
         HorizontalLayout {
             spacing: Theme.space-1;
@@ -313,8 +311,6 @@ export component PanelHead inherits VerticalLayout {
                 rounded: false;
                 padded: false;
                 bordered: false;
-                tips: Mono.only ? Mono.scope-tips : [];
-                why-not: Mono.only ? Mono.raw-why-not : [];
                 current: root.shown;
                 picks: false;
                 selected(name) => {

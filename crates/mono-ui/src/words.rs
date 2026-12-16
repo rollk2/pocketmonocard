@@ -11,16 +11,17 @@ pub const WELCOME: &[&str] = &[
 the LOOK and BASIC panels. The other panels are for the rest of the print.",
     "The bundled profile for this camera is used: on a photo with no edit, its starting \
 display transform and sharpening. It holds no noise measurements yet.",
-    "The HIGHLIGHTS panel shows what the sensor clipped (key C). Clipped data is lost: this \
-sensor has no other channel to take it from. The shoulder and the edge inpaint shape the \
-way into white. A bracket merge is the way to keep more.",
+    "The clip map shows what the sensor clipped (key C). Clipped data is lost: this \
+sensor has no other channel to take it from. Whites in BASIC and the edge inpaint in \
+ADVANCED shape the way into white. A bracket merge is the way to keep more.",
     "Keys in Develop: A before, B after, S split, Z zones, C clip map.",
 ];
 
 pub const HIGHLIGHTS_HELP: &str = "Clipped data is lost. This sensor has no other channel to \
-take it from. The shoulder and the inpaint only shape the way into white. To keep highlights, \
+take it from. Whites in BASIC and the inpaint only shape the way into white. To keep highlights, \
 use the camera's highlight-weighted metering and minus exposure compensation, and lift the \
-shadows here. To keep more range, merge brackets.";
+shadows here. To keep more range, select the brackets and choose Merge to HDR in the photo's \
+menu.";
 
 pub const FILTER_HELP: &str = "The sensor recorded no color, so a software color filter is not \
 offered. Use a yellow, orange, or red filter on the lens.";
@@ -97,14 +98,6 @@ pub const FIGURES: &str = if cfg!(target_os = "macos") {
 } else {
     "DejaVu Sans Mono"
 };
-
-/// For a Merge brackets with the wrong frames chosen.
-pub const MERGE_WANTS: &str =
-    "Merge brackets: select 2 to 5 frames of one scene in the filmstrip first";
-
-/// For a Merge burst with the wrong frames chosen.
-pub const BURST_WANTS: &str =
-    "Merge burst: select 2 to 16 frames of one scene, at one exposure, in the filmstrip first";
 
 /// Over a picture with color in it, in place of the edit.
 pub const COLOR_PHOTO: &str = "This photo has color in it. Monocard edits black and white \

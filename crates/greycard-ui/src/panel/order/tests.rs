@@ -2002,11 +2002,10 @@ fn a_stock_build_shows_nothing_of_the_mono_one() {
     let path = state.borrow().path_of(0).clone();
     state.borrow_mut().develop.monochromes.insert(path);
     app.invoke_select(0);
-    let mono = app.global::<crate::Mono>();
     assert!(app.get_monochrome_open());
-    assert!(!mono.get_on() && !mono.get_frame() && !mono.get_welcome());
-    assert_eq!(mono.get_panels().row_count(), 0);
+    // Greycard's window has no mono global at all (§753), and its panels
+    // are in color.
+    assert!(!app.global::<crate::Edition>().get_monochrome());
     assert!(crate::testing::count_labeled(&app, "Saturation") > 0);
-    crate::testing::press(&app, "z");
-    assert!(!mono.get_zone_view());
+    assert_eq!(crate::testing::count_labeled(&app, "Keep sensor grain"), 0);
 }

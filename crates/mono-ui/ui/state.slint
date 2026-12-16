@@ -110,12 +110,16 @@ export global Mono {
     /// What the panels say over a color frame, or with none open; empty on
     /// a monochrome one.
     in-out property <string> rest-note;
-    /// Develop's and the Masks tab's sections on a mono frame: "mask",
-    /// "mono", and "lens" while FINISH shows it.
+    /// Develop's and the Masks tab's sections on a mono frame. The lens
+    /// panel is on the Crop tab.
     in-out property <[string]> sections: ["mask", "mono"];
     in-out property <[MonoPanel]> panels;
     in-out property <[MonoPanel]> mask-panels;
+    /// The LOOK panel's tiles in three groups: none and the looks that come
+    /// with the app, the user's own, and the camera's modes. A film curve
+    /// is in none of them: the FILM panel has it.
     in-out property <[MonoLook]> looks;
+    in-out property <[MonoLook]> own-looks;
     /// The looks of the open photo's camera's modes; none on a JPEG.
     in-out property <[MonoLook]> mode-looks;
     /// The look the edit has on, while it is there, and whether it is the
@@ -167,6 +171,9 @@ export global Mono {
 
     /// What the export sheet says of the file's channels.
     in-out property <string> export-hint;
+    /// The export sheet's fold over its rows: to show them, to hide them,
+    /// and what a screen reader hears.
+    out property <[string]> export-fold: ["Options...", "Hide options", "Export options"];
 
     /// What is asked under the LOOK panel's buttons: the name of "save" or
     /// "rename", or "delete" once more; empty for nothing.
@@ -187,7 +194,7 @@ export global Mono {
     out property <string> hide-color-label: "Hide color photos";
     out property <string> hide-color-note: "Monocard shows color photos in grey. Turn this on to leave them out. It takes effect the next time Monocard starts.";
 
-    /// The settings page of the camera's modes: its name, its rows, the
+    /// The Modes tab of the CAMERA window: its name, its rows, the
     /// key of the one that is open, and what that one asks: "delete" or
     /// "fit", empty for nothing.
     out property <string> profiles-title: "Camera profiles";
@@ -227,9 +234,26 @@ export global Mono {
     out property <string> camera-popup-label: "Open the import when a card or a camera is connected";
     callback camera-popup-changed();
 
-    /// The recipe book, in the same menu.
-    out property <string> recipes-menu: "Recipes...";
+    /// The recipe book.
     callback recipes-asked();
+
+    /// The CAMERA window: Photos (the camera window above), Recipes, and
+    /// Modes. A tab asked for by name, counted so the window hears the
+    /// same one twice; and the Modes tab, which is this file's to open.
+    in-out property <string> camera-tab;
+    in-out property <int> camera-tab-asks;
+    in-out property <bool> modes-open: false;
+    /// The app's keys took the focus under the Modes tab: it takes it back.
+    in-out property <int> modes-keys-back;
+    out property <string> camera-button: "Camera...";
+    /// The right pane's tab of the presets, the snapshots, and the history.
+    out property <string> history-tab: "History";
+    /// The left pane's tabs.
+    out property <string> left-tabs-name: "Library tabs";
+    out property <[string]> left-tabs: ["Folders", "Filter", "Metadata"];
+    /// What the right pane says in the cull view, which has no panel.
+    out property <string> cull-note: "Cull view: the camera's JPEG. The marks are under the photo, Compare is in the top bar, and the rejects are in the bin menu under the photo. Click a tab, or press Enter, to develop.";
+    out property <string> modes-button: "Camera modes...";
 
     /// Where the mono build's sidecars go, in words.
     out property <string> sidecar-hidden: "In a hidden .monocard folder.";

@@ -1,4 +1,4 @@
-//! The settings page "Camera profiles".
+//! The Modes tab of the CAMERA window.
 
 use greycard_engine::mono::modes::{self, Over};
 use greycard_engine::mono::table::CAMERA;
@@ -53,9 +53,9 @@ fn open_raw() -> (App, Rc<Shared>) {
 }
 
 fn open_page(app: &App) {
-    app.set_settings_category("Camera profiles".into());
-    app.invoke_settings_asked();
+    app.invoke_camera_show("Modes".into());
     settle(app);
+    assert!(app.global::<Mono>().get_modes_open());
 }
 
 fn row(app: &App, label: &str) -> crate::MonoProfile {
@@ -112,20 +112,26 @@ fn the_page_has_every_mode_and_the_panel_marks_the_unfinished() {
     assert_eq!(mono.get_profile_values().row_data(0).unwrap().state, "Good");
     no_color_tool(&app, "the profiles page");
 
-    // The keys: the category steps in its place, and a row opens.
-    app.set_settings_category("Editing".into());
-    app.invoke_settings_asked();
-    settle(&app);
-    press(&app, Key::DownArrow);
-    assert_eq!(app.get_settings_category(), "Camera profiles");
-    press(&app, Key::DownArrow);
-    press(&app, Key::UpArrow);
-    assert_eq!(app.get_settings_category(), "Camera profiles");
+    // The keys: Tab goes to the first row, and Return opens it.
+    press(&app, Key::Tab);
+    press(&app, Key::Tab);
     press(&app, Key::Tab);
     press(&app, Key::Return);
     assert_eq!(mono.get_profile_chosen(), rows[0].key);
     press(&app, Key::Return);
     assert_eq!(mono.get_profile_chosen(), "");
+    // Settings has a button to the tab, and no page of its own.
+    press(&app, Key::Escape);
+    assert!(!mono.get_modes_open());
+    assert_eq!(
+        crate::settings::category_named("Camera profiles"),
+        "Interface"
+    );
+    app.set_settings_category("Editing".into());
+    app.invoke_settings_asked();
+    settle(&app);
+    click(&app, "Camera modes...");
+    assert!(mono.get_modes_open() && !app.get_settings_open());
     looks_done(&dir);
     drop(one);
 }
@@ -144,11 +150,11 @@ fn a_look_is_used_adjusted_and_deleted_from_its_row() {
     click(&app, "Use Soft");
     save(&app, &state);
     assert_eq!(mono_of(&state).look.name, "Soft");
-    assert!(app.get_settings_open());
+    assert!(mono.get_modes_open());
 
-    // Adjusted: the sheet goes, and the look saved is its mode's still.
+    // Adjusted: the window goes, and the look saved is its mode's still.
     click(&app, "Adjust Soft");
-    assert!(!app.get_settings_open());
+    assert!(!mono.get_modes_open());
     assert!(app.get_status().ends_with("save the look as Soft"));
     mono.invoke_slid("basic.contrast".into(), 20.0);
     mono.invoke_look_saved("Soft".into());
@@ -178,9 +184,6 @@ fn a_look_is_used_adjusted_and_deleted_from_its_row() {
     click(&app, "Delete Soft");
     press(&app, char::from(Key::Return).to_string());
     assert_eq!(mono.get_profile_ask(), "", "Cancel has the keys");
-    press(&app, Key::DownArrow);
-    assert_eq!(app.get_settings_category(), "Models", "the column's again");
-    press(&app, Key::UpArrow);
     settle(&app);
     click(&app, "Delete Soft");
     click(&app, "Delete Soft for good");
@@ -293,10 +296,10 @@ fn a_fit_keeps_one_mode_and_asks_before_an_adjusted_look() {
     assert!(count_labeled(&app, "Camera profile") > 0);
     press(&app, Key::Escape);
     assert_eq!(mono.get_report(), "");
-    assert!(app.get_settings_open());
+    assert!(mono.get_modes_open());
     settle(&app);
     press(&app, Key::Escape);
-    assert!(!app.get_settings_open());
+    assert!(!mono.get_modes_open());
     looks_done(&dir);
     drop(one);
 }
@@ -383,12 +386,13 @@ fn the_chart_is_over_the_whole_window_until_escape() {
             crate::testing::click(&app, 700.0, 400.0);
         }
         assert!(!mono.get_chart_open() && !app.window().is_fullscreen());
-        assert!(app.get_settings_open(), "{close}");
+        assert!(mono.get_modes_open(), "{close}");
         settle(&app);
-        press(&app, Key::DownArrow);
-        assert_eq!(app.get_settings_category(), "Models", "{close}");
-        press(&app, Key::UpArrow);
-        settle(&app);
+        press(&app, "g");
+        assert!(
+            !app.get_grid_open(),
+            "the keys are the tab's again: {close}"
+        );
     }
     looks_done(&dir);
     drop(one);

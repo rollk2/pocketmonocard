@@ -58,22 +58,24 @@ Monocard asks GitHub once a day whether there is a new version. It sends only th
 
 | Part | What it holds |
 | --- | --- |
-| Left pane | **Library** and **Loupe** at the top, which switch the view. Below them are **Open folder...**, **Import...**, and the lists of the view. **Settings...**, **Help**, and **Report a problem...** are at the bottom. |
+| Top bar | **Library** and **Loupe**, which switch the view. **1 up**, **2 up**, **4 up** compare photos in the cull view. **After**, **Before**, **Split**, and the **View** menu change what the photo shows. |
+| Left pane | **NAVIGATOR**, in the Loupe, and three tabs, the same in every view. **Folders** has **Open folder...**, **ROOTS**, **FOLDERS**, **COLLECTIONS**, and **EXPORT QUEUE**. **Filter** has the filter. **Metadata** has the title and the keywords. **Import...**, **Export...**, **Camera...**, **Settings...**, **Help**, and the bug button, **Report a problem...**, are at the bottom. |
 | Middle | The grid of photos in Library. One photo in Loupe. |
-| Right pane | In Loupe, the name of the file, its exposure, the [scopes](develop.md#scopes), and the tabs. **Fit** and **Export...** are at the bottom. |
+| Right pane | In Loupe, the name of the file, its exposure, the [scopes](develop.md#scopes), and the tabs. **Copy**, **Paste**, **Sync**, and **Reset** are at the bottom. |
+| Photo bar | Under the photo or the grid: the flag, the stars, the label, the turn, the crop, the cull view, a menu for rejects and delete, the zoom, and **Fit**. See [Culling](culling.md#the-photo-bar). |
 | Filmstrip | In Loupe, the photos of the folder, along the bottom. |
 
 The tabs of the right pane are:
 
 | Tab | Use it to | Chapter |
 | --- | --- | --- |
-| **Cull** | Rate, flag, and label photos | [Culling](culling.md) |
 | **Develop** | Edit the whole photo | [Develop](develop.md) |
-| **Crop** | Crop, rotate, and correct perspective | [Crop and retouch](crop-and-retouch.md) |
+| **Crop** | Crop, rotate, correct perspective, and correct the lens | [Crop and retouch](crop-and-retouch.md) |
 | **Masks** | Edit a part of the photo | [Masks](masks.md) |
 | **Retouch** | Remove spots and objects | [Crop and retouch](crop-and-retouch.md) |
+| **History** | Use presets, snapshots, and the steps of the edit | [Presets and history](presets-and-history.md) |
 
-In Develop, the left pane has **NAVIGATOR**, **PRESETS**, **SNAPSHOTS**, and **HISTORY**. See [Presets and history](presets-and-history.md).
+The **History** tab has **PRESETS**, **SNAPSHOTS**, and **HISTORY**. See [Presets and history](presets-and-history.md).
 
 | Key | What it does |
 | --- | --- |
@@ -93,11 +95,11 @@ The list of all keys is in [Keys](keys.md).
 4. In **BASIC**, move **Exposure**, **Blacks**, and **Whites**.
 5. Press **Z** to see the photo in zones, and press **Z** again to go back.
 6. Press **A** to see the photo as it was, and **B** to go back to your edit.
-7. Click **Export...** or press **Ctrl+Shift+E**. Choose **Grey JPEG** in **Preset**, choose a folder, and click **Export**. See [Export](export.md).
+7. Click **Export...** at the bottom of the left pane, or press **Ctrl+Shift+E**. Choose **Grey JPEG** in **Preset**, choose a folder, and click **Export**. See [Export](export.md).
 
 Monocard saves the edit as you work. There is no Save command. Press **Ctrl+Z** to undo.
 
-The first time you open a raw of a Ricoh GR IV Monochrome, a card shows some facts about the camera. Click **Start** to close it, or **Show Highlights** to open the HIGHLIGHTS panel.
+The first time you open a raw of a Ricoh GR IV Monochrome, a card shows some facts about the camera. Click **Start** to close it, or **Show Highlights** to open BASIC, where **Whites** is, and turn the clip map on.
 
 ## Where your edits are kept
 
@@ -143,7 +145,7 @@ A camera's JPEG is already rendered by the camera. You edit it with the same pan
 
 ## Report a problem
 
-Click **Report a problem...** at the bottom of the left pane. It opens the form of Monocard in your browser, with the version, the system, and the graphics card filled in. It also opens the folder of the log. Drag `monocard-ui.log` into the form.
+Click the bug button, **Report a problem...**, at the bottom of the left pane, or choose it in **Help**. It opens the form of Monocard in your browser, with the version, the system, and the graphics card filled in. It also opens the folder of the log. Drag `monocard-ui.log` into the form.
 
 Say what you did and what you expected. The logs of the three runs before are `monocard-ui-1.log`, the latest, to `monocard-ui-3.log`.
 

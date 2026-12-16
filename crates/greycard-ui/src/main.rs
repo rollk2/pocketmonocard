@@ -113,8 +113,12 @@ use crate::panel::cull::deliver_preview;
 use panel::startup::main;
 pub(crate) use shared::Shared;
 use worker::{LensReport, Worker};
-// The window and its panels, compiled from `.slint` in greycard-slint.
+// The window and its panels, compiled from `.slint`: Greycard's in
+// greycard-slint, or Monocard's own in mono-slint, with the same API.
+#[cfg(not(feature = "mono-window"))]
 pub(crate) use greycard_slint::*;
+#[cfg(feature = "mono-window")]
+pub(crate) use mono_slint::*;
 
 #[derive(Parser)]
 #[command(

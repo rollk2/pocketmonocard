@@ -1,6 +1,6 @@
 # Settings
 
-The Settings sheet has seven pages. Click **Settings...** at the bottom of the left pane, or press **Ctrl+,**. A change is in effect at once, unless this chapter says that it needs a new start. To close the sheet, click **Done** or press **Esc**. On a Mac, use Cmd where this guide says Ctrl.
+The Settings sheet has six pages. Click **Settings...** at the bottom of the left pane, or press **Ctrl+,**. A change is in effect at once, unless this chapter says that it needs a new start. To close the sheet, click **Done** or press **Esc**. On a Mac, use Cmd where this guide says Ctrl.
 
 ## Pages
 
@@ -44,6 +44,7 @@ The Settings sheet has seven pages. Click **Settings...** at the bottom of the l
 | **Monitor** | The color space of your screen: **System**, **sRGB**, **Adobe RGB**, **Display P3**, or a profile **File** |
 | **Lens corrections on new edits** | On at first |
 | **Start from the camera's mode** | A raw with no edit starts from the look of its camera's mode, so it opens as the camera's JPEG shows it. On at first. See [Looks](looks.md#start-from-the-cameras-mode) |
+| **Camera modes...** | Opens the **Modes** tab of the [camera window](import.md#the-camera-window), with the looks that you fitted to your camera's picture modes. See [Looks](looks.md#the-cameras-picture-modes) |
 | **Hide color photos** | Leaves color photos out of the library. Off at first: Monocard shows them in grey. It takes effect the next time Monocard starts. See [Color photos](develop.md#color-photos) |
 | CROP, **Aspect** | The aspect of a new crop: **Original**, **Last used**, or **Free** |
 | RETOUCH, **Fill** | **Patch**, **Fast**, or **Best**. See [Fill](crop-and-retouch.md#fill) |
@@ -51,17 +52,6 @@ The Settings sheet has seven pages. Click **Settings...** at the bottom of the l
 | EXPORT, **Profile** | **sRGB**, **Display P3**, or **Grey Gamma 2.2** |
 | **Edit in** | The programs for [Edit in](export.md#edit-in-another-app). **Add...** adds one |
 | **Author**, **Copyright** | Text to write in exported files |
-
-### Camera profiles
-
-This page has the looks that you fitted to your camera's picture modes. See [Looks](looks.md#the-cameras-picture-modes).
-
-| Part | What it has |
-| --- | --- |
-| CAMERA MODES | One row for each mode, with its state, error, number of photos, and date. You can use, adjust, export, delete, or fit it |
-| OTHER VALUES | **Measure sensor noise...** |
-| PHOTOS FOR THE FIT | The folders to read. **Add folder...**, **Remove from list**, and **Fit all** |
-| TEST CHART | **Save chart...** saves the chart to photograph |
 
 ### Models
 

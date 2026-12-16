@@ -4,7 +4,7 @@
 // everything until a choice is made.
 
 import { ComboBox, LineEdit } from "std-widgets.slint";
-import { Mono } from "../../../mono-ui/ui/state.slint";
+import { Edition } from "../edition.slint";
 import { Theme } from "../theme.slint";
 import { EditSlider, Steps, Toggle, PanelButton, Segmented, ScrollPane, SliderKeys } from "../controls.slint";
 import { QueueRow } from "../structs.slint";
@@ -210,6 +210,17 @@ export component ExportSheet inherits Rectangle {
     /// not take (`SliderKeys.passed-key`): the sheet's, Enter included.
     in property <int> key-passed;
     changed key-passed => { keys.key-pressed(SliderKeys.passed-key); }
+    /// A line under the profile row on the file's channels; none while
+    /// empty.
+    in property <string> channels-hint;
+    /// A window may open the sheet short: the preset, `file-line` on what
+    /// file the rows make, the folder, and Export, with the rows under a
+    /// button named by `fold-words` (to show them, to hide them, and what
+    /// a screen reader hears). No fold while the words are none.
+    in property <[string]> fold-words;
+    in property <string> file-line;
+    property <bool> options-open: false;
+    property <bool> body-shown: root.fold-words.length < 3 || root.options-open;
     property <string> new-name;
     property <length> sheet-width: 420px + root.label-column - 68px;
 
@@ -219,7 +230,8 @@ export component ExportSheet inherits Rectangle {
         width: root.sheet-width;
         // The header and the buttons always show; the choices between
         // them scroll when the window is too short for all of them.
-        height: min(header.preferred-height + body.preferred-height + footer.preferred-height + 2px,
+        height: min(header.preferred-height + (root.body-shown ? body.preferred-height : 0px)
+                        + footer.preferred-height + 2px,
                     root.height - 2 * Theme.space-5);
         background: Theme.surface;
         border-radius: Theme.radius-lg;
@@ -345,10 +357,31 @@ export component ExportSheet inherits Rectangle {
                             clicked => { root.naming = false; }
                         }
                     }
+                    if root.fold-words.length >= 3: file-line-text := Text {
+                        text: root.file-line;
+                        wrap: word-wrap;
+                        font-size: Theme.font-sm;
+                        color: Theme.text-secondary;
+                    }
+                    if root.fold-words.length >= 3: HorizontalLayout {
+                        alignment: start;
+                        options-button := PanelButton {
+                            text: root.options-open ? root.fold-words[1] : root.fold-words[0];
+                            accessible-label: root.fold-words[2];
+                            accessible-expandable: true;
+                            accessible-expanded: root.options-open;
+                            clicked => { root.options-open = !root.options-open; }
+                        }
+                    }
                 }
                 Rectangle { height: 1px; background: Theme.border; }
                 ScrollPane {
                     vertical-stretch: 1;
+                    // Folded, the rows are there and take no room, so their
+                    // names and the focus ring's order are as ever.
+                    visible: root.body-shown;
+                    min-height: root.body-shown ? 50px : 0px;
+                    max-height: root.body-shown ? 100000px : 0px;
                     body := VerticalLayout {
                         alignment: start;
                         padding-left: Theme.space-5;
@@ -363,7 +396,7 @@ export component ExportSheet inherits Rectangle {
                         }
                         // The mono build's grey JPEG XL and Ultra HDR, on a
                         // second line: seven names do not fit one (docs/notes/742).
-                        if Mono.only: HorizontalLayout {
+                        if Edition.monochrome: HorizontalLayout {
                             spacing: Theme.space-2;
                             Rectangle { width: root.label-column; }
                             format-row-more := Segmented { name: format-words.text; options: ["JPEG XL", "JPEG XL 16-bit", "Ultra HDR"]; labels: ["JPEG XL", "JPEG XL 16-bit", "Ultra HDR"]; current <=> root.export-format; }
@@ -434,18 +467,14 @@ export component ExportSheet inherits Rectangle {
                         HorizontalLayout {
                             spacing: Theme.space-2;
                             // Export sheet: the color profile row
-                            color-words := Text { accessible-role: none; text: Mono.only ? Mono.profile-label : @tr("Color"); width: root.label-column; overflow: elide; color: Theme.text; font-size: Theme.font-sm; vertical-alignment: center; }
+                            color-words := Text { accessible-role: none; text: Edition.monochrome ? Edition.profile-label : @tr("Color"); width: root.label-column; overflow: elide; color: Theme.text; font-size: Theme.font-sm; vertical-alignment: center; }
                             // The mono panels' spaces: two for a toned picture, and the grey one.
-                            space-row := Segmented { name: color-words.text; options: Mono.only ? ["sRGB", "Display P3", "Gray Gamma 2.2"] : ["sRGB", "Display P3", "Rec.2020", "Adobe RGB"]; labels: Mono.only ? ["sRGB", "Display P3", "Grey Gamma 2.2"] : self.options; current <=> root.export-space; }
+                            space-row := Segmented { name: color-words.text; options: Edition.monochrome ? ["sRGB", "Display P3", "Gray Gamma 2.2"] : ["sRGB", "Display P3", "Rec.2020", "Adobe RGB"]; labels: Edition.monochrome ? ["sRGB", "Display P3", "Grey Gamma 2.2"] : self.options; current <=> root.export-space; }
                         }
-                        // The mono build's grey profile under the stock panels.
-                        if Mono.on && !Mono.only: HorizontalLayout {
-                            spacing: Theme.space-2;
-                            Rectangle { width: root.label-column; }
-                            Segmented { name: color-words.text; options: ["Gray Gamma 2.2"]; labels: ["Grey Gamma 2.2"]; current <=> root.export-space; }
-                        }
-                        if Mono.frame: Text {
-                            text: Mono.export-hint;
+                        // What a window of one channel says of the file's
+                        // channels; nothing in Greycard's.
+                        if root.channels-hint != "": Text {
+                            text: root.channels-hint;
                             color: Theme.text-secondary;
                             font-size: Theme.font-xs;
                             wrap: word-wrap;

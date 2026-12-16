@@ -76,6 +76,45 @@ pub fn clear(e: &mut MonoEdit) {
     pick(e, "");
 }
 
+/// The FILM panel's film curves: none, then t3mujinpack's films. Each is
+/// the built-in look of that name with [`FILM_CURVE_MARK`] after it.
+pub const FILM_CURVES: [&str; 13] = {
+    let mut all = ["None"; 13];
+    let mut i = 0;
+    while i < mono_look::lut::T3MUJINPACK.len() {
+        all[i + 1] = mono_look::lut::T3MUJINPACK[i];
+        i += 1;
+    }
+    all
+};
+
+const FILM_CURVE_MARK: &str = " (t3mujinpack)";
+
+/// Whether look `name` is a film curve: the FILM panel offers it, and the
+/// LOOK panel does not.
+pub fn is_film_curve(name: &str) -> bool {
+    film_curve(name) > 0
+}
+
+/// Look `name`'s place in [`FILM_CURVES`]; 0, none, for any other look.
+pub fn film_curve(name: &str) -> usize {
+    name.strip_suffix(FILM_CURVE_MARK)
+        .and_then(|film| FILM_CURVES.iter().position(|f| *f == film))
+        .unwrap_or(0)
+}
+
+/// Film curve `i` put on `e` as its look. None takes a film curve off, and
+/// leaves another look on.
+pub fn pick_film_curve(e: &mut MonoEdit, i: usize) {
+    match FILM_CURVES.get(i).filter(|_| i > 0) {
+        Some(film) => {
+            pick(e, &format!("{film}{FILM_CURVE_MARK}"));
+        }
+        None if is_film_curve(&e.look.name) => clear(e),
+        None => {}
+    }
+}
+
 /// The user's looks read from their folder: what could not be read.
 pub fn load_user(dir: &Path) -> Vec<String> {
     let (found, bad) = looks::load(dir);
@@ -270,6 +309,28 @@ mod tests {
         assert!(!pick(&mut e, "no such look"));
         clear(&mut e);
         assert_eq!(e, first);
+    }
+
+    /// Every film curve is a built-in look, and no other look is one.
+    #[test]
+    fn the_film_curves_are_the_t3mujinpack_looks() {
+        let films: Vec<String> = looks::builtin()
+            .into_iter()
+            .map(|l| l.name)
+            .filter(|n| is_film_curve(n))
+            .collect();
+        assert_eq!(films.len(), FILM_CURVES.len() - 1);
+        let mut e = MonoEdit::default();
+        for i in 1..FILM_CURVES.len() {
+            pick_film_curve(&mut e, i);
+            assert_eq!(film_curve(&e.look.name), i);
+        }
+        pick_film_curve(&mut e, 0);
+        assert_eq!(e, MonoEdit::default());
+        // None leaves a look that is no film curve on.
+        assert!(pick(&mut e, "Street"));
+        pick_film_curve(&mut e, 0);
+        assert_eq!(e.look.name, "Street");
     }
 
     /// A look out as both cubes and for Lightroom, and the 3D cube in

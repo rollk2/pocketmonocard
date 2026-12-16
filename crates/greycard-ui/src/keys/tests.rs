@@ -96,7 +96,7 @@ fn handler_in(source: &str) -> (String, Vec<String>) {
 }
 
 fn handler() -> String {
-    handler_in(greycard_slint::APP_SLINT).0
+    handler_in(crate::APP_SLINT).0
 }
 
 /// The names a handler compares a chord with, less the empty one
@@ -118,7 +118,7 @@ fn chords_in(source: &str) -> BTreeSet<String> {
 }
 
 fn handler_chords() -> BTreeSet<String> {
-    chords_in(greycard_slint::APP_SLINT)
+    chords_in(crate::APP_SLINT)
 }
 
 /// A comment or a string that looks like a comparison, or holds a

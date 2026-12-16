@@ -1,5 +1,6 @@
-//! A card in a reader as the camera window's camera (§751): its `DCIM`
-//! folder's files, their pictures, and their bytes, read from the disk.
+//! A card in a reader, or a folder, as the camera window's camera (§751,
+//! §752): a card's `DCIM` folder's files or a folder's own, their pictures,
+//! and their bytes, read from the disk.
 //! The window imports from the card itself, not from a temporary copy
 //! ([`Camera::on_disk`]).
 
@@ -10,13 +11,25 @@ use super::{Camera, EDGE, Fault, File, Small};
 use crate::import::{self, Job};
 
 pub(crate) struct Card {
-    /// Where the volume is mounted: the folder that holds `DCIM`.
+    /// Where the volume is mounted: the folder that holds `DCIM`. Or the
+    /// folder chosen.
     root: PathBuf,
+    /// A folder chosen by hand: every photo under it is listed, not the
+    /// ones under its `DCIM` alone.
+    folder: bool,
 }
 
 impl Card {
     pub(crate) fn new(root: PathBuf) -> Card {
-        Card { root }
+        Card {
+            root,
+            folder: false,
+        }
+    }
+
+    /// A folder as the source, with its subfolders.
+    pub(crate) fn folder(root: PathBuf) -> Card {
+        Card { root, folder: true }
     }
 
     fn path(&self, file: &File) -> PathBuf {
@@ -38,9 +51,13 @@ impl Camera for Card {
     }
 
     fn list(&self, _job: &Job) -> Result<Vec<File>, Fault> {
-        let dcim = import::find_card(std::slice::from_ref(&self.root)).ok_or(Fault::Gone)?;
+        let top = if self.folder {
+            self.root.clone()
+        } else {
+            import::find_card(std::slice::from_ref(&self.root)).ok_or(Fault::Gone)?
+        };
         let mut paths = Vec::new();
-        import::walk(&dcim, &mut paths).map_err(|_| Fault::Gone)?;
+        import::walk(&top, &mut paths).map_err(|_| Fault::Gone)?;
         let file = |(id, path): (usize, PathBuf)| {
             let meta = std::fs::metadata(&path).ok()?;
             let relative = path.strip_prefix(&self.root).ok()?;
@@ -133,6 +150,16 @@ mod tests {
         );
         assert_eq!(card.read(&files[0], 2, 3, &job).unwrap(), b"234");
         assert_eq!(card.on_disk(), Some(root.as_path()));
+        // A folder chosen by hand lists all that is under it.
+        let folder = Card::folder(root.clone());
+        let names: Vec<_> = folder
+            .list(&job)
+            .unwrap()
+            .into_iter()
+            .map(|f| f.name)
+            .collect();
+        assert_eq!(names.len(), 2, "{names:?}");
+        assert!(names.contains(&"OTHER.JPG".to_string()));
         greycard_core::testing::remove_dir_retry(&root);
     }
 }

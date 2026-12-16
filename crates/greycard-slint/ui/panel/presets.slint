@@ -10,7 +10,7 @@
 // a preset's row makes it a favorite, and a right-click on the row
 // moves it into a group or out; one on a group's header renames it.
 
-import { Mono } from "../../../mono-ui/ui/state.slint";
+import { Edition } from "../edition.slint";
 import { Theme } from "../theme.slint";
 import { Tips, TipArea, Section, PanelButton, ScrollPane } from "../controls.slint";
 import { PresetRow } from "../structs.slint";
@@ -71,6 +71,9 @@ export component PresetsSection inherits Section {
     /// How many frames the browser's selection holds.
     in property <int> set-count;
     callback sync-open-asked();
+    /// The Sync button under the list; a window that has Sync elsewhere
+    /// leaves it out.
+    in property <bool> has-sync: true;
     in property <bool> ctrl-click-menu;
     callback focus-keys();
     callback menu-done();
@@ -303,7 +306,7 @@ export component PresetsSection inherits Section {
         }
     }
     if root.preset-names.length == 0: Text {
-        text: Mono.only ? Mono.presets-empty : @tr("Save the edit or import a Lightroom preset.");
+        text: Edition.monochrome ? Edition.presets-empty : @tr("Save the edit or import a Lightroom preset.");
         // Held to its lines: the box alone takes the section's share.
         max-height: self.preferred-height;
         font-size: Theme.font-xs;
@@ -359,7 +362,7 @@ export component PresetsSection inherits Section {
     // The edit's sections onto the rest of the selection: a preset
     // from this frame that is never saved. Ctrl+Shift+S. A row of its
     // own, as the pane is too narrow for a third button beside two.
-    PanelButton {
+    if root.has-sync: PanelButton {
         // Presets section: the button that opens the sync sheet
         text: @tr("Sync...");
         icon: @image-url("../icons/layers.svg");

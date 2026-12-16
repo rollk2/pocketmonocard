@@ -1,10 +1,11 @@
-// The settings page "Camera profiles": the camera's modes with the state of
+// The Modes tab of the CAMERA window: the camera's modes with the state of
 // the look of each, the other values that come of photos, the folders the
 // modes are fitted from, and the test chart.
 
 import { Theme } from "../../greycard-slint/ui/theme.slint";
-import { PanelButton, Typing } from "../../greycard-slint/ui/controls.slint";
+import { PanelButton, ScrollPane, Typing } from "../../greycard-slint/ui/controls.slint";
 import { Mono, MonoProfile } from "state.slint";
+import { CameraTabs } from "tabs.slint";
 
 component Heading inherits Text {
     font-size: Theme.font-xs;
@@ -364,6 +365,93 @@ export component MonoProfiles inherits VerticalLayout {
     Words {
         width: root.inner-width;
         text: "1. Make the room dark. Put the camera on a tripod. Set RAW+JPEG, Standard mode, and manual exposure.\n2. Set ISO 160 and a shutter of 1/30 s or longer. Set the corrections of the camera to off.\n3. Make the focus a little soft.\n4. Take two shots. In the first, the brightest step is just under white. Take the second 4 stops darker.\n5. Develop the two DNGs in the camera in each mode. Add the folder with the DNGs and the JPEGs above.";
+    }
+}
+
+// The Modes tab, over the app's window as the other two tabs are.
+export component ModesWindow inherits Rectangle {
+    property <length> page-width: min(640px, self.width);
+    // What shows over the tab gives the keys back to it.
+    property <bool> covered: Mono.chart-open || Mono.report != "";
+    changed covered => { if (!root.covered) { keys.focus(); } }
+    property <int> keys-back: Mono.modes-keys-back;
+    changed keys-back => { if (!root.covered) { keys.focus(); } }
+    background: Theme.surface;
+    accessible-role: groupbox;
+    accessible-label: Mono.profiles-title;
+    // Nothing falls through to the window behind.
+    TouchArea {
+        scroll-event(e) => { return accept; }
+    }
+    // The keys that a control turned away.
+    keys := FocusScope {
+        focus-on-tab-navigation: false;
+        focus-on-click: false;
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if (e.text != Key.Escape) { return reject; }
+            if (Mono.report != "") {
+                Mono.report = "";
+            } else if (Mono.profile-ask != "") {
+                Mono.profile-ask = "";
+            } else {
+                Mono.modes-open = false;
+            }
+            return accept;
+        }
+        VerticalLayout {
+            Rectangle {
+                height: 48px;
+                HorizontalLayout {
+                    padding-left: Theme.space-4;
+                    padding-right: Theme.space-4;
+                    padding-top: 10px;
+                    padding-bottom: 10px;
+                    spacing: Theme.space-3;
+                    Rectangle {
+                        width: Theme.icon;
+                        Image {
+                            source: @image-url("../../greycard-slint/ui/icons/camera.svg");
+                            colorize: Theme.text-secondary;
+                            width: Theme.icon;
+                            height: Theme.icon;
+                            accessible-role: none;
+                        }
+                    }
+                    Text {
+                        text: "Camera";
+                        color: Theme.text;
+                        font-size: Theme.font-lg;
+                        font-weight: Theme.weight-medium;
+                        vertical-alignment: center;
+                    }
+                    CameraTabs { tab: "Modes"; }
+                    Rectangle { horizontal-stretch: 1; }
+                    PanelButton {
+                        text: "Close";
+                        accessible-label: "Close the camera window";
+                        clicked => { Mono.modes-open = false; }
+                    }
+                }
+                Rectangle {
+                    y: parent.height - 1px;
+                    height: 1px;
+                    background: Theme.border;
+                }
+            }
+            pane := ScrollPane {
+                content-width: self.width;
+                content-height: page.preferred-height;
+                page := MonoProfiles {
+                    x: 0;
+                    y: 0;
+                    width: root.page-width;
+                    height: self.preferred-height;
+                    inner-width: root.page-width - 2 * Theme.space-5 - Theme.scrollbar-band;
+                    focus-keys => { keys.focus(); }
+                }
+            }
+        }
     }
 }
 

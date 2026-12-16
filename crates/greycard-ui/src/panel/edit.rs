@@ -1253,19 +1253,19 @@ pub(crate) const FOLDS: &[Fold] = &[
     ),
     #[cfg(feature = "mono")]
     (
-        "mono-light",
+        "mono-print",
         crate::mono::folded::<3>,
         crate::mono::set_folded::<3>,
     ),
     #[cfg(feature = "mono")]
     (
-        "mono-detail",
+        "mono-light",
         crate::mono::folded::<4>,
         crate::mono::set_folded::<4>,
     ),
     #[cfg(feature = "mono")]
     (
-        "mono-highlights",
+        "mono-detail",
         crate::mono::folded::<5>,
         crate::mono::set_folded::<5>,
     ),
@@ -1277,9 +1277,15 @@ pub(crate) const FOLDS: &[Fold] = &[
     ),
     #[cfg(feature = "mono")]
     (
-        "mono-mask",
+        "mono-advanced",
         crate::mono::folded::<7>,
         crate::mono::set_folded::<7>,
+    ),
+    #[cfg(feature = "mono")]
+    (
+        "mono-mask",
+        crate::mono::folded::<8>,
+        crate::mono::set_folded::<8>,
     ),
 ];
 

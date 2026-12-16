@@ -86,6 +86,7 @@ const EDGES: &[(&str, &[&str])] = &[
             "mono-tone",
             "mono-profile",
             "mono-ui",
+            "mono-slint",
         ],
     ),
     (
@@ -115,6 +116,7 @@ const EDGES: &[(&str, &[&str])] = &[
     ("mono-look", &["mono-core", "mono-tone", "core"]),
     ("mono-profile", &["mono-core", "mono-decode", "core"]),
     ("mono-ui", &["mono-core", "mono-look", "mono-tone"]),
+    ("mono-slint", &[]),
 ];
 
 /// The looser set: a dev-dependency may name any crate the crate's
