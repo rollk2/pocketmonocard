@@ -217,21 +217,10 @@ fun CameraScreen(onBack: () -> Unit) {
         if (link !is CameraLink.State.On) {
             Column(Modifier.padding(16.dp)) {
                 Text(
-                    "The camera, on or off, paired with the phone (GR WORLD pairs it once): it is started, its Wi-Fi turned on " +
-                        "over Bluetooth, its network name and password read, and Android asked once to join it. " +
-                        "No location is needed.",
+                    "The camera, on or off, paired with the phone (GR WORLD pairs it once): it is started, " +
+                        "its Wi-Fi turned on and joined. Nothing to type. No location is needed.",
                     color = Color.Gray,
                     style = MaterialTheme.typography.bodySmall,
-                )
-                OutlinedTextField(ssid, { ssid = it.trim() }, label = { Text("Network name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(
-                    password,
-                    { password = it },
-                    label = { Text("Password") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier.fillMaxWidth(),
                 )
                 Button(
                     onClick = {
@@ -242,8 +231,8 @@ fun CameraScreen(onBack: () -> Unit) {
                         }
                     },
                     enabled = waking?.endsWith("…") != true && link !is CameraLink.State.Asking,
-                    modifier = Modifier.padding(top = 8.dp),
-                ) { Text("Turn on the camera's Wi-Fi and connect") }
+                    modifier = Modifier.padding(top = 12.dp).fillMaxWidth(),
+                ) { Text(if (link is CameraLink.State.Asking) "Joining the camera's Wi-Fi…" else "Connect to the camera") }
                 waking?.let { Text(it, color = Color.LightGray, style = MaterialTheme.typography.bodySmall) }
                 if (pairedNames.size > 1) {
                     Row {
@@ -260,17 +249,28 @@ fun CameraScreen(onBack: () -> Unit) {
                         }
                     }
                 }
-                Text(
-                    "Or, the camera's Wi-Fi already on, its network name and password typed:",
-                    Modifier.padding(top = 12.dp),
-                    color = Color.Gray,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                TextButton(
-                    onClick = { joinWithLeave() },
-                    enabled = ssid.isNotEmpty() && link !is CameraLink.State.Asking,
-                ) { Text(if (link is CameraLink.State.Asking) "Joining…" else "Connect") }
                 (link as? CameraLink.State.Failed)?.let { Text(it.why, color = Color(0xFFE57373)) }
+                // By hand, for a camera not paired: out of the way (§5032).
+                var byHand by remember { mutableStateOf(false) }
+                TextButton(onClick = { byHand = !byHand }, modifier = Modifier.padding(top = 12.dp)) {
+                    Text(if (byHand) "Hide the network typed by hand" else "Type the network by hand")
+                }
+                if (byHand) {
+                    OutlinedTextField(ssid, { ssid = it.trim() }, label = { Text("Network name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(
+                        password,
+                        { password = it },
+                        label = { Text("Password") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    TextButton(
+                        onClick = { joinWithLeave() },
+                        enabled = ssid.isNotEmpty() && link !is CameraLink.State.Asking,
+                    ) { Text("Connect with this network") }
+                }
                 if (remember { CameraLink.grWorldInstalled(app) }) {
                     Text(
                         "GR WORLD takes the camera's Wi-Fi back while it runs: force it to stop first.",
