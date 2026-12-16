@@ -1,4 +1,4 @@
-//! The full develop in the background, timed (§760): a frame put under
+//! The full develop in the background, timed (§5009): a frame put under
 //! the profiled denoise, its full develop asked, a move made a second
 //! later and another recorded; when each answer comes, and when the
 //! newer edit's full develop lands.

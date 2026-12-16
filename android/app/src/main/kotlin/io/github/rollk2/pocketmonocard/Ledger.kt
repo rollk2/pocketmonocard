@@ -1,4 +1,4 @@
-// Monocard Pocket: the import ledger (§774), every camera photo ever
+// Monocard Pocket: the import ledger (§5023), every camera photo ever
 // imported, never cleared when a photo leaves the phone: what the camera
 // screen's delta is read from. GPL-3.0-or-later.
 package io.github.rollk2.pocketmonocard
@@ -12,7 +12,7 @@ import org.json.JSONObject
 import java.io.InputStream
 import java.io.OutputStream
 
-/** A photo's key in the ledger (§773): the camera, a hash of its model
+/** A photo's key in the ledger (§5022): the camera, a hash of its model
  *  and serial number; the file's name; its capture time as the camera
  *  gives it; its size in bytes. The store is not in it: a photo copied
  *  from the camera's memory to its card is the same photo. */
@@ -117,7 +117,7 @@ class Ledger private constructor(context: Context) :
      *  there kept as it is. The number added. */
     fun import(input: InputStream): Int {
         val o = JSONObject(input.bufferedReader().readText())
-        // The app's first name is read too (§775).
+        // The app's first name is read too (§5024).
         require(o.optString("format") in setOf("monocard-pocket-imports", "pocket-monocard-imports")) {
             "not a Monocard Pocket imports file"
         }

@@ -1,5 +1,5 @@
 // Monocard Pocket: the gallery, the phone's monochrome raws newest first,
-// to open one or move it to the trash (§761). GPL-3.0-or-later.
+// to open one or move it to the trash (§5010). GPL-3.0-or-later.
 package io.github.rollk2.pocketmonocard
 
 import android.app.Application

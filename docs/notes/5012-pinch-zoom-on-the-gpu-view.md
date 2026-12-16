@@ -1,6 +1,6 @@
-# §763. Pinch zoom on the GPU view
+# §5012. Pinch zoom on the GPU view
 
-2026-12-15. Follows §762, which left the GPU view fitted, the loupe the
+2026-12-15. Follows §5011, which left the GPU view fitted, the loupe the
 only way to 1:1.
 
 ## The engine

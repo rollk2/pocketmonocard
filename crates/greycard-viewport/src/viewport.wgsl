@@ -565,7 +565,7 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     look.tint = p.tint.xy;
     // `look`'s arrays are filled from plain ones and read through
     // `at8`: Qualcomm's compiler (Adreno, driver 0800.79) dies on an
-    // array inside a function's struct indexed at run time (§754).
+    // array inside a function's struct indexed at run time (§5003).
     var bw_w: array<f32, 8>;
     var hue: array<f32, 8>;
     var sat: array<f32, 8>;
@@ -1540,7 +1540,7 @@ fn black_point(c: vec3<f32>, blacks: f32) -> vec3<f32> {
 }
 
 // An entry of a copy of `a`, for a runtime index into `Look`'s arrays,
-// which Adreno's compiler cannot take in place (§754).
+// which Adreno's compiler cannot take in place (§5003).
 fn at8(a: array<f32, 8>, i: u32) -> f32 {
     return a[i];
 }

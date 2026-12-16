@@ -1,6 +1,6 @@
 //! Pocket Monocard's engine: a monochrome raw opened, edited, and
 //! exported, behind the small API the Android app calls through UniFFI
-//! (§753).
+//! (§5002).
 //!
 //! One frame is open at a time. It is developed whole once, on the CPU,
 //! as an export develops it; a change that leaves the develop's steps as
@@ -79,11 +79,11 @@ pub struct Picture {
     /// changes the develop is under way: no profiled denoise and no
     /// capture sharpen, and binned before the finish.
     pub exact: bool,
-    /// The loupe's region at full size (§756), not the whole frame.
+    /// The loupe's region at full size (§5005), not the whole frame.
     pub loupe: bool,
-    /// Drawn on the app's GPU view (§762), not in `rgba`, which is empty.
+    /// Drawn on the app's GPU view (§5011), not in `rgba`, which is empty.
     pub on_view: bool,
-    /// On the GPU view, zoomed past the fitted picture (§763).
+    /// On the GPU view, zoomed past the fitted picture (§5012).
     pub zoomed: bool,
 }
 
@@ -135,12 +135,12 @@ struct Session {
     facts: Facts,
     /// The frame as the walk reads it, and what its walks kept: a
     /// develop resumes after the last step its edit leaves as it was, so
-    /// a move past the denoise does not denoise again (§757).
+    /// a move past the denoise does not denoise again (§5006).
     input: Input,
-    /// Shared with the full develop's worker, which walks with it (§760).
+    /// Shared with the full develop's worker, which walks with it (§5009).
     kept: Arc<Mutex<Kept>>,
     /// The edit's generation: a new one at every change of the edit, so
-    /// a full develop of an older one is no longer waited on (§760).
+    /// a full develop of an older one is no longer waited on (§5009).
     generation: u64,
     sidecar: Sidecar,
     sidecar_path: PathBuf,
@@ -148,18 +148,18 @@ struct Session {
     developed: Option<(Steps, FinishInput)>,
     /// The last reduced develop and its steps, kept as the full one is,
     /// so a move of the finish alone before the full develop lands is
-    /// drawn from it rather than developed again (§764).
+    /// drawn from it rather than developed again (§5013).
     reduced: Option<(Steps, greycard_engine::reduced::Developed)>,
     /// Where the loupe is, while it is on.
     loupe: Option<Point>,
-    /// The mask the app edits, drawn hatched on the GPU view (§766).
+    /// The mask the app edits, drawn hatched on the GPU view (§5015).
     show_mask: Option<usize>,
     /// A mask moved and not yet recorded (a handle under a finger), whose
     /// handles the app draws until the release.
     /// Kept with the edit it was moved from: once the edit is another (an
     /// undo, a step recorded meanwhile) the move is stale and not shown.
     moving: Option<(Edit, Edit)>,
-    /// A brush stroke under a finger (§767): its mask, and the stroke.
+    /// A brush stroke under a finger (§5016): its mask, and the stroke.
     stroke: Option<(u32, greycard_edit::brush::Stroke)>,
     /// The loupe's last develop: its region, its steps, and what it made.
     loupe_developed: Option<(greycard_core::raw::Rect, Steps, FinishInput)>,
@@ -200,7 +200,7 @@ impl Session {
 
     /// The current edit's picture without waiting on a full develop:
     /// the exact one where the kept develop serves it or the loupe is
-    /// on, else the reduced develop's (§758).
+    /// on, else the reduced develop's (§5007).
     fn quick(&mut self) -> Result<Picture> {
         let edit = self.edit().clone();
         self.quick_of(&edit)
@@ -301,7 +301,7 @@ impl Session {
     }
 
     /// The developed picture's height over its width: the masks' units
-    /// run 0 to 1 across and 0 to this down (§766).
+    /// run 0 to 1 across and 0 to this down (§5015).
     fn aspect(&self) -> f32 {
         let plane = self
             .developed
@@ -358,7 +358,7 @@ impl Session {
     }
 
     /// The reduced develop `edit` finishes from: the kept one where its
-    /// steps are the edit's, else a new one, kept (§764).
+    /// steps are the edit's, else a new one, kept (§5013).
     fn reduced(&mut self, edit: &Edit) -> Result<&greycard_engine::reduced::Developed> {
         let steps = self.reduced_steps(edit);
         if self.reduced.as_ref().is_none_or(|(s, _)| *s != steps) {
@@ -515,7 +515,7 @@ pub struct Engine {
     looks: Vec<Look>,
     open: Mutex<Option<Session>>,
     background: background::Background,
-    /// The app's GPU view, while its surface is up (§762).
+    /// The app's GPU view, while its surface is up (§5011).
     gpu: Mutex<Option<view::Gpu>>,
 }
 
@@ -523,7 +523,7 @@ pub struct Engine {
 impl Engine {
     /// The engine over the app's folders. The engine's stores read
     /// `XDG_CONFIG_HOME`, `XDG_CACHE_HOME`, and `XDG_DATA_HOME` before
-    /// the platform's folders, which Android has none of (§752), so they
+    /// the platform's folders, which Android has none of (§5001), so they
     /// are set here; make the engine before anything else of it runs.
     #[uniffi::constructor]
     pub fn new(dirs: Dirs) -> Result<Arc<Self>> {
@@ -546,7 +546,7 @@ impl Engine {
             // The full develop's pool beside the app's: half the cores,
             // which on the phone are its four big ones; the little ones
             // add a second to the develop and take it from the moves
-            // shown meanwhile (§760).
+            // shown meanwhile (§5009).
             background: background::Background::new(
                 std::thread::available_parallelism()
                     .map_or(4, |n| n.get() / 2)
@@ -642,7 +642,7 @@ impl Engine {
         *self.gpu.lock().unwrap_or_else(|p| p.into_inner()) = None;
     }
 
-    /// A pinch and a drag on the GPU view (§763): the zoom times `scale`
+    /// A pinch and a drag on the GPU view (§5012): the zoom times `scale`
     /// about `(focus_x, focus_y)`, view pixels from its centre, then the
     /// picture moved by `(pan_x, pan_y)` view pixels; the frame drawn so.
     /// None where the GPU view does not show the frame.
@@ -691,7 +691,7 @@ impl Engine {
     }
 
     /// The open frame's picture under its edit as the full develop makes
-    /// it, waiting on that develop without holding the frame (§760): the
+    /// it, waiting on that develop without holding the frame (§5009): the
     /// moves meanwhile are shown as ever. None when the edit changed
     /// before it landed, the newer edit's being then the one to ask for.
     pub fn full_picture(&self) -> Result<Option<Picture>> {
@@ -758,7 +758,7 @@ impl Engine {
         })
     }
 
-    /// The loupe on at `at` (§756), or off for none: every picture after
+    /// The loupe on at `at` (§5005), or off for none: every picture after
     /// is the region's at full size until it is off again, and a step
     /// recorded meanwhile develops the region alone. Off, the picture is
     /// [`Self::quick_picture`]'s.
@@ -773,7 +773,7 @@ impl Engine {
         })
     }
 
-    /// The edit's masks (§766), their handles on the GPU view where it is
+    /// The edit's masks (§5015), their handles on the GPU view where it is
     /// up and has drawn the frame.
     pub fn masks(&self) -> Result<Vec<MaskInfo>> {
         self.with(|s| {
@@ -876,7 +876,7 @@ impl Engine {
     }
 
     /// A brush stroke begun on mask `index` at `(x, y)`, pixels of the GPU
-    /// view (§767): `op` `Add`, `Subtract` or `Erase`, a brush of
+    /// view (§5016): `op` `Add`, `Subtract` or `Erase`, a brush of
     /// `radius` view pixels, `feather` and `flow` 0 to 1. Shown, not yet
     /// recorded.
     #[allow(clippy::too_many_arguments)]
@@ -1047,7 +1047,7 @@ impl Engine {
         })
     }
 
-    /// The contrast equalizer's curve by scale at `values` (§769), shown
+    /// The contrast equalizer's curve by scale at `values` (§5018), shown
     /// and not recorded, as a bar under a finger.
     pub fn preview_scales(&self, values: Vec<f32>) -> Result<Picture> {
         self.with(|s| {
@@ -1184,7 +1184,7 @@ impl Engine {
         let mut gpu = self.gpu.lock().unwrap_or_else(|p| p.into_inner());
         let g = gpu.as_mut()?;
         // The full develop where it serves the edit, else the reduced
-        // one, made where it is not kept (§764).
+        // one, made where it is not kept (§5013).
         let exact = s.kept_for(edit);
         let show_mask = s.show_mask;
         let drawn = if exact {
@@ -1211,7 +1211,7 @@ impl Engine {
     }
 
     /// The GPU view's map of its last draw, the full develop's or the
-    /// reduced one's, which the masks are placed by (§766, §768).
+    /// reduced one's, which the masks are placed by (§5015, §5017).
     fn view_map(&self) -> Result<view::Map> {
         self.gpu
             .lock()

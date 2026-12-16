@@ -1,4 +1,4 @@
-# §772. Two destinations, and the card
+# §5021. Two destinations, and the card
 
 2026-12-15. The first stage of the user's brief for importing from the
 GR IV Monochrome over Wi-Fi: before any camera, where imported raws and
@@ -61,7 +61,7 @@ Unmounted (`sm unmount`, as a card taken out without warning is):
   destination and say the card is not there.
 - The app was killed. Android's vold, unmounting, kills every process
   that keeps a file of the volume open, and the app keeps the open
-  raw's descriptor, which the reduced develop reads again (§753). The
+  raw's descriptor, which the reduced develop reads again (§5002). The
   app now listens for the card going (`ACTION_MEDIA_EJECT`,
   `ACTION_MEDIA_UNMOUNTED`, `ACTION_MEDIA_BAD_REMOVAL`), which comes
   about half a second before the kill: where the open raw is on that

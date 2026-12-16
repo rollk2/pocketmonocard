@@ -1,6 +1,6 @@
-# §770. The profiled denoise given up part way
+# §5019. The profiled denoise given up part way
 
-2026-12-15. §760 left the full develop able to give way between its
+2026-12-15. §5009 left the full develop able to give way between its
 stages only: a walk passed by an edit of other steps (the denoise's
 strength moved while it ran) went on through the profiled denoise, 13 s
 of one stage on the phone, before the newer edit's walk could start.

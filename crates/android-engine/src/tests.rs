@@ -265,7 +265,7 @@ fn the_curve_row_carries_its_points_and_its_editor_is_the_desktops() {
     assert_eq!(tidied.curve.points, [[0.0, 0.0], [1.0, 1.0]]);
     // A press at the left edge, away from the first point, takes that
     // point: there is no room for another on its input (mono-ui's press,
-    // §777).
+    // §5026).
     let edge = curve::curve_press(line.clone(), 0.0, 0.5);
     assert_eq!((edge.index, edge.points.len()), (Some(0), 2));
     // A curve handed in with two points on one input all the same (a
@@ -583,7 +583,7 @@ fn a_raw_opens_edits_undoes_exports_and_reopens_under_its_edit() {
     let rows = engine.rows("mono-basic".into()).unwrap();
     assert_eq!(rows.iter().find(|r| r.kind == "curve").unwrap().points, s);
 
-    // The contrast equalizer's curve by scale (§769): a coarse scale
+    // The contrast equalizer's curve by scale (§5018): a coarse scale
     // pushed changes the picture, and is the row's after.
     let before = engine.picture().unwrap();
     let mut values = vec![0.0; mono_ui::panel::SCALES];
@@ -654,7 +654,7 @@ fn a_raw_opens_edits_undoes_exports_and_reopens_under_its_edit() {
     assert_eq!(engine.masks().unwrap().len(), 1);
 
     // A develop asked for, then a mask moved and recorded while it runs,
-    // as a handle dragged on the reduced picture (§768): the first wait
+    // as a handle dragged on the reduced picture (§5017): the first wait
     // ends, served or passed, and the wait the release asks lands the
     // full develop.
     let mode = |name: &str| Value::Choice { name: name.into() };
@@ -718,7 +718,7 @@ fn a_raw_opens_edits_undoes_exports_and_reopens_under_its_edit() {
 }
 
 /// The reduced develop's draw places the masks where the full one's does
-/// (§768): on every raw `MONOCARD_DNGS` names (`:`-separated), else
+/// (§5017): on every raw `MONOCARD_DNGS` names (`:`-separated), else
 /// `MONOCARD_DNG`, under a few geometries and zooms, a grid of points in
 /// the masks' units lands on the view within two of the full frame's
 /// pixels of where the full develop's map puts it.

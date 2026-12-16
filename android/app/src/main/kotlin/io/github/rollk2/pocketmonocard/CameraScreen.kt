@@ -1,4 +1,4 @@
-// Monocard Pocket: the camera screen (§774). The GR IV's photos over its
+// Monocard Pocket: the camera screen (§5023). The GR IV's photos over its
 // Wi-Fi, those never imported first, chosen and imported into the
 // Imports destination. GPL-3.0-or-later.
 package io.github.rollk2.pocketmonocard
@@ -92,7 +92,7 @@ fun CameraScreen(onBack: () -> Unit) {
     // whatever the answer.
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     // Android 17 lets an app reach a device of the local network only
-    // with the user's leave (§774); without it the camera never answers.
+    // with the user's leave (§5023); without it the camera never answers.
     val join = { CameraLink.connect(app, ssid, password) }
     val localNetwork = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) join() else CameraLink.refused("Monocard Pocket needs leave to reach devices of the local network")
@@ -106,7 +106,7 @@ fun CameraScreen(onBack: () -> Unit) {
         }
     }
     // The camera's Wi-Fi turned on over Bluetooth, its name and password
-    // read from it, then joined (§776).
+    // read from it, then joined (§5025).
     var waking by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     // Several GR cameras may be paired (a GR III beside the GR IV): the

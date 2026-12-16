@@ -127,7 +127,7 @@ fun Editor(model: EditorModel) {
     var about by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
     var camera by remember { mutableStateOf(false) }
-    // A batch imported: the gallery reads itself again (§774).
+    // A batch imported: the gallery reads itself again (§5023).
     val imports by Importer.progress.collectAsState()
     LaunchedEffect(imports.finished) { if (imports.finished > 0) model.loadGallery() }
     BackHandler(enabled = about || settings || camera) { about = false; settings = false; camera = false }
@@ -297,7 +297,7 @@ private fun Tools(state: EditorState, model: EditorModel) {
             Modifier
                 .fillMaxWidth()
                 // One height whatever the tab: a picture that changed size
-                // with the tab would move under the masks' handles (§766).
+                // with the tab would move under the masks' handles (§5015).
                 .height(260.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 4.dp),
@@ -320,7 +320,7 @@ private fun Tools(state: EditorState, model: EditorModel) {
 
 /** The tabs: a panel each, but the tone curve, from its heading on,
  *  in a tab of its own with the curve on top, so it shows whole and a
- *  drag on it is never taken for a scroll of the panel (§759). */
+ *  drag on it is never taken for a scroll of the panel (§5008). */
 private fun tabsOf(state: EditorState): List<Pair<String, List<RowInfo>>> =
     state.panels.flatMap { p ->
         val rows = state.rows[p.name].orEmpty()
@@ -431,7 +431,7 @@ private fun LoupePicture(bitmap: android.graphics.Bitmap, onFit: () -> Unit) {
 
 /** The tone curve: a drag takes the point under the finger, or puts one
  *  there, and moves it; a double tap takes a point out. Monocard's own
- *  rules, from the engine (§759). Input across, output up. */
+ *  rules, from the engine (§5008). Input across, output up. */
 @Composable
 private fun CurveEditor(row: RowInfo, target: Target) {
     var points by remember(row.points) { mutableStateOf(row.points) }
@@ -504,7 +504,7 @@ private fun CurveEditor(row: RowInfo, target: Target) {
     }
 }
 
-/** The engine's GPU view (§762): a SurfaceView whose surface the engine
+/** The engine's GPU view (§5011): a SurfaceView whose surface the engine
  *  draws the frame on, behind the app's own pictures. */
 @Composable
 private fun GpuView(model: EditorModel) {
@@ -532,7 +532,7 @@ private fun GpuView(model: EditorModel) {
 }
 
 /** Over the GPU view: a pinch zooms about the fingers and a drag moves
- *  the picture (§763); a double tap goes back to the fitted picture when
+ *  the picture (§5012); a double tap goes back to the fitted picture when
  *  zoomed, and puts the loupe on the point tapped when not, the picture
  *  `size` and centred in the view. */
 @Composable
@@ -572,7 +572,7 @@ private fun ViewGestures(
             }
             .pointerInput(Unit) {
                 // Fitted, a sideways swipe goes to the next or previous
-                // raw (§765); zoomed, a drag moves the picture.
+                // raw (§5014); zoomed, a drag moves the picture.
                 var swiped = 0f
                 var last = 0L
                 detectTransformGestures { centroid, pan, zoom, _ ->
@@ -592,7 +592,7 @@ private fun ViewGestures(
                     model.viewGesture(zoom, focus, pan.x to pan.y)
                 }
             }
-            // The brush (§767), nearest the content: one finger that moves
+            // The brush (§5016), nearest the content: one finger that moves
             // paints; a second finger before it moves leaves the gesture
             // to the pinch, which saw its first touch unconsumed.
             .pointerInput(brush?.first) {
@@ -624,7 +624,7 @@ private fun ViewGestures(
                 }
             }
             // A mask's handle, nearest the content so it sees a touch
-            // first: a touch near a handle drags it (§766); any other is
+            // first: a touch near a handle drags it (§5015); any other is
             // left to the pinch and the taps.
             // Keyed by the mask alone: its handles move with every preview
             // of a drag, and a key that changed would start the detector
@@ -643,7 +643,7 @@ private fun ViewGestures(
                     // Recorded however the gesture ends: a detector
                     // cancelled under the finger (the view composed again)
                     // would leave the mask moved and never recorded, and
-                    // no full develop asked after it (§768).
+                    // no full develop asked after it (§5017).
                     try {
                         while (true) {
                             val event = awaitPointerEvent()
@@ -680,7 +680,7 @@ private fun ViewGestures(
 private fun Float.pow2() = this * this
 
 /** The masks: one chip a mask, new gradients, and the chosen mask's own
- *  controls, Monocard's (§766). */
+ *  controls, Monocard's (§5015). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MasksPanel(state: EditorState, model: EditorModel) {
@@ -713,7 +713,7 @@ private fun MasksPanel(state: EditorState, model: EditorModel) {
 }
 
 /** The message under the picture or over the gallery, with Undo after a
- *  move to the trash (§765). */
+ *  move to the trash (§5014). */
 @Composable
 private fun Note(state: EditorState, model: EditorModel) {
     val text = state.message ?: return
@@ -740,7 +740,7 @@ private fun Arrows(state: EditorState, model: EditorModel) {
 }
 
 /** The brush's own controls: what a stroke does, its size, softness and
- *  flow; one finger paints on the picture, two still zoom (§767). */
+ *  flow; one finger paints on the picture, two still zoom (§5016). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BrushControls(state: EditorState, model: EditorModel) {
@@ -767,7 +767,7 @@ private fun BrushControls(state: EditorState, model: EditorModel) {
     )
 }
 
-/** The contrast equalizer's curve by scale (§769), as the desktop's
+/** The contrast equalizer's curve by scale (§5018), as the desktop's
  *  editor: a bar a wavelet scale, finest on the left, -100 to 100 about
  *  the middle line. A finger down on a bar and moved sets it where the
  *  finger is, recorded when it lifts; a double tap puts it back to 0. */

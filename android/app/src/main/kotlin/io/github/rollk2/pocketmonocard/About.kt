@@ -1,5 +1,5 @@
 // Monocard Pocket: what the app is, its license, and the notices it
-// carries (§771).
+// carries (§5020).
 //
 // Copyright (C) 2026 rollk2. GPL-3.0-or-later.
 package io.github.rollk2.pocketmonocard

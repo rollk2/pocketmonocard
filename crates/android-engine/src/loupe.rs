@@ -1,5 +1,5 @@
 //! The loupe: a region of the frame at full size, developed alone, for the
-//! detail tools on a phone (§756). The whole frame's develop with a
+//! detail tools on a phone (§5005). The whole frame's develop with a
 //! denoise takes 12 to 25 s on a phone; the region's, a second or two.
 //!
 //! The region is the frame with its `crop` narrowed before the develop,

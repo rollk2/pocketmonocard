@@ -1,6 +1,6 @@
 //! The engine's memory through a session on one raw, step by step: what
 //! the process holds after each step and at its peak, now that a walk's
-//! kept points stay with the open frame (§757).
+//! kept points stay with the open frame (§5006).
 //!
 //! `mem_bench <raw> <scratch folder>`
 //!

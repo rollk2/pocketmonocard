@@ -1,5 +1,5 @@
 //! Builds one pipeline from a WGSL file on this machine's adapter, to find
-//! what in a shader a driver's compiler refuses or dies on (§754). The
+//! what in a shader a driver's compiler refuses or dies on (§5003). The
 //! shader is read from a file, so a cut-down copy is tried without a
 //! rebuild; the layout is wgpu's own from the shader.
 //!

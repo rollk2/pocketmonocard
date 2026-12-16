@@ -23,7 +23,7 @@ const DRAWN: [&str; 7] = [
 ];
 
 /// The learned denoisers' modes, which need ONNX Runtime, which the
-/// app does not ship (§752).
+/// app does not ship (§5001).
 const LEARNED: [&str; 2] = ["Fast", "Best"];
 const DENOISE: &str = "denoise.mode";
 
@@ -57,7 +57,7 @@ pub struct RowInfo {
     /// A curve's points (`kind` `curve`); empty for every other row.
     pub points: Vec<CurvePoint>,
     /// The contrast equalizer's curve by scale (`kind` `scales`), one
-    /// value a scale from the finest, -100 to 100 (§769); empty for
+    /// value a scale from the finest, -100 to 100 (§5018); empty for
     /// every other row.
     pub values: Vec<f32>,
 }

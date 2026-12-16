@@ -1,4 +1,4 @@
-//! What the app's gallery asks of a raw without opening it (§761): whether
+//! What the app's gallery asks of a raw without opening it (§5010): whether
 //! it is a monochrome sensor's, from its header alone, and its thumbnail,
 //! from the camera's own preview.
 //!

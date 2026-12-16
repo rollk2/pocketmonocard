@@ -918,20 +918,20 @@ touches.
 On the phone, GR IV Monochrome raws imported from the camera over its
 Wi-Fi open from the gallery developed, follow Monocard's RAW panels,
 gradients and brush on the GPU, undo, export a JPEG to the chosen
-folder, and open again under their edit (§753 to §776).
+folder, and open again under their edit (§5002 to §5025).
 
 - [ ] The stock viewport's nine tests that fail on Adreno, the random
-      edits and the output sharpen among them (§754)
+      edits and the output sharpen among them (§5003)
 - [ ] Color raws developed in grey through a filter, as Monocard does,
-      not refused: 221 GR III DNGs on the phone (§757)
+      not refused: 221 GR III DNGs on the phone (§5006)
 - [ ] The loupe's denoise held to the whole frame's: the scale count
-      and the variances by scale taken from the whole plane (§756)
+      and the variances by scale taken from the whole plane (§5005)
 - [ ] The camera turned on over Bluetooth from off, tried on the
-      GR IV (§777)
+      GR IV (§5026)
 - [ ] The crash reported to Qualcomm with the smallest cut's SPIR-V
-      (§754)
+      (§5003)
 - [ ] The demosaic under the engine's own layout on Adreno, for color
-      raws (§754)
+      raws (§5003)
 
 ---
 

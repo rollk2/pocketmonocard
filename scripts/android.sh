@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Monocard Pocket (§753): the engine for the phone, its Kotlin, the app.
+# Monocard Pocket (§5002): the engine for the phone, its Kotlin, the app.
 #   scripts/android.sh                    build the debug APK
 #   scripts/android.sh install            and install it on the phone adb sees
-#   scripts/android.sh release [install]  the signed release APK (§771)
+#   scripts/android.sh release [install]  the signed release APK (§5020)
 # The debug build is its own app (io.github.rollk2.pocketmonocard.debug),
 # beside the release, with its own edits. The release is signed with the
 # key ~/.gradle/gradle.properties names (POCKETMONOCARD_STORE_FILE and
@@ -31,7 +31,7 @@ cargo run --release --features bindgen --bin uniffi-bindgen -- generate \
     --out-dir "$app/app/src/main/uniffi"
 
 if [ "${1:-}" = "release" ]; then
-    # The license and the notices a release carries (§771).
+    # The license and the notices a release carries (§5020).
     "$root/scripts/android-notices.sh" "$app/app/src/main/assets"
 fi
 

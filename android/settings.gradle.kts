@@ -1,4 +1,4 @@
-// Pocket Monocard, the Android app over the Monocard engine (docs/notes, §753).
+// Pocket Monocard, the Android app over the Monocard engine (docs/notes, §5002).
 // GPL-3.0-or-later.
 pluginManagement {
     repositories {

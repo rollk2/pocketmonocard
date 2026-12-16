@@ -1,5 +1,5 @@
 #!/bin/sh
-# Monocard Pocket's notices (§771), into the app's assets:
+# Monocard Pocket's notices (§5020), into the app's assets:
 #
 #     scripts/android-notices.sh [assets folder]
 #

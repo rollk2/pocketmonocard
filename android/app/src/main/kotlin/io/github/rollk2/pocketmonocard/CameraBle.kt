@@ -1,8 +1,8 @@
-// Monocard Pocket: the GR IV's Wi-Fi turned on over Bluetooth (§776), as
+// Monocard Pocket: the GR IV's Wi-Fi turned on over Bluetooth (§5025), as
 // GR WORLD does, so the camera need not be woken by another app. Its
 // network name and password are read from the camera, and two values
 // may be written: the camera's power, 1, where it is off or asleep
-// (§777), and the WLAN network type, 1, its access point on. Nothing
+// (§5026), and the WLAN network type, 1, its access point on. Nothing
 // else is written. The UUIDs are the community's reading of the
 // GR II/III profile (dm-zharov/ricoh-gr-bluetooth-api), reported the
 // same on a GR IV 1.11. GPL-3.0-or-later.
@@ -118,7 +118,7 @@ object CameraBle {
                 withTimeout(10_000) { wait.await() }
             }
             // A camera off or asleep keeps its Bluetooth: it is turned on
-            // first, and given time to start (§777). Read first, so a
+            // first, and given time to start (§5026). Read first, so a
             // camera already on is written nothing.
             g.getService(CAMERA)?.getCharacteristic(POWER)?.let { power ->
                 val state = runCatching { readBytes(power).firstOrNull() }.getOrNull()

@@ -1,6 +1,6 @@
-# §776. The camera's Wi-Fi over Bluetooth
+# §5025. The camera's Wi-Fi over Bluetooth
 
-2026-12-16. §774 found the GR IV's Wi-Fi to be GR WORLD's: GR WORLD
+2026-12-16. §5023 found the GR IV's Wi-Fi to be GR WORLD's: GR WORLD
 turns it on over Bluetooth and takes it back while it runs, and the
 camera shows its network's password nowhere. The user decided the app
 turns the Wi-Fi on itself, over Bluetooth, so neither GR WORLD nor a
@@ -33,7 +33,7 @@ the profile is unofficial and may change with a firmware.
 (`GR_` and six letters and digits); a GATT connection to the first; the
 network type written 1; the SSID and passphrase read. The camera screen
 then fills the name and password, keeps them, and asks Android for the
-network as §774 does. The Bluetooth link stays open while the app is on
+network as §5023 does. The Bluetooth link stays open while the app is on
 the camera's network, a camera that loses its Bluetooth peer having
 turned its Wi-Fi off when GR WORLD lost its own, and is closed with it.
 Nothing else is written: not the network type 0, not the camera's power.
@@ -59,5 +59,5 @@ the press. The camera closed the Bluetooth link soon after, and its
 Wi-Fi stayed: thirty seconds on, its thumbnails loaded and `/v1/ping`
 answered. Three photos (about 100 MB) imported with the screen turned
 off as the batch began, the phone asleep throughout: all written in
-11 s (§774's wake and Wi-Fi locks). The test copies were deleted after;
+11 s (§5023's wake and Wi-Fi locks). The test copies were deleted after;
 the user's imports were left as they were.

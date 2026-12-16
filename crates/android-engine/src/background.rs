@@ -1,4 +1,4 @@
-//! The full develop off the engine's lock (§760): one worker thread with
+//! The full develop off the engine's lock (§5009): one worker thread with
 //! a rayon pool of its own walks the whole frame while the app's moves
 //! go on being shown from the kept develop, the reduced one, or the
 //! loupe. Each change of the edit is a new generation with the steps
@@ -72,7 +72,7 @@ impl Hold for GiveWay<'_> {
     }
 
     /// Inside the profiled denoise too, between its batches of bands and
-    /// its scales (§770): the walk passed stops there, not at its end.
+    /// its scales (§5019): the walk passed stops there, not at its end.
     fn give_way_inside(&self, _stage: &Stage) -> bool {
         self.passed()
     }

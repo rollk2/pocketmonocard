@@ -1,12 +1,12 @@
-# §764. The reduced develop kept, and on the GPU
+# §5013. The reduced develop kept, and on the GPU
 
-2026-12-15. Follows §762, which left the reduced develop's picture the
+2026-12-15. Follows §5011, which left the reduced develop's picture the
 CPU's, made again for every move before the full develop lands.
 
 ## Why keep it
 
 From an open, or a step under the denoise, to the full develop's
-landing is 15 to 25 s on the phone (§760). Every move meanwhile showed
+landing is 15 to 25 s on the phone (§5009). Every move meanwhile showed
 the reduced develop, walked again whole (2.5 to 5 s), though a move of
 the finish alone (exposure, contrast, the curve) changes nothing of
 what it walks. Drawing that picture on the GPU alone would have saved
@@ -15,7 +15,7 @@ its finish, 0.3 to 0.5 s of it; keeping the develop saves the rest.
 ## What changed
 
 The session keeps its last reduced develop with the steps it walked
-(`stages` under `Purpose::Reduced`), as it keeps the full one (§753),
+(`stages` under `Purpose::Reduced`), as it keeps the full one (§5002),
 and walks it again only where the edit's steps differ. Its picture is
 then a finish of the kept planes: the CPU's (`edited_pictures::
 make_mono`) without the view, the viewport's with it (`Engine::on_gpu`,

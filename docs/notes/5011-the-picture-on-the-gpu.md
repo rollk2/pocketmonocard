@@ -1,9 +1,9 @@
-# §762. The picture on the GPU
+# §5011. The picture on the GPU
 
-2026-12-15. Follows §754, which made the viewport's shader build on the
-phone's Adreno, and §753, which left the app showing the CPU finish: a
+2026-12-15. Follows §5003, which made the viewport's shader build on the
+phone's Adreno, and §5002, which left the app showing the CPU finish: a
 picture made on the CPU at 2048 for every move, 0.3 to 0.7 s from the
-kept develop and about 3 s while a full develop runs (§760).
+kept develop and about 3 s while a full develop runs (§5009).
 
 ## The view
 
@@ -43,7 +43,7 @@ dragged from 0 to 2.4 EV was drawn at 0.00 to 0.04 s a frame on the
 app's side, against 0.3 to 0.7 s for the CPU finish; a curve point
 dragged, 0.06 s; undo and Fit back from the loupe at once. The picture
 is the CPU's to the eye; the shader is held to the CPU by the
-viewport's tests, the mono ones passing on this Adreno (§754). No
+viewport's tests, the mono ones passing on this Adreno (§5003). No
 crash, nothing in the log.
 
 Not yet: pinch zoom on the view, which stays fitted (the loupe shows

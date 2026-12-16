@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Auto Backup (§774): the import ledger, the edits and the chosen
+<!-- Auto Backup (§5023): the import ledger, the edits and the chosen
      destinations survive a reinstall; the camera's Wi-Fi password, the
      caches and the engine's own files do not go. Android 12 and later. -->
 <data-extraction-rules>

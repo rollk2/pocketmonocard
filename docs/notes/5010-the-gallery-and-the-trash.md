@@ -1,4 +1,4 @@
-# §761. The gallery, and the trash
+# §5010. The gallery, and the trash
 
 2026-12-15. The app opened a raw only through Android's document picker,
 where the phone's DNGs sit among its JPEGs in a list hard to find one
@@ -22,7 +22,7 @@ picker. The app asks `READ_MEDIA_IMAGES` at the first start.
 
 ## The key of an edit
 
-An edit is a sidecar named by a hash of its document's address (§753).
+An edit is a sidecar named by a hash of its document's address (§5002).
 The picker's documents and the gallery's media items are two addresses
 for one file, so the key is now the media item's, the picker's document
 taken to it (`MediaStore.getMediaUri`) where it can be. Edits keyed by

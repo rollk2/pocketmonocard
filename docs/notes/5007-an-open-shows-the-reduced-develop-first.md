@@ -1,6 +1,6 @@
-# §758. An open shows the reduced develop first
+# §5007. An open shows the reduced develop first
 
-2026-12-15. Follows §757, which left a frame opened under a denoise
+2026-12-15. Follows §5006, which left a frame opened under a denoise
 showing nothing for 23.7 s while its full develop ran cold.
 
 `Engine::quick_picture` gives the current edit's picture without

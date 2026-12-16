@@ -46,7 +46,7 @@ data class EditorState(
     val picture: Bitmap? = null,
     /** False while the picture is the reduced develop's. */
     val exact: Boolean = true,
-    /** The loupe's region at 1:1 (§756), and whether it is the one shown. */
+    /** The loupe's region at 1:1 (§5005), and whether it is the one shown. */
     val loupe: Bitmap? = null,
     val loupeOn: Boolean = false,
     val panels: List<PanelInfo> = emptyList(),
@@ -67,25 +67,25 @@ data class EditorState(
     val trash: IntentSender? = null,
     /** The raw going to the trash, and whether its JPEG goes too. */
     val trashing: Pair<Entry, Boolean>? = null,
-    /** The last raw moved to the trash, which Undo brings back (§765). */
+    /** The last raw moved to the trash, which Undo brings back (§5014). */
     val undoable: Pair<Entry, Boolean>? = null,
     /** The request on its way is a move back out of the trash. */
     val restoring: Boolean = false,
     val message: String? = null,
     val seconds: Double? = null,
-    /** The picture is on the GPU view (§762), not in `picture`; its size
+    /** The picture is on the GPU view (§5011), not in `picture`; its size
      *  there, centred in the view. */
     val onView: Boolean = false,
     val viewSize: Pair<Int, Int> = 0 to 0,
-    /** The GPU view zoomed past the fitted picture (§763). */
+    /** The GPU view zoomed past the fitted picture (§5012). */
     val zoomed: Boolean = false,
     /** The MASKS tab on show, the edit's masks, the one chosen and its
-     *  controls (§766). */
+     *  controls (§5015). */
     val masksTab: Boolean = false,
     val masks: List<MaskInfo> = emptyList(),
     val maskIndex: Int? = null,
     val maskRows: List<RowInfo> = emptyList(),
-    /** The brush (§767): its size in view pixels, softness, flow, and
+    /** The brush (§5016): its size in view pixels, softness, flow, and
      *  whether it adds, subtracts or erases. */
     val brushSize: Float = 90f,
     val brushSoft: Float = 0.5f,
@@ -100,21 +100,21 @@ private data class Move(
     val value: Value?,
     val record: Boolean,
     val points: List<CurvePoint>? = null,
-    /** The contrast equalizer's curve by scale (§769). */
+    /** The contrast equalizer's curve by scale (§5018). */
     val values: List<Float>? = null,
-    /** The mask the move is on (§766), none for the global edit. */
+    /** The mask the move is on (§5015), none for the global edit. */
     val mask: Int? = null,
     /** A mask's handle dragged: its number and where on the view. */
     val drag: Triple<Int, Float, Float>? = null,
 )
 
-/** Where a control's moves go: the global edit, or a mask's (§766). */
+/** Where a control's moves go: the global edit, or a mask's (§5015). */
 interface Target {
     fun preview(id: String, value: Value)
     fun set(id: String, value: Value)
     fun previewCurve(points: List<CurvePoint>)
     fun setCurve(points: List<CurvePoint>)
-    /** The contrast equalizer's curve by scale (§769): the global
+    /** The contrast equalizer's curve by scale (§5018): the global
      *  edit's alone, a mask has none. */
     fun previewScales(values: List<Float>) {}
     fun setScales(values: List<Float>) {}
@@ -138,7 +138,7 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
     /** The MediaStore volume the open raw is on, none for a copy. */
     @Volatile private var heldVolume: String? = null
 
-    /** A card going out (§772): Android kills a process that keeps a file
+    /** A card going out (§5021): Android kills a process that keeps a file
      *  of it open, about half a second after it says the card goes. The
      *  open raw's descriptor is let go at once, the frame closed, and the
      *  gallery shown; the edit, saved at every step, stays. */
@@ -322,7 +322,7 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
 
     /** A brush stroke's events, in order: begun at a point, carried on
      *  through points, ended. Consecutive points are sent together, none
-     *  dropped, so a stroke keeps its every turn (§767). */
+     *  dropped, so a stroke keeps its every turn (§5016). */
     private sealed interface Paint {
         data class Begin(val mask: Int, val x: Float, val y: Float) : Paint
         data class Through(val points: List<ViewPoint>) : Paint
@@ -520,7 +520,7 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
     /** The system's answer. A move to the trash allowed: the entry gone
      *  from the gallery and the editor on to the next raw, or back to the
      *  gallery after the last; its edit kept, so Undo brings it back as it
-     *  was (§765). A move back out allowed: the gallery read again. */
+     *  was (§5014). A move back out allowed: the gallery read again. */
     fun trashed(done: Boolean) {
         val s0 = _state.value
         val trashing = s0.trashing
@@ -644,7 +644,7 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
     private val pinched = Channel<Unit>(Channel.CONFLATED)
 
     /** A pinch about `focus` (view pixels from its centre) by `scale`,
-     *  and a drag by `pan`, on the GPU view (§763). */
+     *  and a drag by `pan`, on the GPU view (§5012). */
     fun viewGesture(scale: Float, focus: Pair<Float, Float>, pan: Pair<Float, Float>) {
         synchronized(this) {
             val p = pinch
@@ -726,13 +726,13 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The full develop of the edit as it stands, after a picture of the
-     *  reduced one was shown (§758). Queued behind the engine's work in
+     *  reduced one was shown (§5007). Queued behind the engine's work in
      *  hand, as every call is. */
     private fun full() {
         val since = previews
         viewModelScope.launch {
             // Off the engine's thread: the full develop runs on the
-            // engine's own worker, and the moves meanwhile go on (§760).
+            // engine's own worker, and the moves meanwhile go on (§5009).
             val result = withContext(Dispatchers.IO) {
                 runCatching { engine.fullPicture()?.let { it to engine.info() } }
             }

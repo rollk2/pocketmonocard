@@ -1,6 +1,6 @@
 //! The tone curve in the app's hand: Monocard's own rules for a press, a
 //! drag, and a double tap on its points (`mono_ui::curve`), and its line
-//! by mono-tone's curve, so the phone's curve is the desktop's (§759).
+//! by mono-tone's curve, so the phone's curve is the desktop's (§5008).
 //!
 //! Copyright (C) 2026 rollk2. GPL-3.0-or-later.
 

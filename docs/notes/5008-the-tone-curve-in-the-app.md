@@ -1,6 +1,6 @@
-# §759. The tone curve in the app
+# §5008. The tone curve in the app
 
-2026-12-15. Follows §755, which left the panels' curve row out of the
+2026-12-15. Follows §5004, which left the panels' curve row out of the
 app: the last of the develop's main tools missing on the phone.
 
 ## The desktop's rules, from the engine

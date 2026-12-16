@@ -1,4 +1,4 @@
-# §773. The GR IV Monochrome's Wi-Fi
+# §5022. The GR IV Monochrome's Wi-Fi
 
 2026-12-15. The second stage of the brief for importing over Wi-Fi: the
 camera's HTTP interface probed on the user's GR IV Monochrome, before

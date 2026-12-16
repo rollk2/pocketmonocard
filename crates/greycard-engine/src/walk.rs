@@ -2320,7 +2320,7 @@ fn attempt(
                     == crate::mono::Ran::GaveWay
                 {
                     // The plane as it was; the walk stops here, what it
-                    // kept before kept (§770).
+                    // kept before kept (§5019).
                     st.buf = Buf::Plane(m);
                     return Err(Retry::Stop(Stopped::GaveWay(stage.name())));
                 }

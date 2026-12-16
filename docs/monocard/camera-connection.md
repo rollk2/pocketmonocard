@@ -76,16 +76,16 @@ Not known:
 
 The camera makes its own Wi-Fi network. It answers plain HTTP at `http://192.168.0.1`.
 (reported) [P2] Ricoh does not publish this interface. The read-only routes below were
-tested on a GR IV Monochrome, firmware 1.11, from an Android phone (notes §773).
+tested on a GR IV Monochrome, firmware 1.11, from an Android phone (notes §5022).
 
 | Use | Route | State |
 | --- | --- | --- |
-| Camera name, firmware, settings, lists of values | `GET /v1/props` | Observed on a GR IV HDF 1.20 from a Mac [H]. Confirmed on a GR IV Monochrome 1.11 (§773): it also gives the two stores (`in`, `sd1`), the battery, and the Wi-Fi password in clear |
-| Check that the camera answers | `GET /v1/ping` | Observed on a GR IV HDF 1.20 [H]. Confirmed on a GR IV Monochrome 1.11 (§773) |
-| List photos | `GET /v1/photos` | Observed on a GR IV HDF 1.20 from a Mac [H]. Confirmed on a GR IV Monochrome 1.11 (§773): the card's alone; `?storage=in` or `?storage=sd1` picks the store |
-| Photo details | `GET /v1/photos/<dir>/<file>/info` | Observed on a GR IV HDF 1.20 [H]. Confirmed on a GR IV Monochrome 1.11 (§773): size in bytes, capture date and time to the second, no store and no unique id; `?storage=in` for the internal memory's |
-| Copy a photo | `GET /v1/photos/<dir>/<file>?size=full` | Observed on a GR IV HDF 1.20: 12 MB in 2.6 s, once [P2]. Confirmed on a GR IV Monochrome 1.11 (§773): DNGs at 6.5 MB/s, byte-identical to GR WORLD's copy; no HTTP Range |
-| Thumbnail | `GET /v1/photos/<dir>/<file>?size=thumb` | Confirmed on a GR IV Monochrome 1.11 (§773): a 720x480 JPEG of about 58 KB in 0.1 s; `size=view` gives the same |
+| Camera name, firmware, settings, lists of values | `GET /v1/props` | Observed on a GR IV HDF 1.20 from a Mac [H]. Confirmed on a GR IV Monochrome 1.11 (§5022): it also gives the two stores (`in`, `sd1`), the battery, and the Wi-Fi password in clear |
+| Check that the camera answers | `GET /v1/ping` | Observed on a GR IV HDF 1.20 [H]. Confirmed on a GR IV Monochrome 1.11 (§5022) |
+| List photos | `GET /v1/photos` | Observed on a GR IV HDF 1.20 from a Mac [H]. Confirmed on a GR IV Monochrome 1.11 (§5022): the card's alone; `?storage=in` or `?storage=sd1` picks the store |
+| Photo details | `GET /v1/photos/<dir>/<file>/info` | Observed on a GR IV HDF 1.20 [H]. Confirmed on a GR IV Monochrome 1.11 (§5022): size in bytes, capture date and time to the second, no store and no unique id; `?storage=in` for the internal memory's |
+| Copy a photo | `GET /v1/photos/<dir>/<file>?size=full` | Observed on a GR IV HDF 1.20: 12 MB in 2.6 s, once [P2]. Confirmed on a GR IV Monochrome 1.11 (§5022): DNGs at 6.5 MB/s, byte-identical to GR WORLD's copy; no HTTP Range |
+| Thumbnail | `GET /v1/photos/<dir>/<file>?size=thumb` | Confirmed on a GR IV Monochrome 1.11 (§5022): a 720x480 JPEG of about 58 KB in 0.1 s; `size=view` gives the same |
 | Live view | `GET /v1/liveview` (JPEG frames) | Reported on the GR IV and GR IV HDF [V], and used by GR Photo on a GR IV HDF [P3] |
 | Focus at a point | `POST /v1/lens/focus` | Observed on a GR IV HDF 1.20 [P3] |
 | Shoot | `POST /v1/camera/shoot` | Ricoh's Image Sync uses it on the GR III †. No GR IV result was found [P3] |
@@ -379,7 +379,7 @@ A GR IV HDF client reported much heat in long live view. (reported) [P4]
 - Wi-Fi: anything under `/v1/configs/firmware`, `/v1/device/image/endscreen`, and
   `/v1/debug`. `POST /v1/device/finish` (power off) and `/v1/device/wlan/finish`. `PUT /v1/params/device` with `ssid` or `key`.
   `PUT /v1/params/camera` with an empty body (it is the camera's green button †).
-- Bluetooth: any write, but for two the user decided for the Android app (notes §776, §777):
+- Bluetooth: any write, but for two the user decided for the Android app (notes §5025, §5026):
   the WLAN network type set to 1, the camera's access point on; and the camera's power set
   to 1, on, where it reads otherwise.
 

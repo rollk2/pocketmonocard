@@ -1,7 +1,7 @@
-# §769. The contrast equalizer's curve by scale
+# §5018. The contrast equalizer's curve by scale
 
 2026-12-15. The one row of Monocard's RAW panels the app left out
-(§755): the contrast equalizer's expert curve, "Curve by scale" under
+(§5004): the contrast equalizer's expert curve, "Curve by scale" under
 the Detail panel's Contrast equalizer, one value a wavelet scale added
 to the four sliders (`ContrastEq::scales`, mono-tone's
 `spatial::contrast_eq`).
@@ -31,7 +31,7 @@ as a step, "Contrast curve" in the history as the desktop words it.
 any other count or a value that is not a number.
 
 The equalizer runs in the develop, so a bar moved shows on the reduced
-develop first and the full one follows (§758, §760).
+develop first and the full one follows (§5007, §5009).
 
 ## On the phone
 

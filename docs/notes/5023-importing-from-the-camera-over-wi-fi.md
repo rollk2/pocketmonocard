@@ -1,8 +1,8 @@
-# §774. Importing from the camera over Wi-Fi
+# §5023. Importing from the camera over Wi-Fi
 
 2026-12-16. The third stage of the brief: the GR IV Monochrome's photos
-listed over its Wi-Fi (§773) and imported into the Imports destination
-(§772), a ledger of what was imported making the list a delta. All of
+listed over its Wi-Fi (§5022) and imported into the Imports destination
+(§5021), a ledger of what was imported making the list a delta. All of
 it is the app's Kotlin; the engine is untouched.
 
 ## Joining the camera's network
@@ -58,7 +58,7 @@ raw is listed and imported as any photo.
 ## The ledger
 
 `Ledger`, SQLite in the app's `databases/imports.db`, one row a photo
-imported: the key §773 settled (a hash of the camera's model and serial
+imported: the key §5022 settled (a hash of the camera's model and serial
 number, the file's name, its capture time as `/info` gives it, its size
 in bytes), the store it came from, the volume and path it went to, and
 when. A photo trashed or deleted from the phone keeps its row; the
@@ -77,7 +77,7 @@ Wi-Fi radio awake with the screen off: the batch holds a partial wake
 lock and a low-latency Wi-Fi lock while it runs, let go when it ends.
 Each file is downloaded to the app's cache, checked against the size
 `/info` gave (a short or long file is an error), written to the Imports
-destination through MediaStore (§772), then put in the ledger, under the
+destination through MediaStore (§5021), then put in the ledger, under the
 name MediaStore wrote it with (it names a file anew where the name is
 taken, "R0000176 (1).JPG"): a file that fails is neither written nor
 recorded. The camera's network lost, or a card taken out, ends the

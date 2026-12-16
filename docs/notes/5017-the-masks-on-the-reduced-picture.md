@@ -1,7 +1,7 @@
-# §768. The masks on the reduced picture
+# §5017. The masks on the reduced picture
 
 2026-12-15. The masks' handles and the brush waited for a full
-develop's draw (§766, §767): while the reduced develop stood in, after
+develop's draw (§5015, §5016): while the reduced develop stood in, after
 an open or a step of the develop, a gradient could not be moved nor a
 stroke painted, the map of its draw unchecked against the masks'
 units. Checked now, and let through.

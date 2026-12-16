@@ -1,5 +1,5 @@
 // Monocard Pocket: the settings, where imported raws and exported JPEGs
-// go (§772). GPL-3.0-or-later.
+// go (§5021). GPL-3.0-or-later.
 package io.github.rollk2.pocketmonocard
 
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -116,7 +116,7 @@ private fun DestinationEditor(
     }
 }
 
-/** The import ledger kept as a file the user chooses (§774), and read
+/** The import ledger kept as a file the user chooses (§5023), and read
  *  back after a reinstall Auto Backup did not cover. */
 @Composable
 private fun LedgerFile() {

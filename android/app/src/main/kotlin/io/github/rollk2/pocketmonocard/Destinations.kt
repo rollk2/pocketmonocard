@@ -1,4 +1,4 @@
-// Monocard Pocket: where imported raws and exported JPEGs go (§772), a
+// Monocard Pocket: where imported raws and exported JPEGs go (§5021), a
 // storage volume (the phone's own, the microSD card) and a folder under
 // Pictures/ or DCIM/, written through MediaStore. GPL-3.0-or-later.
 package io.github.rollk2.pocketmonocard

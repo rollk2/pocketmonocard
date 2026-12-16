@@ -1,6 +1,6 @@
-# §753. Pocket Monocard: the app's shape
+# §5002. Pocket Monocard: the app's shape
 
-2026-12-14. Phase 1 of the Android app after §752's spike: the first
+2026-12-14. Phase 1 of the Android app after §5001's spike: the first
 milestone, a Kotlin/Compose app that opens a DNG, edits it with a few
 controls, and exports it, on the engine as it is.
 
@@ -32,9 +32,9 @@ debug info only, not the root's `strip = true`.
 
 ## The develop
 
-The viewport's shader does not build on Adreno yet (§754), so the app
+The viewport's shader does not build on Adreno yet (§5003), so the app
 shows the CPU finish, at 2048 on the long edge. Two ways to that picture
-were timed on the phone (Snapdragon 6 Gen 3) over the three DNGs of §752:
+were timed on the phone (Snapdragon 6 Gen 3) over the three DNGs of §5001:
 
 | Way | At open | Each change |
 |---|---|---|
@@ -82,7 +82,7 @@ of the panel waits for the app to read mono-ui's own control list
   `Pictures/Pocket Monocard` through MediaStore. No storage permission.
 - **Folders**: Android has none of the platform folders `dirs` looks
   for, and every store reads `XDG_CONFIG_HOME`, `XDG_CACHE_HOME`, and
-  `XDG_DATA_HOME` first (§752), so `Engine::new` sets the three to the
+  `XDG_DATA_HOME` first (§5001), so `Engine::new` sets the three to the
   app's own folders before the engine runs.
 
 ## Building it

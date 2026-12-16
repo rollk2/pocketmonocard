@@ -1,4 +1,4 @@
-// Monocard Pocket: the GR IV's Wi-Fi (§773, §774). The camera's own
+// Monocard Pocket: the GR IV's Wi-Fi (§5022, §5023). The camera's own
 // network asked for by name and password, the app's requests to the
 // camera bound to it, and the read-only routes the import uses: GET
 // alone, nothing that shoots, sets or deletes. GPL-3.0-or-later.
@@ -46,7 +46,7 @@ data class CameraPhoto(
 }
 
 /** The camera answered, but with an error in its body (it says so with
- *  HTTP 200 and an `errCode` other than 200, §773). */
+ *  HTTP 200 and an `errCode` other than 200, §5022). */
 class CameraError(message: String) : IOException(message)
 
 object CameraLink {
@@ -77,7 +77,7 @@ object CameraLink {
      *  Android asks the user once; no location is needed for it. WPA3
      *  alone: the GR IV offers WPA2 and WPA3 together, and turned a WPA2
      *  connection away at once, as GR WORLD's WPA3 one went through
-     *  (§774). */
+     *  (§5023). */
     fun connect(context: Context, ssid: String, password: String) {
         disconnect(context)
         val specifier = WifiNetworkSpecifier.Builder()
@@ -99,7 +99,7 @@ object CameraLink {
 
             override fun onLost(network: Network) {
                 // Lost within seconds of joining is GR WORLD's mark: it
-                // takes the camera's Wi-Fi back while it runs (§774).
+                // takes the camera's Wi-Fi back while it runs (§5023).
                 val soon = android.os.SystemClock.elapsedRealtime() - joinedAt < 30_000
                 _state.value = State.Failed(
                     if (soon) "The camera's Wi-Fi was taken back as soon as it was joined: GR WORLD does that while it runs. Force it to stop, then try again."
@@ -189,7 +189,7 @@ object CameraLink {
         return CameraPhoto(store, dir, file, o.getLong("size"), o.optString("datetime"))
     }
 
-    /** The camera's own 720x480 JPEG of a photo (§773). */
+    /** The camera's own 720x480 JPEG of a photo (§5022). */
     fun thumb(p: CameraPhoto): Bitmap? {
         val c = get("/v1/photos/${enc(p.dir)}/${enc(p.file)}?size=thumb&storage=${enc(p.store)}")
         return try {

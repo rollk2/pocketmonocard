@@ -1,6 +1,6 @@
-# §757. The app on the phone: held up, and a develop that resumes
+# §5006. The app on the phone: held up, and a develop that resumes
 
-2026-12-15. Follows §756. Before more tools, whether the app holds up in
+2026-12-15. Follows §5005. Before more tools, whether the app holds up in
 use on the phone (Xperia 10 VII), and how much of the full develop's
 time can go without changing what it makes.
 

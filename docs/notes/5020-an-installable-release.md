@@ -1,4 +1,4 @@
-# §771. An installable release
+# §5020. An installable release
 
 2026-12-15. Until now the app was a debug build: unsigned for release,
 debuggable, slower to start, not fit to hand to anyone. This section

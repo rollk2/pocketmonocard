@@ -1,4 +1,4 @@
-//! The profiled denoise given up part way (§770): a frame put under it,
+//! The profiled denoise given up part way (§5019): a frame put under it,
 //! its full develop asked, the denoise's strength moved two seconds
 //! later, which wants other steps; when the first develop's wait ends,
 //! and when the newer edit's full develop lands.

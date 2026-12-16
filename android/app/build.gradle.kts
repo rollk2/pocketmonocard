@@ -17,7 +17,7 @@ android {
     }
 
     // The release key, kept out of the repository: its file and password
-    // are Gradle properties (~/.gradle/gradle.properties), §771. A build
+    // are Gradle properties (~/.gradle/gradle.properties), §5020. A build
     // without them makes no signed release.
     val storeFile = providers.gradleProperty("POCKETMONOCARD_STORE_FILE").orNull
     val storePassword = providers.gradleProperty("POCKETMONOCARD_STORE_PASSWORD").orNull
@@ -34,7 +34,7 @@ android {
 
     buildTypes {
         // Beside the release, never over it: the debug build is another
-        // app, with its own edits (§771).
+        // app, with its own edits (§5020).
         getByName("debug") {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"

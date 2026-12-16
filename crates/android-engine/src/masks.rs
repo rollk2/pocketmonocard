@@ -1,4 +1,4 @@
-//! Local adjustments (§766): the edit's masks, a linear or a radial
+//! Local adjustments (§5015): the edit's masks, a linear or a radial
 //! gradient made and moved by its handles, with Monocard's own mask
 //! controls (`mono_ui::panel::MASK_ROWS`). The masks are the edit's
 //! (`Edit::adjustments`), each with its mono adjustment (`MonoLocal`),
@@ -51,7 +51,7 @@ pub fn new_mask(edit: &Edit, kind: &str, aspect: f32) -> Option<Adjustment> {
             angle: 0.0,
             feather: 0.5,
         },
-        // Nothing painted yet: the brush's strokes are the app's (§767).
+        // Nothing painted yet: the brush's strokes are the app's (§5016).
         "Brush" => Shape::Brush {
             strokes: Vec::new(),
         },

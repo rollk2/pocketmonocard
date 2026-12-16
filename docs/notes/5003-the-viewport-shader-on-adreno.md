@@ -1,6 +1,6 @@
-# §754. The viewport shader on Adreno
+# §5003. The viewport shader on Adreno
 
-2026-12-14. Follows §752, which found that every viewport test segfaults
+2026-12-14. Follows §5001, which found that every viewport test segfaults
 on a Snapdragon 6 Gen 3 (Adreno 710, Qualcomm driver 0800.79, compiler
 E031.47.18.56), inside the driver's shader compiler `libllvm-qgl.so`.
 
@@ -17,7 +17,7 @@ ended early with a `return` at a given statement, or a loop unrolled.
 
 ## What kills the compiler
 
-`viewport.wgsl` alone, `vs_main` and `fs_main`: the crash §752 saw.
+`viewport.wgsl` alone, `vs_main` and `fs_main`: the crash §5001 saw.
 `create_shader_module_trusted` with `ShaderRuntimeChecks::unchecked()`
 (no bounds checks, no loop bounding) crashes the same way, so naga's
 guards are not it.
@@ -88,7 +88,7 @@ pipeline first, always.
 
 Every compute entry of the demosaic module (RCD, VNG4, dual, 13
 kernels) and of AMaZE (19) builds on the phone with wgpu's layout from
-the shader. §752's "Failed to link shaders" came under the engine's
+the shader. §5001's "Failed to link shaders" came under the engine's
 own layout, which binds all eight storage buffers to every kernel. The
 adapter's limits are far above eight, so it is not a limit; it stays
 open, and matters to color raws only.

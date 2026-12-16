@@ -1,5 +1,5 @@
 # Pocket Monocard's engine: the Monocard develop behind a small API the
-# Android app calls through UniFFI (docs/notes, §753). A workspace of its
+# Android app calls through UniFFI (docs/notes, §5002). A workspace of its
 # own, as fuzz/ is: it takes greycard-engine with `mono`, and as a member
 # of the root workspace it would turn `mono` on in every stock build of
 # the workspace (features unify across its members).
@@ -28,7 +28,7 @@ mono-tone = { path = "../mono-tone" }
 anyhow = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
 rayon = "1"
-# The picture on the GPU (§762): the viewport's renderer on a surface of
+# The picture on the GPU (§5011): the viewport's renderer on a surface of
 # the app's view.
 greycard-viewport = { path = "../greycard-viewport", features = ["mono"] }
 greycard-gpu = { path = "../greycard-gpu" }

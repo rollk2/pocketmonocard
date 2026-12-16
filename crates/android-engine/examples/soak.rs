@@ -3,7 +3,7 @@
 //! loupe with the profiled denoise, back to the whole, and an export of
 //! every `EXPORT_EVERY`th. One line a file: the times, the process's
 //! resident memory after it and at its peak, and what failed or
-//! panicked (§757).
+//! panicked (§5006).
 //!
 //! `soak <list of raws, one a line> <scratch folder>`
 //!

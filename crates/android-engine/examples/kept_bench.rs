@@ -1,7 +1,7 @@
 //! Whether the walk's kept points spare the denoise when a later control
 //! moves: the whole develop under the profiled denoise, then the local
 //! contrast moved and the develop asked again, once from nothing and
-//! once resuming from what the first walk kept (§757).
+//! once resuming from what the first walk kept (§5006).
 //!
 //! `kept_bench <raw>`
 //!

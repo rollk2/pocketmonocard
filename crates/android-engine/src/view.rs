@@ -1,4 +1,4 @@
-//! The app's picture on the GPU (§762): a wgpu surface on the window of
+//! The app's picture on the GPU (§5011): a wgpu surface on the window of
 //! an Android `SurfaceView`, with a device of its own. The window comes
 //! from the view through JNI (`NativeWindow` in the app), as a pointer
 //! UniFFI hands back here; the app keeps a reference on it while the
@@ -187,7 +187,7 @@ impl View {
 }
 
 /// The view and the viewport's renderer on its device: the mono develop
-/// finished by the shader, fitted to the view (§762).
+/// finished by the shader, fitted to the view (§5011).
 pub struct Gpu {
     pub view: View,
     renderer: greycard_viewport::render::Renderer,
@@ -195,7 +195,7 @@ pub struct Gpu {
     /// at the view's centre, as fractions of the frame's size, none for
     /// its middle. Fractions, not pixels: the reduced develop's frame is
     /// half the full one's, and a view drawn from one then the other
-    /// keeps its place (§768).
+    /// keeps its place (§5017).
     zoom: f32,
     center: Option<(f32, f32)>,
     /// The last draw's fitted zoom and frame size, which a gesture moves
@@ -206,7 +206,7 @@ pub struct Gpu {
 }
 
 /// How a draw placed the frame on the view: what a point of the view is
-/// in the masks' units (source pixels over the source's width, §766),
+/// in the masks' units (source pixels over the source's width, §5015),
 /// and back, as the desktop's viewport maps them.
 #[derive(Clone, Debug)]
 pub struct Map {

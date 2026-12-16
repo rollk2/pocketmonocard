@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- The gallery reads the phone's raws (§761). -->
+    <!-- The gallery reads the phone's raws (§5010). -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-    <!-- The camera's Wi-Fi (§774): its network asked for by name, the
+    <!-- The camera's Wi-Fi (§5023): its network asked for by name, the
          import's HTTP to it, and the batch in a foreground service with
          its notification. No location. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -16,11 +16,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- The camera paired with the phone (GR WORLD's pairing serves), its
-         Wi-Fi turned on over Bluetooth (§776). No scan: no location. -->
+         Wi-Fi turned on over Bluetooth (§5025). No scan: no location. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- The batch held awake with the screen off: the CPU and the Wi-Fi. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- GR WORLD looked for, to say it holds the camera's Wi-Fi (§777). -->
+    <!-- GR WORLD looked for, to say it holds the camera's Wi-Fi (§5026). -->
     <queries>
         <package android:name="com.ricohimaging.grworld" />
     </queries>

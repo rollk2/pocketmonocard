@@ -1,6 +1,6 @@
-# §760. The full develop in the background
+# §5009. The full develop in the background
 
-2026-12-15. Follows §758, which left a move made while a full develop
+2026-12-15. Follows §5007, which left a move made while a full develop
 ran (an open, Fit, a step under the denoise) waiting up to 15 s behind
 it on the engine's one thread.
 

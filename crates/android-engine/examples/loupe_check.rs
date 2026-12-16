@@ -1,6 +1,6 @@
 //! Whether the loupe shows the region of the whole picture it is put on:
 //! its picture against the same square of the whole frame's develop at
-//! full size, for a few points (§756).
+//! full size, for a few points (§5005).
 //!
 //! `loupe_check <raw>`
 //!

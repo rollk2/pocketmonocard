@@ -1,6 +1,6 @@
-# §765. From one raw to the next
+# §5014. From one raw to the next
 
-2026-12-15. Follows §761. Culling meant going back to the gallery for
+2026-12-15. Follows §5010. Culling meant going back to the gallery for
 every raw; and a raw moved to the trash by mistake could only come back
 through Android's own trash, without its edit.
 
@@ -10,7 +10,7 @@ A raw opened from the gallery shows ‹ and › at the picture's sides,
 which open the gallery's previous and next raw, in its order, newest
 first; each is off at its end. On the GPU view, fitted, a sideways
 swipe does the same, left for the next; zoomed, a drag moves the
-picture as before (§763). The swipe is the pinch detector's own drag at
+picture as before (§5012). The swipe is the pinch detector's own drag at
 a scale of one, summed while it goes on and taken once past 220 pixels.
 
 ## Undo after the trash
@@ -22,7 +22,7 @@ items back out of the trash (`MediaStore.createTrashRequest` with
 confirmation. The gallery is read again after.
 
 So that the raw comes back as it was, its edit is no longer let go when
-it goes to the trash (§761 had `Engine::forget` there). A sidecar is a
+it goes to the trash (§5010 had `Engine::forget` there). A sidecar is a
 few kilobytes; one whose raw Android empties from the trash after 30
 days stays in the app's folder, found again by nothing.
 

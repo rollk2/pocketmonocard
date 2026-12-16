@@ -1,9 +1,9 @@
-# §766. Local adjustments: gradients
+# §5015. Local adjustments: gradients
 
 2026-12-15. The local adjustments, the develop tool the app lacked most.
 The user chose the gradients first, linear and radial, with Monocard's
 own mask controls; the brush follows. The learned masks (subject, sky)
-need ONNX Runtime, which the app does not ship (§752).
+need ONNX Runtime, which the app does not ship (§5001).
 
 ## What was there
 

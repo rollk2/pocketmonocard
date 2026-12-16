@@ -1,6 +1,6 @@
-# §767. Local adjustments: the brush
+# §5016. Local adjustments: the brush
 
-2026-12-15. The brush after the gradients (§766): a mask painted with
+2026-12-15. The brush after the gradients (§5015): a mask painted with
 one finger on the GPU view, with the strokes Greycard's brush already
 draws (`greycard_edit::brush::Stroke`, `Shape::Brush`), so the CPU
 finish and the viewport's shader apply it as they do on the desktop.
@@ -26,7 +26,7 @@ it on the GPU, unrecorded; the release records one step, "Brush 1:
 painted", that Undo takes off whole.
 
 The points are view pixels, mapped to the masks' units through the
-view's map of a full develop's draw (`Map::exact`, §766); the size is
+view's map of a full develop's draw (`Map::exact`, §5015); the size is
 the brush's diameter on the screen, so a stroke's radius in the
 picture is that over the zoom (`Map::length_to_source`): a finer
 stroke where the picture is zoomed in, as a painter expects.

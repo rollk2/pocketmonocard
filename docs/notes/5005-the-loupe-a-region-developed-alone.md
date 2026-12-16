@@ -1,6 +1,6 @@
-# §756. The loupe: a region developed alone
+# §5005. The loupe: a region developed alone
 
-2026-12-15. Follows §755, which found the denoise slow on the phone: a
+2026-12-15. Follows §5004, which found the denoise slow on the phone: a
 full develop of R0000033 (ISO 20000) takes 23.4 s with the profiled
 denoise and 13.8 s with the wavelets, and the reduced develop the app
 shows during a move leaves the profiled denoise out.
@@ -55,7 +55,7 @@ the region at 1:1, labelled. While it is on, every move shows the
 region under the edit, a release records the step and develops the
 region alone, and nothing develops the whole frame. Fit, or a double
 tap on the loupe, goes back to the whole, which develops then. The
-region's develop is kept like the whole one's (§753): a move that
+region's develop is kept like the whole one's (§5002): a move that
 leaves its steps alone only finishes it again.
 
 On the phone, R0000033 reopened under its edit (the wavelets on, Undo

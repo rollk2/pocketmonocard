@@ -1,5 +1,5 @@
 // Monocard Pocket: a batch of camera photos imported in a foreground
-// service (§774), so it goes on with the screen off: each downloaded to a
+// service (§5023), so it goes on with the screen off: each downloaded to a
 // file of the app's own, checked against the size the camera gave, then
 // written to the Imports destination through MediaStore and put in the
 // ledger. A file that fails the check is neither written nor recorded.

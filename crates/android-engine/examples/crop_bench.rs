@@ -1,6 +1,6 @@
 //! Whether a develop of a crop of the frame (its `crop` narrowed before
 //! the develop) gives the pixels of the same region of the whole frame's
-//! develop, and what it costs: the loupe's question (§756).
+//! develop, and what it costs: the loupe's question (§5005).
 //!
 //! `crop_bench <raw> [denoise mode: off|profiled|wavelet] [side]`
 //!
