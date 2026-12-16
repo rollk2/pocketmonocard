@@ -794,3 +794,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§5027. The fork's notes in their own range](notes/5027-the-forks-notes-in-their-own-range.md) (2026-12-16)
 - [§5028. Monocard 0.9 merged](notes/5028-monocard-0-9-merged.md) (2026-12-16)
 - [§5029. The loupe's noise, and Adreno's leftovers](notes/5029-the-loupes-noise-and-the-adreno-leftovers.md) (2026-12-16)
+- [§5030. The camera off stays off](notes/5030-the-camera-off-stays-off.md) (2026-12-16)

@@ -127,7 +127,7 @@ fun CameraScreen(onBack: () -> Unit) {
             waking = "Turning on the Wi-Fi of ${device.name}…"
             scope.launch {
                 waking = runCatching {
-                    CameraBle.wake(app, device) { waking = "Turning ${device.name} on…" }
+                    CameraBle.wake(app, device)
                 }.fold(
                     { wlan ->
                         ssid = wlan.ssid
@@ -217,7 +217,7 @@ fun CameraScreen(onBack: () -> Unit) {
         if (link !is CameraLink.State.On) {
             Column(Modifier.padding(16.dp)) {
                 Text(
-                    "With the camera on and paired with the phone (GR WORLD pairs it once), its Wi-Fi is turned on " +
+                    "Turn the camera on (the phone cannot): paired with the phone (GR WORLD pairs it once), its Wi-Fi is turned on " +
                         "over Bluetooth, its network name and password read, and Android asked once to join it. " +
                         "No location is needed.",
                     color = Color.Gray,

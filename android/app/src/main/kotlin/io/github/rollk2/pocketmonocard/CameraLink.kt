@@ -79,7 +79,9 @@ object CameraLink {
      *  connection away at once, as GR WORLD's WPA3 one went through
      *  (§5023). */
     fun connect(context: Context, ssid: String, password: String) {
-        disconnect(context)
+        // The network asked before let go, not the camera's Bluetooth
+        // link: the camera keeps its Wi-Fi only while that stays (§5030).
+        dropNetwork(context)
         val specifier = WifiNetworkSpecifier.Builder()
             .setSsid(ssid)
             .apply { if (password.isNotEmpty()) setWpa3Passphrase(password) }
@@ -126,6 +128,10 @@ object CameraLink {
     fun disconnect(context: Context) {
         // The camera's Bluetooth link, held while on its network, let go.
         CameraBle.close()
+        dropNetwork(context)
+    }
+
+    private fun dropNetwork(context: Context) {
         val manager = context.getSystemService(ConnectivityManager::class.java)
         callback?.let { runCatching { manager.unregisterNetworkCallback(it) } }
         callback = null

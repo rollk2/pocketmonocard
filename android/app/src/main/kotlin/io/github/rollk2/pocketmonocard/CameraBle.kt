@@ -31,11 +31,6 @@ object CameraBle {
     private val NETWORK_TYPE = UUID.fromString("9111CDD0-9F01-45C4-A2D4-E09E8FB0424D")
     private val SSID = UUID.fromString("90638E5A-E77D-409D-B550-78F7E1CA5AB4")
     private val PASSPHRASE = UUID.fromString("0F38279C-FE9E-461B-8596-81287E8C9A81")
-    private val CAMERA = UUID.fromString("4B445988-CAA0-4DD3-941D-37B4F52ACA86")
-    private val POWER = UUID.fromString("B58CE84C-0666-4DE9-BEC8-2D27B27B3211")
-
-    /** The camera's power: 0 off, 1 on, 2 asleep. */
-    private const val POWER_ON: Byte = 1
 
     /** The network type that is the camera's access point. */
     private const val ACCESS_POINT: Byte = 1
@@ -61,7 +56,27 @@ object CameraBle {
     }
 
     /** The camera's network turned on, and its name and password read. */
-    suspend fun wake(context: Context, device: BluetoothDevice, onWaking: () -> Unit = {}): CameraWlan {
+    suspend fun wake(context: Context, device: BluetoothDevice): CameraWlan {
+        // A camera off, idle a while, drops the first link before its
+        // services are read (status 8, the link's time out), and takes
+        // the next (§5030): asked again, three times at most.
+        var last: Exception? = null
+        repeat(3) {
+            try {
+                return wakeOnce(context, device)
+            } catch (e: Early) {
+                last = e
+                delay(1_000)
+            }
+        }
+        throw last ?: IOException("the camera's Bluetooth did not answer")
+    }
+
+    /** The link lost before the camera's services were read: worth
+     *  asking again. */
+    private class Early(message: String) : IOException(message)
+
+    private suspend fun wakeOnce(context: Context, device: BluetoothDevice): CameraWlan {
         close()
         val waits = Waits()
         val callback = object : BluetoothGattCallback() {
@@ -97,9 +112,13 @@ object CameraBle {
             ?: throw IOException("the camera's Bluetooth could not be opened")
         gatt = g
         try {
-            withTimeout(15_000) { waits.connected.await() }
-            g.discoverServices()
-            withTimeout(15_000) { waits.discovered.await() }
+            try {
+                withTimeout(15_000) { waits.connected.await() }
+                g.discoverServices()
+                withTimeout(15_000) { waits.discovered.await() }
+            } catch (e: Exception) {
+                throw Early(e.message ?: "the camera's Bluetooth closed")
+            }
             val wlan = g.getService(WLAN) ?: throw IOException("the camera has no Wi-Fi control service")
             suspend fun readBytes(c: BluetoothGattCharacteristic): ByteArray {
                 val wait = CompletableDeferred<ByteArray>().also { waits.read = it }
@@ -116,17 +135,6 @@ object CameraBle {
                 val started = g.writeCharacteristic(c, byteArrayOf(value), BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
                 if (started != BluetoothGatt.GATT_SUCCESS) throw IOException("the camera was not asked $what ($started)")
                 withTimeout(10_000) { wait.await() }
-            }
-            // A camera off or asleep keeps its Bluetooth: it is turned on
-            // first, and given time to start (§5026). Read first, so a
-            // camera already on is written nothing.
-            g.getService(CAMERA)?.getCharacteristic(POWER)?.let { power ->
-                val state = runCatching { readBytes(power).firstOrNull() }.getOrNull()
-                if (state != null && state != POWER_ON) {
-                    onWaking()
-                    write(power, POWER_ON, "to turn on")
-                    delay(4_000)
-                }
             }
             val type = wlan.getCharacteristic(NETWORK_TYPE) ?: throw IOException("the camera lacks its network type")
             write(type, ACCESS_POINT, "its Wi-Fi on")

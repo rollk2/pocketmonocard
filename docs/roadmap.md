@@ -926,8 +926,6 @@ folder, and open again under their edit (§5002 to §5025).
       (§5003, §5029)
 - [ ] Color raws developed in grey through a filter, as Monocard does,
       not refused: 221 GR III DNGs on the phone (§5006)
-- [ ] The camera turned on over Bluetooth from off, tried on the
-      GR IV (§5026)
 - [ ] The crash reported to Qualcomm: the report is ready in
       testdata/android/qualcomm-report, waiting on the user to send it
       (§5003, §5029)
