@@ -35,6 +35,9 @@ pub struct MonoEdit {
     pub vignette: Vignette,
     pub solarize: Solarize,
     pub toning: Toning,
+    /// Canvas added round the finished picture (§5035).
+    #[serde(skip_serializing_if = "Expand::is_none")]
+    pub expand: Expand,
 }
 
 impl Default for MonoEdit {
@@ -57,7 +60,107 @@ impl Default for MonoEdit {
             vignette: Default::default(),
             solarize: Default::default(),
             toning: Default::default(),
+            expand: Default::default(),
         }
+    }
+}
+
+/// Canvas added round the finished picture, as Snapseed's Expand
+/// (§5035). Either a ratio, width over height, that the canvas brings
+/// the picture to on the two sides it lacks, half on each; or, with no
+/// ratio, each side a fraction of the picture's long side, so equal
+/// sides are equal bands. The canvas is a grey from 0, black, to 1,
+/// white, encoded as the screen shows it. Nothing added at its default.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Expand {
+    pub ratio: f32,
+    pub top: f32,
+    pub bottom: f32,
+    pub left: f32,
+    pub right: f32,
+    pub level: f32,
+}
+
+impl Default for Expand {
+    fn default() -> Self {
+        Self {
+            ratio: 0.0,
+            top: 0.0,
+            bottom: 0.0,
+            left: 0.0,
+            right: 0.0,
+            level: 1.0,
+        }
+    }
+}
+
+impl Expand {
+    /// The most a side may add: half the picture's long side.
+    pub const MAX: f32 = 0.5;
+    /// The widest and the tallest ratio taken: 4:1 and 1:4.
+    pub const RATIOS: (f32, f32) = (0.25, 4.0);
+
+    /// Whether it adds nothing to any picture.
+    pub fn is_none(&self) -> bool {
+        let e = self.held();
+        e.ratio == 0.0 && e.top == 0.0 && e.bottom == 0.0 && e.left == 0.0 && e.right == 0.0
+    }
+
+    /// The sides held to their range, the ratio to its own or none, the
+    /// level to 0..1; a value that is not a number taken as none, and
+    /// the level then as white.
+    pub fn held(&self) -> Self {
+        let side = |v: f32| {
+            if v.is_finite() {
+                v.clamp(0.0, Self::MAX)
+            } else {
+                0.0
+            }
+        };
+        let ratio = if self.ratio.is_finite() && self.ratio > 0.0 {
+            self.ratio.clamp(Self::RATIOS.0, Self::RATIOS.1)
+        } else {
+            0.0
+        };
+        Self {
+            ratio,
+            top: side(self.top),
+            bottom: side(self.bottom),
+            left: side(self.left),
+            right: side(self.right),
+            level: if self.level.is_finite() {
+                self.level.clamp(0.0, 1.0)
+            } else {
+                1.0
+            },
+        }
+    }
+
+    /// The pixels the canvas adds to a picture `width` by `height`:
+    /// top, bottom, left, right.
+    pub fn pixels(&self, width: u32, height: u32) -> [u32; 4] {
+        let e = self.held();
+        let (w, h) = (width as f32, height as f32);
+        if width == 0 || height == 0 {
+            return [0; 4];
+        }
+        if e.ratio > 0.0 {
+            // The sides that lack, split with the odd pixel at the end.
+            let split = |n: f32| {
+                let n = n.round().max(0.0) as u32;
+                (n / 2, n - n / 2)
+            };
+            return if w / h < e.ratio {
+                let (l, r) = split(h * e.ratio - w);
+                [0, 0, l, r]
+            } else {
+                let (t, b) = split(w / e.ratio - h);
+                [t, b, 0, 0]
+            };
+        }
+        let long = w.max(h);
+        [e.top, e.bottom, e.left, e.right].map(|f| (f * long).round() as u32)
     }
 }
 
@@ -985,6 +1088,62 @@ impl MonoEdit {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_expand_adds_its_sides_or_reaches_its_ratio() {
+        // Nothing by default, and nothing written of it.
+        let none = Expand::default();
+        assert!(none.is_none());
+        assert_eq!(none.pixels(3000, 2000), [0; 4]);
+        let json = serde_json::to_string(&MonoEdit::default()).unwrap();
+        assert!(!json.contains("expand"), "{json}");
+        // Sides by the long side: a tenth of 3000 is 300 on each.
+        let sides = Expand {
+            top: 0.1,
+            left: 0.1,
+            ..Default::default()
+        };
+        assert_eq!(sides.pixels(3000, 2000), [300, 0, 300, 0]);
+        assert_eq!(sides.pixels(2000, 3000), [300, 0, 300, 0]);
+        // A 3:2 picture to a square: 1000 more height, 500 a side; a
+        // tall one to 3:2 widens it, the odd pixel at the right.
+        let square = Expand {
+            ratio: 1.0,
+            ..Default::default()
+        };
+        assert_eq!(square.pixels(3000, 2000), [500, 500, 0, 0]);
+        let wide = Expand {
+            ratio: 1.5,
+            ..Default::default()
+        };
+        assert_eq!(wide.pixels(1001, 1000), [0, 0, 249, 250]);
+        // Already at its ratio: nothing.
+        assert_eq!(wide.pixels(3000, 2000), [0; 4]);
+        // Out of range held, not a number taken as none.
+        let wild = Expand {
+            ratio: f32::NAN,
+            top: 9.0,
+            bottom: -1.0,
+            left: f32::INFINITY,
+            level: f32::NAN,
+            ..Default::default()
+        }
+        .held();
+        assert_eq!(
+            (wild.ratio, wild.top, wild.bottom, wild.left, wild.level),
+            (0.0, 0.5, 0.0, 0.0, 1.0)
+        );
+        // Written and read back.
+        let e = MonoEdit {
+            expand: Expand {
+                level: 0.0,
+                ..square
+            },
+            ..Default::default()
+        };
+        let s = serde_json::to_string(&e).unwrap();
+        assert_eq!(serde_json::from_str::<MonoEdit>(&s).unwrap(), e);
+    }
 
     #[test]
     fn a_default_edit_reads_back_and_from_nothing() {

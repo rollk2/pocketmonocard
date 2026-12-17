@@ -77,6 +77,11 @@ data class EditorState(
      *  there, centred in the view. */
     val onView: Boolean = false,
     val viewSize: Pair<Int, Int> = 0 to 0,
+    /** On the GPU view, the expand canvas to paint round the picture
+     *  (§5035): the picture's left, top, right, bottom, then the
+     *  canvas's, in view pixels; empty for none. Its grey, 0 to 1. */
+    val canvas: List<Float> = emptyList(),
+    val canvasLevel: Float = 0f,
     /** The GPU view zoomed past the fitted picture (§5012). */
     val zoomed: Boolean = false,
     /** The MASKS tab on show, the edit's masks, the one chosen and its
@@ -819,6 +824,8 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
                 it.copy(
                     onView = true,
                     viewSize = p.width.toInt() to p.height.toInt(),
+                    canvas = p.canvas,
+                    canvasLevel = p.canvasLevel,
                     zoomed = p.zoomed,
                     loupeOn = false,
                     exact = p.exact,

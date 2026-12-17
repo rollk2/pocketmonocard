@@ -203,6 +203,19 @@ pub struct Gpu {
     last: Option<(f32, (f32, f32))>,
     /// The last draw's mapping between the view and the masks' units.
     map: Option<Map>,
+    /// The last draw's expand canvas on the view, for the app to paint
+    /// round the picture (§5035): none without one or zoomed.
+    pub canvas: Option<Canvas>,
+}
+
+/// The expand canvas on the view, in its pixels: the picture's place and
+/// the canvas's round it (left, top, right, bottom each), and its grey as
+/// the screen shows it, 0 to 1.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Canvas {
+    pub picture: [f32; 4],
+    pub outer: [f32; 4],
+    pub level: f32,
 }
 
 /// How a draw placed the frame on the view: what a point of the view is
@@ -223,7 +236,9 @@ impl Map {
     /// frame `camera` goes on a view of `view` pixels: fitted, times
     /// `zoom`, with `center` (fractions of the shown frame, none for its
     /// middle) held at the view's middle as far as the picture covers it.
-    /// The fitted zoom and the shown frame's size come with it.
+    /// The fitted zoom and the shown frame's size come with it. `expand`,
+    /// the canvas round the picture (§5035), is fitted with it, and the
+    /// fitted view centres the two together.
     pub fn of(
         base: (f32, f32),
         geometry: &greycard_edit::geometry::Geometry,
@@ -231,20 +246,32 @@ impl Map {
         view: (f32, f32),
         zoom: f32,
         center: Option<(f32, f32)>,
+        expand: &mono_core::edit::Expand,
     ) -> (Self, f32, (f32, f32)) {
         let shown = geometry.frame(base.0, base.1, camera);
-        let fit = (view.0 / shown.size.0).min(view.1 / shown.size.1).min(1.0);
+        let [t, b, l, r] = expand
+            .pixels(shown.size.0.round() as u32, shown.size.1.round() as u32)
+            .map(|p| p as f32);
+        let fit = (view.0 / (shown.size.0 + l + r))
+            .min(view.1 / (shown.size.1 + t + b))
+            .min(1.0);
         let at = fit * zoom;
         let want = center.map_or((shown.size.0 / 2.0, shown.size.1 / 2.0), |c| {
             (c.0 * shown.size.0, c.1 * shown.size.1)
         });
+        let center = if zoom <= 1.0 {
+            // Fitted: the canvas's middle at the view's.
+            ((shown.size.0 + r - l) / 2.0, (shown.size.1 + b - t) / 2.0)
+        } else {
+            held(want, at, shown.size, view)
+        };
         let map = Map {
             view,
             zoom: at,
             source: base,
             geometry: geometry.clone(),
             origin: shown.origin,
-            center: held(want, at, shown.size, view),
+            center,
         };
         (map, fit, shown.size)
     }
@@ -260,6 +287,14 @@ impl Map {
     }
 
     /// A length of the view, in its pixels, in the masks' units.
+    /// Where the frame `size` lies on the view, in its pixels: left,
+    /// top, right, bottom.
+    pub fn frame_on_view(&self, size: (f32, f32)) -> [f32; 4] {
+        let x = self.view.0 / 2.0 - self.center.0 * self.zoom;
+        let y = self.view.1 / 2.0 - self.center.1 * self.zoom;
+        [x, y, x + size.0 * self.zoom, y + size.1 * self.zoom]
+    }
+
     pub fn length_to_source(&self, pixels: f32) -> f32 {
         pixels / self.zoom / self.source.0
     }
@@ -289,6 +324,7 @@ impl Gpu {
             center: None,
             last: None,
             map: None,
+            canvas: None,
         }
     }
 
@@ -348,8 +384,26 @@ impl Gpu {
             (vw as f32, vh as f32),
             self.zoom,
             self.center,
+            &edit.mono.as_deref().map(|m| m.expand).unwrap_or_default(),
         );
         self.last = Some((fit, size));
+        let expand = edit.mono.as_deref().map(|m| m.expand).unwrap_or_default();
+        self.canvas = (self.zoom <= 1.0 && !expand.is_none()).then(|| {
+            let picture = map.frame_on_view(size);
+            let [t, b, l, r] = expand
+                .pixels(size.0.round() as u32, size.1.round() as u32)
+                .map(|p| p as f32 * map.zoom);
+            Canvas {
+                picture,
+                outer: [
+                    picture[0] - l,
+                    picture[1] - t,
+                    picture[2] + r,
+                    picture[3] + b,
+                ],
+                level: expand.held().level,
+            }
+        });
         let (zoom, center, origin) = (map.zoom, map.center, map.origin);
         self.center = (self.zoom > 1.0).then_some((center.0 / size.0, center.1 / size.1));
         self.map = Some(map);

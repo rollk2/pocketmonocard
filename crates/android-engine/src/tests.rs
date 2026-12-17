@@ -794,8 +794,17 @@ fn the_reduced_develops_view_places_the_masks_as_the_full_ones() {
         let aspect = full.0.1 / full.0.0;
         for g in &geometries {
             for (zoom, center) in [(1.0, None), (3.0, Some((0.3, 0.6)))] {
-                let (a, ..) = view::Map::of(full.0, g, full.1, view, zoom, center);
-                let (b, ..) = view::Map::of(reduced.0, g, reduced.1, view, zoom, center);
+                let (a, ..) =
+                    view::Map::of(full.0, g, full.1, view, zoom, center, &Default::default());
+                let (b, ..) = view::Map::of(
+                    reduced.0,
+                    g,
+                    reduced.1,
+                    view,
+                    zoom,
+                    center,
+                    &Default::default(),
+                );
                 // The view pixels one full-frame pixel takes, whichever
                 // way the picture is turned.
                 let (o, x) = (

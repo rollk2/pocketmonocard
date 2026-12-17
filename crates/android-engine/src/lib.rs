@@ -29,6 +29,7 @@ use mono_look::looks::{self, Look};
 pub mod background;
 pub mod controls;
 pub mod curve;
+pub mod expand;
 pub mod gallery;
 pub mod loupe;
 pub mod masks;
@@ -85,6 +86,13 @@ pub struct Picture {
     pub on_view: bool,
     /// On the GPU view, zoomed past the fitted picture (§5012).
     pub zoomed: bool,
+    /// On the GPU view, the expand canvas the app paints round the
+    /// picture (§5035): the picture's left, top, right, bottom on the
+    /// view, then the canvas's, in its pixels; empty for none. In `rgba`
+    /// the canvas is drawn already.
+    pub canvas: Vec<f32>,
+    /// The canvas's grey, 0 black to 1 white, as the screen shows it.
+    pub canvas_level: f32,
 }
 
 #[derive(uniffi::Record, Debug, Clone)]
@@ -281,12 +289,19 @@ impl Session {
             loupe: true,
             on_view: false,
             zoomed: false,
+            canvas: Vec::new(),
+            canvas_level: 0.0,
         })
     }
 
     /// The edit with control `id` of the develop's panels at `value`.
     fn with_value(&self, id: &str, value: &Value) -> Result<Edit> {
-        let mono = panels::applied(&self.mono(), id, value)
+        let applied = if expand::owns(id) {
+            expand::applied(&self.mono(), id, value)
+        } else {
+            panels::applied(&self.mono(), id, value)
+        };
+        let mono = applied
             .ok_or_else(|| EngineError::Failed(format!("no control {id} takes {value:?}")))?;
         Ok(Edit {
             mono: Some(Box::new(mono)),
@@ -410,15 +425,18 @@ impl Session {
         };
         let made = greycard_engine::edited_pictures::make_mono(plane, &finish).map_err(failed)?;
         let big = made.big;
+        let (width, height, rgba) = expanded(edit, big.width, big.height, rgba(&big.rgb));
         Ok(Picture {
-            width: big.width,
-            height: big.height,
-            rgba: rgba(&big.rgb),
+            width,
+            height,
+            rgba,
             seconds: started.elapsed().as_secs_f64(),
             exact: false,
             loupe: false,
             on_view: false,
             zoomed: false,
+            canvas: Vec::new(),
+            canvas_level: 0.0,
         })
     }
 
@@ -440,15 +458,18 @@ impl Session {
             finish::render(&WorkingImage::new(0, 0), edit, made, &settings).map_err(failed)?;
         let rgb = mono::preview(rendered)?;
         let (width, height) = rgb.dimensions();
+        let (width, height, rgba) = expanded(edit, width, height, rgba(rgb.as_raw()));
         Ok(Picture {
             width,
             height,
-            rgba: rgba(rgb.as_raw()),
+            rgba,
             seconds: started.elapsed().as_secs_f64(),
             exact: true,
             loupe: false,
             on_view: false,
             zoomed: false,
+            canvas: Vec::new(),
+            canvas_level: 0.0,
         })
     }
 
@@ -456,7 +477,7 @@ impl Session {
     fn record(&mut self, edit: Edit) -> Result<()> {
         let before = self.mono();
         let after = edit.mono.as_deref().cloned().unwrap_or_default();
-        let label = panels::describe(&before, &after);
+        let label = panels::describe(&before, &after).or_else(|| expand::describe(&before, &after));
         if self.sidecar.record_as(edit, label) {
             self.save()?;
         }
@@ -514,6 +535,14 @@ pub(crate) fn develop_held(
 }
 
 /// Eight-bit RGB as RGBA, alpha 255.
+/// The app's picture of `edit` with its expand canvas (§5035).
+fn expanded(edit: &Edit, width: u32, height: u32, rgba: Vec<u8>) -> (u32, u32, Vec<u8>) {
+    match edit.mono.as_deref() {
+        Some(m) => expand::rgba(width, height, rgba, &m.expand),
+        None => (width, height, rgba),
+    }
+}
+
 fn rgba(rgb: &[u8]) -> Vec<u8> {
     rgb.as_chunks::<3>()
         .0
@@ -1016,12 +1045,20 @@ impl Engine {
 
     /// The develop's panels, in pipeline order.
     pub fn panels(&self) -> Vec<PanelInfo> {
-        panels::panels()
+        let mut all = panels::panels();
+        all.push(expand::panel());
+        all
     }
 
     /// Panel `name`'s controls over the open frame's edit.
     pub fn rows(&self, name: String) -> Result<Vec<RowInfo>> {
-        self.with(|s| Ok(panels::rows(&name, &s.mono())))
+        self.with(|s| {
+            Ok(if name == expand::PANEL {
+                expand::rows(&s.mono())
+            } else {
+                panels::rows(&name, &s.mono())
+            })
+        })
     }
 
     /// The open frame with control `id` at `value`, nothing recorded:
@@ -1137,7 +1174,12 @@ impl Engine {
             let edit = s.edit().clone();
             let settings = export::Settings::default();
             let made = s.developed(&edit)?;
-            let rendered = finish::finish_file(&WorkingImage::new(0, 0), &edit, made, &settings)?;
+            let mut rendered =
+                finish::finish_file(&WorkingImage::new(0, 0), &edit, made, &settings)?;
+            // The expand canvas last, round the finished picture (§5035).
+            if let Some(m) = edit.mono.as_deref() {
+                expand::rendered(&mut rendered, &m.expand, settings.for_edit(&edit).space);
+            }
             let origin = export::Origin {
                 source_name: Some(s.name.clone()),
                 edit: Some(edit.to_json()),
@@ -1212,6 +1254,7 @@ impl Engine {
             g.draw(reduced.mono.as_ref()?, edit, reduced.camera, show_mask)
         };
         let zoomed = g.zoomed();
+        let canvas = g.canvas;
         Some(drawn.map(|(seconds, width, height)| Picture {
             width,
             height,
@@ -1221,6 +1264,8 @@ impl Engine {
             loupe: false,
             on_view: true,
             zoomed,
+            canvas: canvas.map_or(Vec::new(), |c| [c.picture, c.outer].concat()),
+            canvas_level: canvas.map_or(0.0, |c| c.level),
         }))
     }
 

@@ -30,5 +30,7 @@ pub fn thumbnail(path: String, size: u32) -> Result<Picture, EngineError> {
         loupe: false,
         on_view: false,
         zoomed: false,
+        canvas: Vec::new(),
+        canvas_level: 0.0,
     })
 }

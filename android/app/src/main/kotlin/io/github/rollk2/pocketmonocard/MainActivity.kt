@@ -237,6 +237,9 @@ fun Editor(model: EditorModel) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             val loupe = state.loupe
             if (state.info != null) GpuView(model)
+            if (state.onView && state.canvas.size == 8 && !(loupe != null && state.loupeOn)) {
+                ExpandCanvas(state.canvas, state.canvasLevel)
+            }
             when {
                 loupe != null && state.loupeOn -> LoupePicture(loupe, onFit = model::fit)
                 state.onView -> ViewGestures(
@@ -538,6 +541,25 @@ private fun CurveEditor(row: RowInfo, target: Target) {
             val c = Offset(w * p.x, h * (1f - p.y))
             drawCircle(if (held?.toInt() == i) accent else Color.White, radius = 12f, center = c)
         }
+    }
+}
+
+/** The expand canvas round the picture on the GPU view (§5035): four
+ *  bands between the picture's place and the canvas's edge, a half pixel
+ *  into the picture so no seam of the view's black shows between. */
+@Composable
+private fun ExpandCanvas(at: List<Float>, level: Float) {
+    val grey = Color(level, level, level)
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        val (pl, pt, pr, pb) = at
+        val (ol, ot, or, ob) = at.drop(4)
+        fun band(l: Float, t: Float, r: Float, b: Float) {
+            if (r > l && b > t) drawRect(grey, Offset(l, t), androidx.compose.ui.geometry.Size(r - l, b - t))
+        }
+        band(ol, ot, or, pt + 0.5f)
+        band(ol, pb - 0.5f, or, ob)
+        band(ol, pt, pl + 0.5f, pb)
+        band(pr - 0.5f, pt, or, pb)
     }
 }
 
