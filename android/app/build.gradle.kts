@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.rollk2.pocketmonocard"
         minSdk = 31
         targetSdk = 37
-        versionCode = 10
-        versionName = "0.4.6"
+        versionCode = 11
+        versionName = "0.4.7"
         ndk { abiFilters += "arm64-v8a" }
     }
 
