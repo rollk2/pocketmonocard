@@ -17,6 +17,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -205,11 +206,13 @@ fun Editor(model: EditorModel) {
                     style = MaterialTheme.typography.titleSmall,
                     color = Color.LightGray,
                 )
-                TextButton(onClick = model::loadGallery) { Text("Refresh") }
                 TextButton(onClick = { camera = true }) { Text("Camera") }
-                TextButton(onClick = { settings = true }) { Text("Settings") }
-                TextButton(onClick = { about = true }) { Text("About") }
                 TextButton(onClick = { pick.launch(RAW_TYPES) }) { Text("Files") }
+                Overflow {
+                    androidx.compose.material3.DropdownMenuItem(text = { Text("Refresh") }, onClick = { it(); model.loadGallery() })
+                    androidx.compose.material3.DropdownMenuItem(text = { Text("Settings") }, onClick = { it(); settings = true })
+                    androidx.compose.material3.DropdownMenuItem(text = { Text("About") }, onClick = { it(); about = true })
+                }
             }
             Note(state, model)
             // A batch importing while the app does something else, or
@@ -240,20 +243,30 @@ fun Editor(model: EditorModel) {
             Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = model::toGallery) { Text("Gallery") }
-            Text(
-                state.name ?: "Monocard Pocket",
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.titleSmall,
-                color = Color.LightGray,
-                maxLines = 1,
-            )
+            // Back, Undo, Redo, Export; the rest in the menu (§5038).
+            TextButton(onClick = model::toGallery) { Text("‹ Back") }
+            Spacer(Modifier.weight(1f))
             val info = state.info
             TextButton(onClick = model::undo, enabled = info?.canUndo == true) { Text("Undo") }
             TextButton(onClick = model::redo, enabled = info?.canRedo == true) { Text("Redo") }
             TextButton(onClick = model::export, enabled = info != null && state.busy == null) { Text("Export") }
-            state.current?.let { entry ->
-                TextButton(onClick = { model.askTrash(entry) }) { Text("Delete", color = Color(0xFFE57373)) }
+            Overflow {
+                state.name?.let { name ->
+                    androidx.compose.material3.DropdownMenuItem(text = { Text(name, color = Color.Gray) }, onClick = {}, enabled = false)
+                }
+                if (state.picture != null || state.onView) {
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(if (state.loupeOn) "Fit to screen" else "View at 100 %") },
+                        onClick = { it(); if (state.loupeOn) model.fit() else model.loupeAt(0.5f, 0.5f) },
+                        enabled = state.busy == null,
+                    )
+                }
+                state.current?.let { entry ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text("Delete photo", color = Color(0xFFE57373)) },
+                        onClick = { it(); model.askTrash(entry) },
+                    )
+                }
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -275,19 +288,14 @@ fun Editor(model: EditorModel) {
                         state.masksTab && state.masks.getOrNull(it)?.kind == "Brush"
                     }?.let { it to state.brushSize },
                     heal = state.healSize.takeIf { state.healTab },
+                    frame = state.frameBox.takeIf { state.frameTab && it.size == 8 },
+                    straightening = state.straightening,
                     patches = state.patches.takeIf { state.healTab && !state.zoomed }.orEmpty(),
                 )
                 state.picture != null -> Box(Modifier.fillMaxSize().background(Color.Black)) {
                     ZoomablePicture(state.picture!!, onLoupe = model::loupeAt)
                 }
                 state.busy == null -> Button(onClick = { pick.launch(RAW_TYPES) }) { Text("Open a DNG") }
-            }
-            if (state.picture != null) {
-                TextButton(
-                    onClick = { if (state.loupeOn) model.fit() else model.loupeAt(0.5f, 0.5f) },
-                    modifier = Modifier.align(Alignment.TopEnd),
-                    enabled = state.busy == null,
-                ) { Text(if (state.loupeOn) "Fit" else "100%") }
             }
             state.busy?.let {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -298,6 +306,32 @@ fun Editor(model: EditorModel) {
         }
         Note(state, model)
         if (state.info != null) Tools(state, model)
+    }
+}
+
+/** Rects round the crop's left and right handles, kept from the
+ *  system's Back gesture. */
+private fun frameExclusion(frame: List<Float>?): Modifier {
+    val b = frame ?: return Modifier
+    val (l, t, r, bottom) = b
+    val mid = (t + bottom) / 2f
+    var m: Modifier = Modifier
+    for (x in listOf(l, r)) for (y in listOf(t, mid, bottom)) {
+        m = m.systemGestureExclusion { androidx.compose.ui.geometry.Rect(x - 70f, y - 64f, x + 70f, y + 64f) }
+    }
+    return m
+}
+
+/** The ⋮ menu: what a bar holds that is seldom wanted (§5038). Each
+ *  item is handed the menu's close. */
+@Composable
+private fun Overflow(items: @Composable androidx.compose.foundation.layout.ColumnScope.(close: () -> Unit) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { open = true }) { Text("⋮", style = MaterialTheme.typography.titleLarge) }
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            items { open = false }
+        }
     }
 }
 
@@ -344,18 +378,24 @@ private fun ZoomablePicture(bitmap: android.graphics.Bitmap, onLoupe: (Float, Fl
 /** The develop's panels as tabs, each control drawn from its row. */
 @Composable
 private fun Tools(state: EditorState, model: EditorModel) {
-    var tab by remember { mutableIntStateOf(0) }
-    val tabs = tabsOf(state) + ("MASKS" to emptyList()) + ("HEAL" to emptyList())
-    if (tabs.size < 2) return
-    val (title, rows) = tabs[tab.coerceIn(0, tabs.size - 1)]
-    val onMasks = title == "MASKS"
-    val onHeal = title == "HEAL"
+    // The tabs by how a picture is worked on (§5038); the editor opens
+    // on LIGHT, so the crop's frame is not over every picture opened.
+    val tabs = state.panels
+    if (tabs.isEmpty()) return
+    var tab by remember { mutableIntStateOf(-1) }
+    val at = if (tab < 0) tabs.indexOfFirst { it.name == "light" }.coerceAtLeast(0) else tab.coerceIn(0, tabs.size - 1)
+    val name = tabs[at].name
+    val onMasks = name == "local"
+    val onHeal = name == "heal"
+    val onFrame = name == "frame"
     LaunchedEffect(onMasks) { model.masksTab(onMasks) }
     LaunchedEffect(onHeal) { model.healTab(onHeal) }
+    LaunchedEffect(onFrame) { model.frameTab(onFrame) }
+    val debug = (LocalContext.current.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-        SecondaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
-            tabs.forEachIndexed { i, (title, _) ->
-                Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) })
+        SecondaryScrollableTabRow(selectedTabIndex = at, edgePadding = 8.dp) {
+            tabs.forEachIndexed { i, p ->
+                Tab(selected = at == i, onClick = { tab = i }, text = { Text(p.title) })
             }
         }
         Column(
@@ -367,45 +407,114 @@ private fun Tools(state: EditorState, model: EditorModel) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 4.dp),
         ) {
+            val rows = state.rows[name].orEmpty()
             when {
                 onMasks -> MasksPanel(state, model)
                 onHeal -> HealPanel(state, model)
-                else -> rows.forEach { row -> Control(row, model.global) }
+                onFrame -> FramePanel(rows, model)
+                else -> Sections(rows, model.global)
             }
         }
-        Text(
-            buildString {
-                state.seconds?.let { append("preview in %.2f s".format(it)) }
-                if (state.onView) append(" · GPU")
-                if (state.loupeOn) append(" · 100%, the region alone")
-                if (!state.exact) append(" · reduced, the full develop follows")
-            },
-            Modifier.padding(horizontal = 16.dp),
-            color = Color.Gray,
-            style = MaterialTheme.typography.labelSmall,
-        )
+        // The timings and the GPU for the debug build; what a tester
+        // needs to know, for every build.
+        val line = listOfNotNull(
+            state.seconds?.takeIf { debug }?.let { "preview in %.2f s".format(it) },
+            "GPU".takeIf { debug && state.onView },
+            "100 %, the region alone".takeIf { state.loupeOn },
+            "reduced, the full develop follows".takeIf { !state.exact },
+        ).joinToString(" · ")
+        if (line.isNotEmpty()) {
+            Text(line, Modifier.padding(horizontal = 16.dp), color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+        }
     }
 }
 
-/** The tabs: a panel each, but the tone curve, from its heading on,
- *  in a tab of its own with the curve on top, so it shows whole and a
- *  drag on it is never taken for a scroll of the panel (§5008). */
-private fun tabsOf(state: EditorState): List<Pair<String, List<RowInfo>>> =
-    state.panels.flatMap { p ->
-        val rows = state.rows[p.name].orEmpty()
-        val at = rows.indexOfFirst { it.kind == "curve" }.let { c ->
-            if (c < 0) -1 else (c downTo 0).firstOrNull { rows[it].kind == "heading" } ?: c
-        }
-        if (at < 0) {
-            listOf(p.title to rows)
-        } else {
-            val curve = rows.drop(at).filter { it.kind != "heading" }
-            listOf(
-                p.title to rows.take(at),
-                "CURVE" to curve.filter { it.kind == "curve" } + curve.filter { it.kind != "curve" },
-            )
+/** A tab's rows: a heading is always open, a fold shut until tapped,
+ *  what follows either belonging to it until the next. */
+@Composable
+private fun Sections(rows: List<RowInfo>, target: Target) {
+    val open = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
+    var shown = true
+    rows.forEach { row ->
+        when (row.kind) {
+            "fold" -> {
+                val isOpen = open[row.id] == true
+                shown = isOpen
+                Text(
+                    (if (isOpen) "▾  " else "▸  ") + row.label.uppercase(),
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { open[row.id] = !isOpen }
+                        .padding(top = 12.dp, bottom = 6.dp),
+                    color = Color.Gray,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+            "heading" -> {
+                shown = true
+                Text(
+                    row.label.uppercase(),
+                    Modifier.padding(top = 12.dp, bottom = 2.dp),
+                    color = Color.Gray,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+            else -> if (shown) androidx.compose.runtime.key(row.id) { Control(row, target) }
         }
     }
+}
+
+/** FRAME (§5038): the aspect, the frame turned on end, the crop reset,
+ *  and the straighten, whose move shows a finer grid. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FramePanel(rows: List<RowInfo>, model: EditorModel) {
+    rows.firstOrNull { it.id == "frame.aspect" }?.let { row ->
+        Text(row.label, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            row.options.forEach { option ->
+                FilterChip(
+                    selected = row.current == option,
+                    onClick = { model.global.set(row.id, Value.Choice(option)) },
+                    label = { Text(option) },
+                )
+            }
+        }
+        Row {
+            TextButton(onClick = model::swapFrame) { Text("Swap orientation") }
+            TextButton(onClick = model::resetFrame) { Text("Reset crop") }
+        }
+    }
+    rows.firstOrNull { it.id == "frame.angle" }?.let { row ->
+        var v by remember(row.id, row.value) { mutableFloatStateOf(row.value) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(row.label, Modifier.weight(1f), color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+            SliderNumber(row, v) { x ->
+                v = x
+                model.global.set(row.id, Value.Number(x))
+            }
+        }
+        Slider(
+            value = v,
+            onValueChange = {
+                v = snap(row, it)
+                model.straightening(true)
+                model.global.preview(row.id, Value.Number(v))
+            },
+            onValueChangeFinished = {
+                model.straightening(false)
+                model.global.set(row.id, Value.Number(v))
+            },
+            valueRange = row.min..row.max,
+        )
+    }
+    Text(
+        "Drag a corner or a side of the frame, or inside it to move it. A double tap on the picture resets the crop.",
+        Modifier.padding(vertical = 4.dp),
+        color = Color.Gray,
+        style = MaterialTheme.typography.bodySmall,
+    )
+}
 
 /** A slider's number as the desktop shows it. */
 private fun shown(row: RowInfo, v: Float): String =
@@ -704,7 +813,10 @@ private fun ViewGestures(
     brush: Pair<Int, Float>? = null,
     heal: Float? = null,
     patches: List<PatchInfo> = emptyList(),
+    frame: List<Float>? = null,
+    straightening: Boolean = false,
 ) {
+    val frameNow = rememberUpdatedState(frame)
     // The stroke of a patch under the finger, drawn as it goes (§5037).
     var healing by remember { mutableStateOf<List<Offset>>(emptyList()) }
     var cursor by remember { mutableStateOf<Offset?>(null) }
@@ -716,6 +828,11 @@ private fun ViewGestures(
         Modifier
             .fillMaxSize()
             .onSizeChanged { box = it }
+            // Framing, a handle by the screen's edge is the crop's, not
+            // the system's Back (§5038): the corners and the sides'
+            // middles left and right, small, as the system allows only
+            // 200 dp of an edge.
+            .then(frameExclusion(frame))
             // The double tap's detector outside the pinch's: a modifier
             // nearer the content sees a touch first, and the tap's own
             // takes the first touch down, after which the pinch's gives
@@ -723,6 +840,11 @@ private fun ViewGestures(
             // move, so a still double tap still reaches the tap's.
             .pointerInput(size, zoomed) {
                 detectTapGestures(onDoubleTap = { tap ->
+                    // Framing, a double tap is the crop's reset (§5038).
+                    if (frameNow.value != null) {
+                        model.resetFrame()
+                        return@detectTapGestures
+                    }
                     if (zoomed) {
                         model.fitView()
                         return@detectTapGestures
@@ -772,6 +894,53 @@ private fun ViewGestures(
                         // Ended however the gesture ends, as a handle's drag.
                         cursor = null
                         if (painting) model.endStroke()
+                    }
+                }
+            }
+            // The crop (§5038): a corner or a side within reach drags it,
+            // inside it moves it; a second finger before the first moves
+            // leaves the gesture to the pinch, a still one to the taps.
+            .pointerInput(frame != null) {
+                if (frame == null) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val b = frameNow.value ?: return@awaitEachGesture
+                    val (l, t, r, bottom) = b
+                    val p = down.position
+                    val reach = 64f
+                    val nearL = kotlin.math.abs(p.x - l) < reach
+                    val nearR = kotlin.math.abs(p.x - r) < reach
+                    val nearT = kotlin.math.abs(p.y - t) < reach
+                    val nearB = kotlin.math.abs(p.y - bottom) < reach
+                    val inX = p.x > l - reach && p.x < r + reach
+                    val inY = p.y > t - reach && p.y < bottom + reach
+                    val handle = when {
+                        nearT && nearL -> 0
+                        nearT && nearR -> 2
+                        nearB && nearR -> 4
+                        nearB && nearL -> 6
+                        nearT && inX -> 1
+                        nearR && inY -> 3
+                        nearB && inX -> 5
+                        nearL && inY -> 7
+                        p.x in l..r && p.y in t..bottom -> 8
+                        else -> return@awaitEachGesture
+                    }
+                    var moved = false
+                    var last = p
+                    try { while (true) {
+                        val event = awaitPointerEvent()
+                        if (!moved && event.changes.size > 1) return@awaitEachGesture
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        val d = change.position - p
+                        if (!moved && d.x * d.x + d.y * d.y < viewConfiguration.touchSlop * viewConfiguration.touchSlop) continue
+                        moved = true
+                        change.consume()
+                        last = change.position
+                        model.dragFrame(handle, d.x, d.y, record = false)
+                    } } finally {
+                        if (moved) model.dragFrame(handle, last.x - p.x, last.y - p.y, record = true)
                     }
                 }
             }
@@ -846,6 +1015,44 @@ private fun ViewGestures(
                 }
             },
     ) {
+        frame?.let { b ->
+            Canvas(Modifier.fillMaxSize()) {
+                val (l, t, r, bottom) = b
+                val shade = Color.Black.copy(alpha = 0.55f)
+                val area = this@Canvas.size
+                val w = area.width
+                drawRect(shade, Offset(0f, 0f), androidx.compose.ui.geometry.Size(w, t))
+                drawRect(shade, Offset(0f, bottom), androidx.compose.ui.geometry.Size(w, area.height - bottom))
+                drawRect(shade, Offset(0f, t), androidx.compose.ui.geometry.Size(l, bottom - t))
+                drawRect(shade, Offset(r, t), androidx.compose.ui.geometry.Size(w - r, bottom - t))
+                // Thirds, or a finer grid while the angle moves.
+                val n = if (straightening) 9 else 3
+                val line = Color.White.copy(alpha = if (straightening) 0.45f else 0.35f)
+                for (i in 1 until n) {
+                    val x = l + (r - l) * i / n
+                    val y = t + (bottom - t) * i / n
+                    drawLine(line, Offset(x, t), Offset(x, bottom), strokeWidth = 1.5f)
+                    drawLine(line, Offset(l, y), Offset(r, y), strokeWidth = 1.5f)
+                }
+                drawRect(Color.White, Offset(l, t), androidx.compose.ui.geometry.Size(r - l, bottom - t), style = Stroke(width = 2f))
+                val k = 40f
+                val thick = 7f
+                listOf(
+                    Offset(l, t) to Offset(1f, 1f),
+                    Offset(r, t) to Offset(-1f, 1f),
+                    Offset(r, bottom) to Offset(-1f, -1f),
+                    Offset(l, bottom) to Offset(1f, -1f),
+                ).forEach { (c, d) ->
+                    drawLine(Color.White, c, Offset(c.x + k * d.x, c.y), strokeWidth = thick)
+                    drawLine(Color.White, c, Offset(c.x, c.y + k * d.y), strokeWidth = thick)
+                }
+                val (mx, my) = (l + r) / 2f to (t + bottom) / 2f
+                drawLine(Color.White, Offset(mx - k / 2, t), Offset(mx + k / 2, t), strokeWidth = thick)
+                drawLine(Color.White, Offset(mx - k / 2, bottom), Offset(mx + k / 2, bottom), strokeWidth = thick)
+                drawLine(Color.White, Offset(l, my - k / 2), Offset(l, my + k / 2), strokeWidth = thick)
+                drawLine(Color.White, Offset(r, my - k / 2), Offset(r, my + k / 2), strokeWidth = thick)
+            }
+        }
         if (heal != null && (patches.isNotEmpty() || healing.isNotEmpty())) {
             Canvas(Modifier.fillMaxSize()) {
                 // A spot is its circle; a stroke its outline, the two
@@ -916,9 +1123,9 @@ private fun MasksPanel(state: EditorState, model: EditorModel) {
                 label = { Text(m.name) },
             )
         }
-        TextButton(onClick = { model.addMask("Linear") }) { Text("+ Linear") }
-        TextButton(onClick = { model.addMask("Radial") }) { Text("+ Radial") }
-        TextButton(onClick = { model.addMask("Brush") }) { Text("+ Brush") }
+        TextButton(onClick = { model.addMask("Linear") }) { Text("Add linear") }
+        TextButton(onClick = { model.addMask("Radial") }) { Text("Add radial") }
+        TextButton(onClick = { model.addMask("Brush") }) { Text("Add brush") }
     }
     val index = state.maskIndex ?: run {
         Text(
@@ -943,7 +1150,7 @@ private fun MasksPanel(state: EditorState, model: EditorModel) {
     }
     if (state.masks.getOrNull(index)?.kind == "Brush") BrushControls(state, model)
     val target = remember(index) { model.maskTarget(index) }
-    state.maskRows.forEach { row -> Control(row, target) }
+    Sections(state.maskRows, target)
 }
 
 /** The HEAL tab (§5037): Heal or Clone, the brush's size, and the
@@ -978,7 +1185,7 @@ private fun HealPanel(state: EditorState, model: EditorModel) {
                 style = MaterialTheme.typography.bodySmall,
             )
             TextButton(onClick = { model.deletePatch(state.patches.last().index.toInt()) }) {
-                Text("Remove last", color = Color(0xFFE57373))
+                Text("Delete last patch", color = Color(0xFFE57373))
             }
         }
     }

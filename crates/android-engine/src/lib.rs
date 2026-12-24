@@ -30,7 +30,9 @@ pub mod background;
 pub mod controls;
 pub mod curve;
 pub mod expand;
+pub mod frame;
 pub mod gallery;
+pub mod layout;
 pub mod loupe;
 pub mod masks;
 pub mod panels;
@@ -170,6 +172,11 @@ struct Session {
     moving: Option<(Edit, Edit)>,
     /// A brush stroke under a finger (§5016): its mask, and the stroke.
     stroke: Option<(u32, greycard_edit::brush::Stroke)>,
+    /// The FRAME tab up (§5038): the view shows the whole picture, the
+    /// crop drawn over it by the app.
+    framing: bool,
+    /// The crop a drag of the frame started from, and its edit.
+    frame_from: Option<(Edit, greycard_edit::geometry::Crop)>,
     /// The loupe's last develop: its region, its steps, and what it made.
     loupe_developed: Option<(greycard_core::raw::Rect, Steps, FinishInput)>,
     /// The loupe's region as the walk reads it, and what its walks kept.
@@ -303,6 +310,17 @@ impl Session {
 
     /// The edit with control `id` of the develop's panels at `value`.
     fn with_value(&self, id: &str, value: &Value) -> Result<Edit> {
+        if frame::owns(id) {
+            let (w, h) = self.facts.full();
+            return frame::applied(
+                self.edit(),
+                id,
+                value,
+                (w as f32, h as f32),
+                self.facts.camera(),
+            )
+            .ok_or_else(|| EngineError::Failed(format!("no control {id} takes {value:?}")));
+        }
         let applied = if expand::owns(id) {
             expand::applied(&self.mono(), id, value)
         } else {
@@ -494,7 +512,9 @@ impl Session {
     fn record(&mut self, edit: Edit) -> Result<()> {
         let before = self.mono();
         let after = edit.mono.as_deref().cloned().unwrap_or_default();
-        let label = panels::describe(&before, &after).or_else(|| expand::describe(&before, &after));
+        let label = panels::describe(&before, &after)
+            .or_else(|| expand::describe(&before, &after))
+            .or_else(|| frame::describe(self.edit(), &edit));
         if self.sidecar.record_as(edit, label) {
             self.save()?;
         }
@@ -666,6 +686,8 @@ impl Engine {
             stroke: None,
             loupe_developed: None,
             loupe_input: None,
+            framing: false,
+            frame_from: None,
         };
         let mut session = session;
         session.generation = self.background.supersede(Some(session.steps_now()));
@@ -908,6 +930,107 @@ impl Engine {
         })
     }
 
+    /// The FRAME tab up or left (§5038): up, the view shows the whole
+    /// straightened picture, the crop drawn over it by the app.
+    pub fn frame_tab(&self, on: bool) -> Result<Picture> {
+        self.with(|s| {
+            s.framing = on;
+            s.frame_from = None;
+            self.quick_on(s)
+        })
+    }
+
+    /// The crop and the whole picture on the GPU view while framed, in
+    /// its pixels: left, top, right, bottom of the crop, then of the
+    /// picture. Empty when not framed or nothing is drawn.
+    pub fn frame_box(&self) -> Result<Vec<f32>> {
+        self.with(|s| {
+            let Some(map) = self.view_map().ok().filter(|_| s.framing) else {
+                return Ok(Vec::new());
+            };
+            let ((w, h), camera) = map.source();
+            let edit = match &s.frame_from {
+                Some((from, _)) => s
+                    .moving
+                    .as_ref()
+                    .filter(|(f, _)| f == from)
+                    .map_or(s.edit(), |(_, m)| m),
+                None => s.edit(),
+            };
+            let crop = edit.geometry.effective_crop(w, h, camera);
+            let all = frame::whole(&edit.geometry, (w, h))
+                .crop
+                .expect("whole has a crop");
+            Ok([map.crop_on_view(&crop), map.crop_on_view(&all)].concat())
+        })
+    }
+
+    /// The crop's handle `handle` (clockwise from the top left, 8 the
+    /// whole) dragged by `dx, dy` view pixels since the drag began:
+    /// shown, or recorded as a step when `record`.
+    pub fn drag_frame(&self, handle: i32, dx: f32, dy: f32, record: bool) -> Result<Picture> {
+        self.with(|s| {
+            let map = self.view_map()?;
+            let ((w, h), camera) = map.source();
+            let (from, start) = match &s.frame_from {
+                Some((from, start)) if from == s.edit() => (from.clone(), *start),
+                _ => {
+                    let start = s.edit().geometry.effective_crop(w, h, camera);
+                    (s.edit().clone(), start)
+                }
+            };
+            let geometry = frame::dragged(
+                &from.geometry,
+                &start,
+                handle,
+                map.to_plane_fraction(dx, dy),
+                (w, h),
+                camera,
+            )
+            .ok_or_else(|| EngineError::Failed(format!("no handle {handle}")))?;
+            let edit = Edit {
+                geometry,
+                ..from.clone()
+            };
+            if !record {
+                s.frame_from = Some((from.clone(), start));
+                let shown = self.gpu_or(s, &edit, Session::quick_of);
+                s.moving = Some((from, edit));
+                return shown;
+            }
+            s.frame_from = None;
+            s.moving = None;
+            self.frame_step(s, edit)
+        })
+    }
+
+    /// The crop back to the whole picture, the aspect free, as a step.
+    pub fn reset_frame(&self) -> Result<Picture> {
+        self.with(|s| {
+            let edit = Edit {
+                geometry: frame::reset(&s.edit().geometry),
+                ..s.edit().clone()
+            };
+            self.frame_step(s, edit)
+        })
+    }
+
+    /// The crop stood on end, or back, about its centre, as a step.
+    pub fn swap_frame(&self) -> Result<Picture> {
+        self.with(|s| {
+            let (w, h) = s.facts.full();
+            let edit = Edit {
+                geometry: frame::swapped(
+                    &s.edit().geometry,
+                    (w as f32, h as f32),
+                    s.facts.camera(),
+                ),
+                ..s.edit().clone()
+            };
+            self.frame_step(s, edit)
+        })
+    }
+
     /// A Heal or Clone patch (§5037) along `points`, pixels of the GPU
     /// view (one for a spot), `radius` view pixels wide, recorded as a
     /// step: its source the develop's to choose.
@@ -1136,20 +1259,12 @@ impl Engine {
 
     /// The develop's panels, in pipeline order.
     pub fn panels(&self) -> Vec<PanelInfo> {
-        let mut all = panels::panels();
-        all.push(expand::panel());
-        all
+        layout::tabs()
     }
 
     /// Panel `name`'s controls over the open frame's edit.
     pub fn rows(&self, name: String) -> Result<Vec<RowInfo>> {
-        self.with(|s| {
-            Ok(if name == expand::PANEL {
-                expand::rows(&s.mono())
-            } else {
-                panels::rows(&name, &s.mono())
-            })
-        })
+        self.with(|s| Ok(layout::rows(&name, s.edit())))
     }
 
     /// The open frame with control `id` at `value`, nothing recorded:
@@ -1334,15 +1449,22 @@ impl Engine {
         // one, made where it is not kept (§5013).
         let exact = s.kept_for(edit);
         let show_mask = s.show_mask;
+        let framing = s.framing;
         let drawn = if exact {
             let (_, made) = s.developed.as_ref()?;
-            g.draw(made.mono.as_ref()?, edit, made.camera, show_mask)
+            g.draw(made.mono.as_ref()?, edit, made.camera, show_mask, framing)
         } else {
             let reduced = match s.reduced(edit) {
                 Ok(reduced) => reduced,
                 Err(e) => return Some(Err(e)),
             };
-            g.draw(reduced.mono.as_ref()?, edit, reduced.camera, show_mask)
+            g.draw(
+                reduced.mono.as_ref()?,
+                edit,
+                reduced.camera,
+                show_mask,
+                framing,
+            )
         };
         let zoomed = g.zoomed();
         let canvas = g.canvas;
@@ -1395,6 +1517,18 @@ impl Engine {
             .map(|(_, b)| words(b));
         if edit != *s.edit() {
             if s.sidecar.record_as(edit, changed) {
+                s.save()?;
+            }
+            s.generation = self.background.supersede(Some(s.steps_now()));
+        }
+        self.quick_on(s)
+    }
+
+    /// `edit`, its frame changed, recorded and shown.
+    fn frame_step(&self, s: &mut Session, edit: Edit) -> Result<Picture> {
+        if edit != *s.edit() {
+            let label = frame::describe(s.edit(), &edit);
+            if s.sidecar.record_as(edit, label) {
                 s.save()?;
             }
             s.generation = self.background.supersede(Some(s.steps_now()));

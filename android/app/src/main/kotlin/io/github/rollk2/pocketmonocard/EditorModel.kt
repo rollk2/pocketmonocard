@@ -99,6 +99,12 @@ data class EditorState(
     val patches: List<PatchInfo> = emptyList(),
     val healMethod: String = "Heal",
     val healSize: Float = 80f,
+    /** The FRAME tab on show (§5038): the crop and the whole picture on
+     *  the view, left, top, right, bottom each; and the angle on the move,
+     *  for the finer grid. */
+    val frameTab: Boolean = false,
+    val frameBox: List<Float> = emptyList(),
+    val straightening: Boolean = false,
     val maskRows: List<RowInfo> = emptyList(),
     /** The brush (§5016): its size in view pixels, softness, flow, and
      *  whether it adds, subtracts or erases. */
@@ -121,6 +127,9 @@ private data class Move(
     val mask: Int? = null,
     /** A mask's handle dragged: its number and where on the view. */
     val drag: Triple<Int, Float, Float>? = null,
+    /** The crop's handle dragged (§5038): its number, and how far on the
+     *  view since the drag began. */
+    val frame: Triple<Int, Float, Float>? = null,
     /** When the finger made it, for the debug build's timings. */
     val at: Long = android.os.SystemClock.uptimeMillis(),
 )
@@ -262,7 +271,13 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
             runCatching {
                 val points = move.points
                 val mask = move.mask
-                if (mask != null) {
+                val frame = move.frame
+                if (frame != null) {
+                    if (!move.record) previews++
+                    val (h, dx, dy) = frame
+                    val p = engine.dragFrame(h, dx, dy, move.record)
+                    if (move.record) Triple(p, engine.info(), rowsNow()) else Triple(p, null, null)
+                } else if (mask != null) {
                     val i = mask.toUInt()
                     if (!move.record) previews++
                     val p = when {
@@ -424,6 +439,34 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
             }
             if (p != null) show(p, null, null)
         }
+    }
+
+    /** The FRAME tab shown or left (§5038): shown, the view draws the
+     *  whole picture and the crop goes over it. */
+    fun frameTab(on: Boolean) {
+        if (on == _state.value.frameTab) return
+        _state.update { it.copy(frameTab = on, frameBox = emptyList()) }
+        viewModelScope.launch {
+            val p = withContext(engineThread) { runCatching { engine.frameTab(on) }.getOrNull() }
+            p?.let { show(it, null, null) }
+        }
+    }
+
+    fun dragFrame(handle: Int, dx: Float, dy: Float, record: Boolean) {
+        moves.trySend(Move("frame", null, record, frame = Triple(handle, dx, dy)))
+    }
+
+    fun resetFrame() = step(then = ::full) { engine.resetFrame() }
+
+    fun swapFrame() = step(then = ::full) { engine.swapFrame() }
+
+    fun straightening(on: Boolean) {
+        if (_state.value.straightening != on) _state.update { it.copy(straightening = on) }
+    }
+
+    private fun frameBoxNow() {
+        val box = engine.frameBox()
+        _state.update { it.copy(frameBox = box) }
     }
 
     /** The HEAL tab shown or left (§5037). */
@@ -888,6 +931,9 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
         }
         if (p.onView && _state.value.healTab) {
             viewModelScope.launch { withContext(engineThread) { runCatching { patchesNow() } } }
+        }
+        if (p.onView && _state.value.frameTab) {
+            viewModelScope.launch { withContext(engineThread) { runCatching { frameBoxNow() } } }
         }
         if (p.onView) {
             _state.update {

@@ -802,3 +802,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§5035. Expand](notes/5035-expand.md) (2026-12-17)
 - [§5036. Fixes after testing 0.4.6](notes/5036-fixes-after-testing-0-4-6.md) (2026-12-24)
 - [§5037. Heal and Clone](notes/5037-heal-and-clone.md) (2026-12-24)
+- [§5038. Tabs by how a picture is worked, and FRAME](notes/5038-tabs-by-how-a-picture-is-worked-and-frame.md) (2026-12-24)

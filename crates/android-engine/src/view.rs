@@ -294,6 +294,7 @@ pub struct Map {
     geometry: greycard_edit::geometry::Geometry,
     origin: (f32, f32),
     center: (f32, f32),
+    camera: Option<greycard_edit::geometry::Crop>,
 }
 
 impl Map {
@@ -337,6 +338,7 @@ impl Map {
             geometry: geometry.clone(),
             origin: shown.origin,
             center,
+            camera,
         };
         (map, fit, shown.size)
     }
@@ -358,6 +360,33 @@ impl Map {
         let x = self.view.0 / 2.0 - self.center.0 * self.zoom;
         let y = self.view.1 / 2.0 - self.center.1 * self.zoom;
         [x, y, x + size.0 * self.zoom, y + size.1 * self.zoom]
+    }
+
+    /// The source's size and the camera's frame the map was drawn under,
+    /// which the crop's fractions are of (§5038).
+    pub fn source(&self) -> ((f32, f32), Option<greycard_edit::geometry::Crop>) {
+        (self.source, self.camera)
+    }
+
+    /// A crop (fractions of the leveled plane) on the view, in its
+    /// pixels: left, top, right, bottom.
+    pub fn crop_on_view(&self, c: &greycard_edit::geometry::Crop) -> [f32; 4] {
+        let (pw, ph) = self.geometry.plane_size(self.source.0, self.source.1);
+        let at = |x: f32, y: f32| {
+            (
+                (x * pw - self.origin.0 - self.center.0) * self.zoom + self.view.0 / 2.0,
+                (y * ph - self.origin.1 - self.center.1) * self.zoom + self.view.1 / 2.0,
+            )
+        };
+        let (l, t) = at(c.x, c.y);
+        let (r, b) = at(c.x + c.w, c.y + c.h);
+        [l, t, r, b]
+    }
+
+    /// A move on the view, in its pixels, in fractions of the plane.
+    pub fn to_plane_fraction(&self, dx: f32, dy: f32) -> (f32, f32) {
+        let (pw, ph) = self.geometry.plane_size(self.source.0, self.source.1);
+        (dx / self.zoom / pw.max(1.0), dy / self.zoom / ph.max(1.0))
     }
 
     /// A length in the masks' units, in pixels of the view.
@@ -440,12 +469,20 @@ impl Gpu {
         edit: &greycard_edit::Edit,
         camera: Option<greycard_edit::geometry::Crop>,
         show_mask: Option<usize>,
+        framing: bool,
     ) -> Result<(f64, u32, u32), EngineError> {
         use greycard_viewport::render::View as Look;
         let started = std::time::Instant::now();
         self.renderer.set_mono(frame);
         let (w, h) = (frame.base.width as f32, frame.base.height as f32);
-        let g = &edit.geometry;
+        // Framed (§5038), the whole straightened picture and no canvas.
+        let framed = framing.then(|| crate::frame::whole(&edit.geometry, (w, h)));
+        let g = framed.as_ref().unwrap_or(&edit.geometry);
+        let expand = if framing {
+            mono_core::edit::Expand::default()
+        } else {
+            edit.mono.as_deref().map(|m| m.expand).unwrap_or_default()
+        };
         let (vw, vh) = (self.view.config.width, self.view.config.height);
         let (map, fit, size) = Map::of(
             (w, h),
@@ -454,10 +491,9 @@ impl Gpu {
             (vw as f32, vh as f32),
             self.zoom,
             self.center,
-            &edit.mono.as_deref().map(|m| m.expand).unwrap_or_default(),
+            &expand,
         );
         self.last = Some((fit, size));
-        let expand = edit.mono.as_deref().map(|m| m.expand).unwrap_or_default();
         self.canvas = (self.zoom <= 1.0 && !expand.is_none()).then(|| {
             let picture = map.frame_on_view(size);
             let [t, b, l, r] = expand
@@ -589,6 +625,7 @@ mod tests {
             geometry: greycard_edit::geometry::Geometry::default(),
             origin: (0.0, 0.0),
             center: (3000.0, 2000.0),
+            camera: None,
         };
         let (u, v) = map.to_source(500.0, 500.0);
         assert!(

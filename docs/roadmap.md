@@ -916,9 +916,10 @@ touches.
 ### Android (Monocard Pocket)
 
 On the phone, GR IV Monochrome raws imported from the camera over its
-Wi-Fi open from the gallery developed, follow Monocard's RAW panels,
-gradients and brush on the GPU, undo, export a JPEG to the chosen
-folder, and open again under their edit (§5002 to §5025).
+Wi-Fi open from the gallery developed, are framed, straightened and
+healed, follow Monocard's RAW panels in tabs by how a picture is
+worked, gradients and brush on the GPU, undo, export a JPEG to the
+chosen folder, and open again under their edit (§5002 to §5038).
 
 - [ ] The stock viewport's nine tests that fail on Adreno, eight of
       them the output sharpen: its targets read back on the phone
@@ -931,6 +932,11 @@ folder, and open again under their edit (§5002 to §5025).
       (§5003, §5029)
 - [ ] The demosaic under the engine's own layout on Adreno, for color
       raws (§5003)
+- [ ] The profiled denoise seen while a develop control moves, and a
+      quicker first picture on open: both the engine's develop, waiting
+      on the user's go for a change to its structure (§5036)
+- [ ] Grain in FINISH, from Monocard's FILM panel, which the app leaves
+      out: waiting on the user (§5038)
 
 ---
 
