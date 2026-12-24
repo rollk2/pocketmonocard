@@ -13,11 +13,18 @@ use mono_ui::panel::{self, Kind, PANELS, Row};
 
 use crate::curve::{CurvePoint, from_pairs};
 
-/// The panels of the develop proper, in pipeline order: not the look,
-/// the film, the print, or the finish. Monocard 0.8 put its panels by
-/// darkroom stage; the highlights went to ADVANCED, beside the display
-/// transform and the raw denoise (§5028).
-pub const DEVELOP: [&str; 4] = ["mono-basic", "mono-light", "mono-detail", "mono-advanced"];
+/// The panels of the develop, in pipeline order: not the look, the
+/// film, or the print. Monocard 0.8 put its panels by darkroom stage;
+/// the highlights went to ADVANCED, beside the display transform and the
+/// raw denoise (§5028). FINISH, the vignette and the solarize, came
+/// after DETAIL (§5036).
+pub const DEVELOP: [&str; 5] = [
+    "mono-basic",
+    "mono-light",
+    "mono-detail",
+    "mono-finish",
+    "mono-advanced",
+];
 
 /// The kinds of row the app draws.
 const DRAWN: [&str; 7] = [

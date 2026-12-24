@@ -32,7 +32,8 @@ pub struct Job {
 pub struct Done {
     pub generation: u64,
     pub steps: Steps,
-    pub made: Result<FinishInput, String>,
+    /// And the repair patches the walk chose sources for (§5037).
+    pub made: Result<(FinishInput, Vec<greycard_edit::retouch::Patch>), String>,
 }
 
 /// The worker and what it hands back.

@@ -800,3 +800,5 @@ in its section; the roadmap and the changelog only point at it.
 - [§5033. Paired from the app](notes/5033-paired-from-the-app.md) (2026-12-16)
 - [§5034. The camera in one step](notes/5034-the-camera-in-one-step.md) (2026-12-16)
 - [§5035. Expand](notes/5035-expand.md) (2026-12-17)
+- [§5036. Fixes after testing 0.4.6](notes/5036-fixes-after-testing-0-4-6.md) (2026-12-24)
+- [§5037. Heal and Clone](notes/5037-heal-and-clone.md) (2026-12-24)

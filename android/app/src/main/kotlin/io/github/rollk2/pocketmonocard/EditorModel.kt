@@ -23,6 +23,7 @@ import io.github.rollk2.pocketmonocard.engine.Engine
 import io.github.rollk2.pocketmonocard.engine.FrameInfo
 import io.github.rollk2.pocketmonocard.engine.MaskInfo
 import io.github.rollk2.pocketmonocard.engine.PanelInfo
+import io.github.rollk2.pocketmonocard.engine.PatchInfo
 import io.github.rollk2.pocketmonocard.engine.Picture
 import io.github.rollk2.pocketmonocard.engine.Point
 import io.github.rollk2.pocketmonocard.engine.RowInfo
@@ -89,6 +90,15 @@ data class EditorState(
     val masksTab: Boolean = false,
     val masks: List<MaskInfo> = emptyList(),
     val maskIndex: Int? = null,
+    /** The chosen mask hatched on the view; off, it stays chosen and its
+     *  handles and controls work, the effect judged alone (§5036). */
+    val maskHatched: Boolean = true,
+    /** The HEAL tab on show (§5037): a tap or a stroke on the view makes
+     *  a patch of `healMethod`, `healSize` view pixels across. */
+    val healTab: Boolean = false,
+    val patches: List<PatchInfo> = emptyList(),
+    val healMethod: String = "Heal",
+    val healSize: Float = 80f,
     val maskRows: List<RowInfo> = emptyList(),
     /** The brush (§5016): its size in view pixels, softness, flow, and
      *  whether it adds, subtracts or erases. */
@@ -111,7 +121,17 @@ private data class Move(
     val mask: Int? = null,
     /** A mask's handle dragged: its number and where on the view. */
     val drag: Triple<Int, Float, Float>? = null,
+    /** When the finger made it, for the debug build's timings. */
+    val at: Long = android.os.SystemClock.uptimeMillis(),
 )
+
+/** The debug build's timings (§5036), in the log under `pmtime`. */
+internal object Timing {
+    @Volatile var on = false
+    fun log(what: String) {
+        if (on) android.util.Log.d("pmtime", what)
+    }
+}
 
 /** Where a control's moves go: the global edit, or a mask's (§5015). */
 interface Target {
@@ -278,6 +298,10 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
         result.fold(
             { (p, info, rows) ->
                 show(p, info, rows)
+                Timing.log(
+                    "move ${move.id} record=${move.record} shown after ${android.os.SystemClock.uptimeMillis() - move.at} ms," +
+                        " engine ${(p.seconds * 1000).toInt()} ms, exact=${p.exact} gpu=${p.onView}",
+                )
                 if (move.record && !p.exact) full()
             },
             { e -> _state.update { it.copy(message = e.message) } },
@@ -381,7 +405,7 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
             val p = withContext(engineThread) {
                 runCatching {
                     masksNow()
-                    val index = _state.value.maskIndex
+                    val index = _state.value.maskIndex?.takeIf { _state.value.maskHatched }
                     engine.showMask(if (on && index != null) index.toUInt() else null)
                 }.getOrNull()
             }
@@ -395,6 +419,47 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
             val p = withContext(engineThread) {
                 runCatching {
                     masksNow()
+                    engine.showMask(index?.takeIf { _state.value.maskHatched }?.toUInt())
+                }.getOrNull()
+            }
+            if (p != null) show(p, null, null)
+        }
+    }
+
+    /** The HEAL tab shown or left (§5037). */
+    fun healTab(on: Boolean) {
+        _state.update { it.copy(healTab = on) }
+        if (on) viewModelScope.launch { withContext(engineThread) { runCatching { patchesNow() } } }
+    }
+
+    fun healMethod(method: String) = _state.update { it.copy(healMethod = method) }
+
+    fun healSize(size: Float) = _state.update { it.copy(healSize = size) }
+
+    /** A patch along `points` of the view, one for a spot, recorded as a
+     *  step; the full develop, which chooses its source, after. */
+    fun addPatch(points: List<Pair<Float, Float>>) {
+        val s = _state.value
+        step(then = ::full) {
+            engine.addPatch(s.healMethod, points.map { ViewPoint(it.first, it.second) }, s.healSize / 2f)
+        }
+    }
+
+    fun deletePatch(index: Int) = step(then = ::full) { engine.deletePatch(index.toUInt()) }
+
+    /** The patches on the view read again, on the engine's thread. */
+    private fun patchesNow() {
+        val patches = engine.patches()
+        _state.update { it.copy(patches = patches) }
+    }
+
+    /** The chosen mask's hatching shown or hidden, the mask kept chosen. */
+    fun hatchMask(on: Boolean) {
+        _state.update { it.copy(maskHatched = on) }
+        viewModelScope.launch {
+            val p = withContext(engineThread) {
+                runCatching {
+                    val index = _state.value.maskIndex?.takeIf { on && _state.value.masksTab }
                     engine.showMask(index?.toUInt())
                 }.getOrNull()
             }
@@ -408,6 +473,7 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
                 runCatching {
                     val index = engine.addMask(kind).toInt()
                     _state.update { it.copy(maskIndex = index) }
+                    if (!_state.value.maskHatched) engine.showMask(null)
                     masksNow()
                     engine.quickPicture() to engine.info()
                 }
@@ -445,6 +511,7 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
     /** The gallery read again from the phone's media. */
     fun loadGallery() {
         val app = getApplication<Application>()
+        val asked = android.os.SystemClock.uptimeMillis()
         _state.update { it.copy(galleryLoading = true) }
         viewModelScope.launch {
             val listed = withContext(Dispatchers.IO) {
@@ -454,7 +521,10 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             listed.fold(
-                { (entries, edited) -> _state.update { it.copy(entries = entries, edited = edited, galleryLoading = false) } },
+                { (entries, edited) ->
+                    _state.update { it.copy(entries = entries, edited = edited, galleryLoading = false) }
+                    Timing.log("gallery listed ${entries.size} raws in ${android.os.SystemClock.uptimeMillis() - asked} ms")
+                },
                 { e -> _state.update { it.copy(galleryLoading = false, message = "Cannot read the gallery: ${e.message}") } },
             )
         }
@@ -515,13 +585,6 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The previous (`by` -1) or next (`by` 1) raw of the gallery. */
-    fun step(by: Int) {
-        val s = _state.value
-        val at = s.entries.indexOfFirst { it.uri == s.current?.uri }
-        if (at < 0 || s.busy != null) return
-        s.entries.getOrNull(at + by)?.let(::openEntry)
-    }
-
     /** The system's answer. A move to the trash allowed: the entry gone
      *  from the gallery and the editor on to the next raw, or back to the
      *  gallery after the last; its edit kept, so Undo brings it back as it
@@ -542,18 +605,12 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
         if (!done || trashing == null) return
         val entry = trashing.first
         val note = "${entry.name} moved to the trash"
-        val at = s0.entries.indexOfFirst { it.uri == entry.uri }
         val left = s0.entries.filterNot { it.uri == entry.uri }
         _state.update { it.copy(entries = left, undoable = trashing, message = note) }
+        // The open raw gone: back to the gallery, which is where photos
+        // change (§5036).
         if (!s0.inGallery && s0.current?.uri == entry.uri) {
-            val next = left.getOrNull(at.coerceAtMost(left.size - 1))
-            if (next != null) {
-                openEntry(next)
-                // The open clears the message; this one stays.
-                _state.update { it.copy(message = note, undoable = trashing) }
-            } else {
-                _state.update { it.copy(inGallery = true, current = null) }
-            }
+            _state.update { it.copy(inGallery = true, current = null) }
         }
     }
 
@@ -563,10 +620,12 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
         _state.update {
             it.copy(busy = "Developing $name", message = null, undoable = null, inGallery = false, picture = null, info = null)
         }
+        val asked = android.os.SystemClock.uptimeMillis()
         viewModelScope.launch {
             val result = withContext(engineThread) {
                 runCatching {
                     val info = openUri(app, uri, name)
+                    Timing.log("open: $name read in ${android.os.SystemClock.uptimeMillis() - asked} ms")
                     Triple(engine.quickPicture(), info, rowsNow())
                 }
             }
@@ -574,6 +633,7 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
                 { (p, info, rows) ->
                     _state.update { it.copy(name = name) }
                     show(p, info, rows)
+                    Timing.log("open: first picture after ${android.os.SystemClock.uptimeMillis() - asked} ms, exact=${p.exact} gpu=${p.onView}")
                     if (!p.exact) full()
                 },
                 { e -> _state.update { it.copy(busy = null, message = "Cannot open $name: ${e.message}") } },
@@ -735,6 +795,7 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
      *  hand, as every call is. */
     private fun full() {
         val since = previews
+        val asked = android.os.SystemClock.uptimeMillis()
         viewModelScope.launch {
             // Off the engine's thread: the full develop runs on the
             // engine's own worker, and the moves meanwhile go on (§5009).
@@ -746,6 +807,7 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
                     // None when a newer edit passed it, whose own follows;
                     // not shown over a move made since it was asked.
                     if (landed != null && previews == since) show(landed.first, landed.second, null)
+                    Timing.log("full develop landed after ${android.os.SystemClock.uptimeMillis() - asked} ms, shown=${landed != null && previews == since}")
                 },
                 { e -> _state.update { it.copy(message = e.message) } },
             )
@@ -772,6 +834,11 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
                         if (!p.exact) then?.invoke()
                         if (_state.value.masksTab) {
                             viewModelScope.launch { withContext(engineThread) { runCatching { masksNow() } } }
+                        }
+                        // A patch made, undone or taken off is drawn at once,
+                        // its source once the full develop has chosen it.
+                        if (_state.value.healTab) {
+                            viewModelScope.launch { withContext(engineThread) { runCatching { patchesNow() } } }
                         }
                     } ?: _state.update { s -> s.copy(busy = null) }
                 },
@@ -818,6 +885,9 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
         // zoom, an undo): the masks' handles read again after it.
         if (p.onView && _state.value.masksTab) {
             viewModelScope.launch { withContext(engineThread) { runCatching { masksNow() } } }
+        }
+        if (p.onView && _state.value.healTab) {
+            viewModelScope.launch { withContext(engineThread) { runCatching { patchesNow() } } }
         }
         if (p.onView) {
             _state.update {

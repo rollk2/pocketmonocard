@@ -43,9 +43,72 @@ pub extern "system" fn Java_io_github_rollk2_pocketmonocard_NativeWindow_release
     }
 }
 
-/// A surface on the view's window, and the device that draws on it.
+/// A surface on `window`, an `ANativeWindow`.
+///
+/// # Safety
+///
+/// `window` stays valid until the surface is dropped.
+unsafe fn surface_on(
+    instance: &wgpu::Instance,
+    window: *mut c_void,
+) -> Result<wgpu::Surface<'static>, EngineError> {
+    let window = NonNull::new(window).ok_or_else(|| failed("no window"))?;
+    // Safety: the caller's.
+    unsafe {
+        instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::RawHandle {
+            raw_display_handle: Some(RawDisplayHandle::Android(AndroidDisplayHandle::new())),
+            raw_window_handle: RawWindowHandle::AndroidNdk(AndroidNdkWindowHandle::new(window)),
+        })
+    }
+    .map_err(failed)
+}
+
+/// How the view draws on `surface`, `width` by `height`: Rgba8Unorm, which
+/// the viewport's target is (its bytes encoded already, and a copy wants
+/// the same format on both sides), taking a copy, since the viewport
+/// draws into a texture of its own copied onto the surface's.
+fn config_for(
+    surface: &wgpu::Surface<'static>,
+    adapter: &wgpu::Adapter,
+    width: u32,
+    height: u32,
+) -> Result<wgpu::SurfaceConfiguration, EngineError> {
+    let caps = surface.get_capabilities(adapter);
+    let format = wgpu::TextureFormat::Rgba8Unorm;
+    if !caps.formats.contains(&format) {
+        return Err(failed(format!(
+            "the surface takes no Rgba8Unorm: {:?}",
+            caps.formats
+        )));
+    }
+    if !caps.usages.contains(wgpu::TextureUsages::COPY_DST) {
+        return Err(failed("the surface takes no copy"));
+    }
+    Ok(wgpu::SurfaceConfiguration {
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST,
+        format,
+        width: width.max(1),
+        height: height.max(1),
+        present_mode: wgpu::PresentMode::Fifo,
+        desired_maximum_frame_latency: 2,
+        alpha_mode: caps
+            .alpha_modes
+            .first()
+            .copied()
+            .unwrap_or(wgpu::CompositeAlphaMode::Auto),
+        view_formats: vec![],
+        color_space: wgpu::SurfaceColorSpace::Auto,
+    })
+}
+
+/// A surface on the view's window, and the device that draws on it. The
+/// device outlives the surface: the app's window goes when it leaves the
+/// screen and comes back with a new one, and making a device and its
+/// pipelines again took seven seconds on the phone (§5036).
 pub struct View {
-    surface: wgpu::Surface<'static>,
+    surface: Option<wgpu::Surface<'static>>,
+    instance: wgpu::Instance,
+    gpu_adapter: wgpu::Adapter,
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     pub config: wgpu::SurfaceConfiguration,
@@ -65,16 +128,9 @@ impl View {
     /// `window` is an `ANativeWindow` that stays valid until the view is
     /// dropped.
     pub unsafe fn on(window: *mut c_void, width: u32, height: u32) -> Result<Self, EngineError> {
-        let window = NonNull::new(window).ok_or_else(|| failed("no window"))?;
         let instance = greycard_gpu::instance();
         // Safety: the caller's.
-        let surface = unsafe {
-            instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::RawHandle {
-                raw_display_handle: Some(RawDisplayHandle::Android(AndroidDisplayHandle::new())),
-                raw_window_handle: RawWindowHandle::AndroidNdk(AndroidNdkWindowHandle::new(window)),
-            })
-        }
-        .map_err(failed)?;
+        let surface = unsafe { surface_on(&instance, window) }?;
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
             compatible_surface: Some(&surface),
@@ -92,60 +148,69 @@ impl View {
             ..Default::default()
         }))
         .map_err(failed)?;
-        let caps = surface.get_capabilities(&adapter);
-        // The viewport's target is plain Rgba8Unorm, its bytes encoded
-        // already, and a copy wants the same format on both sides.
-        let format = wgpu::TextureFormat::Rgba8Unorm;
-        if !caps.formats.contains(&format) {
-            return Err(failed(format!(
-                "the surface takes no Rgba8Unorm: {:?}",
-                caps.formats
-            )));
-        }
-        // The viewport draws into a texture of its own, copied onto the
-        // surface's; a surface that cannot take a copy is refused.
-        if !caps.usages.contains(wgpu::TextureUsages::COPY_DST) {
-            return Err(failed("the surface takes no copy"));
-        }
-        let config = wgpu::SurfaceConfiguration {
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST,
-            format,
-            width: width.max(1),
-            height: height.max(1),
-            present_mode: wgpu::PresentMode::Fifo,
-            desired_maximum_frame_latency: 2,
-            alpha_mode: caps
-                .alpha_modes
-                .first()
-                .copied()
-                .unwrap_or(wgpu::CompositeAlphaMode::Auto),
-            view_formats: vec![],
-            color_space: wgpu::SurfaceColorSpace::Auto,
-        };
+        let config = config_for(&surface, &adapter, width, height)?;
         surface.configure(&device, &config);
         Ok(Self {
-            surface,
+            surface: Some(surface),
+            instance,
+            adapter: format!("{} ({:?}, {:?})", info.name, info.backend, config.format),
+            gpu_adapter: adapter,
             device,
             queue,
             config,
-            adapter: format!("{} ({:?}, {:?})", info.name, info.backend, format),
         })
+    }
+
+    /// A surface on a new `window`, `width` by `height`, on the device
+    /// the view has.
+    ///
+    /// # Safety
+    ///
+    /// As [`Self::on`].
+    pub unsafe fn reattach(
+        &mut self,
+        window: *mut c_void,
+        width: u32,
+        height: u32,
+    ) -> Result<(), EngineError> {
+        self.surface = None;
+        // Safety: the caller's.
+        let surface = unsafe { surface_on(&self.instance, window) }?;
+        let config = config_for(&surface, &self.gpu_adapter, width, height)?;
+        surface.configure(&self.device, &config);
+        self.config = config;
+        self.surface = Some(surface);
+        Ok(())
+    }
+
+    /// The surface let go, the device kept, before the app gives its
+    /// window back.
+    pub fn detach(&mut self) {
+        self.surface = None;
+    }
+
+    /// Whether the view has a surface to draw on.
+    pub fn attached(&self) -> bool {
+        self.surface.is_some()
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
         self.config.width = width.max(1);
         self.config.height = height.max(1);
-        self.surface.configure(&self.device, &self.config);
+        if let Some(surface) = &self.surface {
+            surface.configure(&self.device, &self.config);
+        }
     }
 
     /// The surface's next texture to draw into, and present after.
     pub fn frame(&mut self) -> Result<wgpu::SurfaceTexture, EngineError> {
         use wgpu::CurrentSurfaceTexture as Got;
-        match self.surface.get_current_texture() {
+        let surface = self.surface.as_ref().ok_or_else(|| failed("no surface"))?;
+        match surface.get_current_texture() {
             Got::Success(t) | Got::Suboptimal(t) => Ok(t),
             Got::Outdated | Got::Lost => {
-                self.surface.configure(&self.device, &self.config);
-                match self.surface.get_current_texture() {
+                surface.configure(&self.device, &self.config);
+                match surface.get_current_texture() {
                     Got::Success(t) | Got::Suboptimal(t) => Ok(t),
                     other => Err(failed(format!("{other:?}"))),
                 }
@@ -293,6 +358,11 @@ impl Map {
         let x = self.view.0 / 2.0 - self.center.0 * self.zoom;
         let y = self.view.1 / 2.0 - self.center.1 * self.zoom;
         [x, y, x + size.0 * self.zoom, y + size.1 * self.zoom]
+    }
+
+    /// A length in the masks' units, in pixels of the view.
+    pub fn length_to_view(&self, units: f32) -> f32 {
+        units * self.source.0 * self.zoom
     }
 
     pub fn length_to_source(&self, pixels: f32) -> f32 {

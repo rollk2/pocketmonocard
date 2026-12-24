@@ -148,9 +148,26 @@ fn a_panic_under_the_lock_lets_the_frame_go_and_the_engine_on() {
 }
 
 #[test]
-fn the_develops_panels_are_monocards_less_the_look_the_film_and_the_finish() {
+fn the_develops_panels_are_monocards_less_the_look_the_film_and_the_print() {
     let names: Vec<String> = panels::panels().into_iter().map(|p| p.name).collect();
     assert_eq!(names, panels::DEVELOP);
+}
+
+#[test]
+fn the_finish_panel_sets_the_vignette_after_detail() {
+    let at = |n: &str| panels::DEVELOP.iter().position(|p| *p == n).unwrap();
+    assert_eq!(at("mono-finish"), at("mono-detail") + 1);
+    let rows = panels::rows("mono-finish", &MonoEdit::default());
+    let amount = rows.iter().find(|r| r.id == "vignette.amount").unwrap();
+    assert_eq!(amount.kind, "slider");
+    let set = panels::applied(
+        &MonoEdit::default(),
+        "vignette.amount",
+        &Value::Number { value: -40.0 },
+    )
+    .unwrap();
+    assert_eq!(set.vignette.amount, -40.0);
+    assert!(rows.iter().any(|r| r.id == "solarize.kind"));
 }
 
 #[test]
@@ -840,4 +857,129 @@ fn the_reduced_develops_view_places_the_masks_as_the_full_ones() {
         drop(engine);
         greycard_core::testing::remove_dir_retry(&dir);
     }
+}
+
+/// The expand canvas is the edit's: a develop control, a look put on and
+/// taken off, and a strength moved leave it as it was (§5036).
+#[test]
+fn the_expand_canvas_stays_in_the_edit_through_other_moves() {
+    let square = mono_core::edit::Expand {
+        ratio: 1.0,
+        level: 0.2,
+        ..Default::default()
+    };
+    let edit = MonoEdit {
+        expand: square,
+        ..Default::default()
+    };
+    let exposed = panels::applied(&edit, "basic.exposure", &Value::Number { value: 1.0 }).unwrap();
+    assert_eq!(exposed.expand, square);
+    let vignetted =
+        panels::applied(&exposed, "vignette.amount", &Value::Number { value: -30.0 }).unwrap();
+    assert_eq!(vignetted.expand, square);
+    let known = looks::builtin();
+    let look = known[0].name.clone();
+    let on = Controls {
+        look: Some(look.clone()),
+        ..Controls::of(&vignetted, &known)
+    }
+    .applied(&vignetted, &known);
+    assert_eq!(on.look.name, look);
+    assert_eq!(on.expand, square);
+    let half = Controls {
+        look_strength: 0.5,
+        ..Controls::of(&on, &known)
+    }
+    .applied(&on, &known);
+    assert_eq!(half.expand, square);
+    let off = Controls {
+        look: None,
+        ..Controls::of(&half, &known)
+    }
+    .applied(&half, &known);
+    assert_eq!(off.expand, square);
+}
+
+/// Fitted, the GPU view leaves room for the canvas round the frame and
+/// centres the two; the canvas the app paints is the frame's place grown
+/// by the sides at the view's zoom (§5035, §5036).
+#[test]
+fn the_fitted_view_holds_the_frame_and_its_canvas() {
+    let g = greycard_edit::geometry::Geometry::default();
+    let view = (1000.0, 1000.0);
+    let base = (400.0, 600.0);
+    let left = mono_core::edit::Expand {
+        left: 0.5,
+        ..Default::default()
+    };
+    let (map, fit, size) = view::Map::of(base, &g, None, view, 1.0, None, &left);
+    assert_eq!(size, base);
+    // 300 pixels on the left of a 400 by 600 frame: 700 by 600, which a
+    // view of 1000 takes at 1:1; on a view of 500, at 5/7.
+    assert_eq!(fit, 1.0);
+    let (_, small, _) = view::Map::of(base, &g, None, (500.0, 500.0), 1.0, None, &left);
+    assert!((small - 5.0 / 7.0).abs() < 1e-6, "{small}");
+    let [l, t, r, b] = map.frame_on_view(size);
+    let pad = 300.0 * fit;
+    // The canvas's left edge and the frame's right one equally far from
+    // the view's sides: the two centred together.
+    let outer_left = l - pad;
+    assert!((outer_left - (view.0 - r)).abs() < 1e-3, "{outer_left} {r}");
+    assert!((t - (view.1 - b)).abs() < 1e-3, "{t} {b}");
+    assert!(outer_left >= -1e-3 && r <= view.0 + 1e-3);
+    // No canvas: the frame alone, centred.
+    let (bare, ..) = view::Map::of(base, &g, None, view, 1.0, None, &Default::default());
+    let [l, _, r, _] = bare.frame_on_view(size);
+    assert!((l - (view.0 - r)).abs() < 1e-3);
+}
+
+/// A Heal patch on a real raw (§5037): the full develop chooses its
+/// source, the sidecar keeps it in the state without a step, and the kept
+/// develop serves the edit with it, so nothing is developed again.
+#[test]
+#[ignore]
+fn a_heal_patch_takes_its_source_and_the_develop_stays_kept() {
+    let Some(raw) = std::env::var_os("MONOCARD_DNG") else {
+        return;
+    };
+    let raw = raw.to_string_lossy().into_owned();
+    let dir = scratch("heal");
+    let sub = |n: &str| dir.join(n).to_string_lossy().into_owned();
+    let engine = Engine::new(Dirs {
+        config: sub("config"),
+        cache: sub("cache"),
+        data: sub("data"),
+        edits: sub("edits"),
+    })
+    .unwrap();
+    engine.open(raw, "key".into(), "raw.dng".into()).unwrap();
+    engine
+        .with(|s| {
+            let patch = retouch::patch(s.edit(), "Heal", vec![[0.4, 0.3]], 0.01).unwrap();
+            let edit = retouch::added(s.edit(), patch);
+            s.record(edit)?;
+            let steps = s.sidecar.position();
+            let edit = s.edit().clone();
+            assert!(edit.retouch.patches[0].source.is_none());
+            s.developed(&edit)?;
+            // The source taken, in place: no step more.
+            assert_eq!(s.sidecar.position(), steps);
+            let now = s.edit().clone();
+            assert!(now.retouch.patches[0].source.is_some(), "no source taken");
+            assert!(
+                s.kept_for(&now),
+                "the develop is not kept for the edit with its source"
+            );
+            // Undone, the patch goes with its source; redone, it comes back with it.
+            assert!(s.sidecar.undo());
+            assert!(s.edit().retouch.patches.is_empty());
+            assert!(s.sidecar.redo());
+            assert_eq!(
+                s.edit().retouch.patches[0].source,
+                now.retouch.patches[0].source
+            );
+            Ok(())
+        })
+        .unwrap();
+    remove_dir_retry(&dir);
 }

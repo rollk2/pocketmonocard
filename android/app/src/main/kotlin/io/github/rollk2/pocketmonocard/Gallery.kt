@@ -115,6 +115,9 @@ object Raws {
 
     /** A raw's thumbnail: from memory, else from the app's cache on
      *  disk, else made from the raw and kept on disk for the next start. */
+    /** A thumbnail already in memory, at once. */
+    fun cached(uri: Uri): Bitmap? = thumbs.get(uri)
+
     suspend fun thumb(app: Application, uri: Uri): Bitmap? {
         thumbs.get(uri)?.let { return it }
         return reading.withPermit {
@@ -142,12 +145,17 @@ fun GalleryGrid(
     entries: List<Entry>,
     edited: Set<String>,
     app: Application,
+    scroll: androidx.compose.foundation.lazy.grid.LazyGridState,
     onOpen: (Entry) -> Unit,
     onDelete: (Entry) -> Unit,
 ) {
-    LazyVerticalGrid(GridCells.Adaptive(112.dp), Modifier.fillMaxSize()) {
+    LazyVerticalGrid(GridCells.Adaptive(112.dp), Modifier.fillMaxSize(), state = scroll) {
         items(entries, key = { it.uri.toString() }) { entry ->
-            val bitmap by produceState<Bitmap?>(null, entry.uri) { value = Raws.thumb(app, entry.uri) }
+            // From memory in the first frame, so a tile shown again never
+            // flashes empty (§5036).
+            val bitmap by produceState(Raws.cached(entry.uri), entry.uri) {
+                if (value == null) value = Raws.thumb(app, entry.uri)
+            }
             Box(
                 Modifier
                     .padding(2.dp)

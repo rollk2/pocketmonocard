@@ -68,15 +68,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import io.github.rollk2.pocketmonocard.engine.PatchInfo
 import io.github.rollk2.pocketmonocard.engine.RowInfo
 import io.github.rollk2.pocketmonocard.engine.Value
 import io.github.rollk2.pocketmonocard.engine.ViewPoint
@@ -90,11 +95,25 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        debugOpen(intent)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 Editor(model)
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        debugOpen(intent)
+    }
+
+    /** The debug build only: timings on, and a raw opened from an `open`
+     *  extra, for measuring on the phone by adb (§5036). */
+    private fun debugOpen(intent: android.content.Intent?) {
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) return
+        Timing.on = true
+        intent?.getStringExtra("open")?.let { model.openPicked(android.net.Uri.parse(it)) }
     }
 }
 
@@ -104,6 +123,9 @@ private val RAW_TYPES = arrayOf("image/x-adobe-dng", "image/dng", "image/x-dng",
 @Composable
 fun Editor(model: EditorModel) {
     val state by model.state.collectAsState()
+    // The gallery's place, kept while a raw is open: Back comes to where
+    // it was (§5036).
+    val galleryScroll = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     val app = LocalContext.current.applicationContext as android.app.Application
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(model::openPicked)
@@ -202,7 +224,7 @@ fun Editor(model: EditorModel) {
             }
             when {
                 state.entries.isNotEmpty() ->
-                    GalleryGrid(state.entries, state.edited, app, onOpen = model::openEntry, onDelete = model::askTrash)
+                    GalleryGrid(state.entries, state.edited, app, galleryScroll, onOpen = model::openEntry, onDelete = model::askTrash)
                 state.galleryLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
@@ -252,13 +274,14 @@ fun Editor(model: EditorModel) {
                     brush = state.maskIndex?.takeIf {
                         state.masksTab && state.masks.getOrNull(it)?.kind == "Brush"
                     }?.let { it to state.brushSize },
+                    heal = state.healSize.takeIf { state.healTab },
+                    patches = state.patches.takeIf { state.healTab && !state.zoomed }.orEmpty(),
                 )
                 state.picture != null -> Box(Modifier.fillMaxSize().background(Color.Black)) {
                     ZoomablePicture(state.picture!!, onLoupe = model::loupeAt)
                 }
                 state.busy == null -> Button(onClick = { pick.launch(RAW_TYPES) }) { Text("Open a DNG") }
             }
-            if (state.current != null && !state.loupeOn) Arrows(state, model)
             if (state.picture != null) {
                 TextButton(
                     onClick = { if (state.loupeOn) model.fit() else model.loupeAt(0.5f, 0.5f) },
@@ -322,11 +345,13 @@ private fun ZoomablePicture(bitmap: android.graphics.Bitmap, onLoupe: (Float, Fl
 @Composable
 private fun Tools(state: EditorState, model: EditorModel) {
     var tab by remember { mutableIntStateOf(0) }
-    val tabs = tabsOf(state) + ("MASKS" to emptyList())
+    val tabs = tabsOf(state) + ("MASKS" to emptyList()) + ("HEAL" to emptyList())
     if (tabs.size < 2) return
     val (title, rows) = tabs[tab.coerceIn(0, tabs.size - 1)]
     val onMasks = title == "MASKS"
+    val onHeal = title == "HEAL"
     LaunchedEffect(onMasks) { model.masksTab(onMasks) }
+    LaunchedEffect(onHeal) { model.healTab(onHeal) }
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         SecondaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
             tabs.forEachIndexed { i, (title, _) ->
@@ -342,7 +367,11 @@ private fun Tools(state: EditorState, model: EditorModel) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 4.dp),
         ) {
-            if (onMasks) MasksPanel(state, model) else rows.forEach { row -> Control(row, model.global) }
+            when {
+                onMasks -> MasksPanel(state, model)
+                onHeal -> HealPanel(state, model)
+                else -> rows.forEach { row -> Control(row, model.global) }
+            }
         }
         Text(
             buildString {
@@ -401,16 +430,10 @@ private fun Control(row: RowInfo, target: Target) {
                     color = if (row.enabled) Color.LightGray else Color.DarkGray,
                     style = MaterialTheme.typography.bodySmall,
                 )
-                // A tap on the number puts the control back at its default.
-                Text(
-                    shown(row, v),
-                    Modifier.clickable(enabled = row.enabled && v != row.default) {
-                        v = row.default
-                        target.set(row.id, Value.Number(row.default))
-                    },
-                    color = Color.LightGray,
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                SliderNumber(row, v) { x ->
+                    v = x
+                    target.set(row.id, Value.Number(x))
+                }
             }
             Slider(
                 value = v,
@@ -450,7 +473,85 @@ private fun Control(row: RowInfo, target: Target) {
 }
 
 /** `v` on the control's own steps. */
-private fun snap(row: RowInfo, v: Float): Float {
+/** The number beside a slider (§5036): a tap types a value in the unit
+ *  shown, Done sets it as one step and anything else lets it go; a double
+ *  tap puts the control back at its default. */
+@Composable
+private fun SliderNumber(row: RowInfo, v: Float, onSet: (Float) -> Unit) {
+    var typing by remember(row.id) { mutableStateOf(false) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    if (!typing) {
+        Text(
+            shown(row, v),
+            Modifier.pointerInput(row.id, row.enabled, row.default, v) {
+                if (!row.enabled) return@pointerInput
+                detectTapGestures(
+                    onTap = { typing = true },
+                    onDoubleTap = {
+                        if (v != row.default) {
+                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                            onSet(row.default)
+                        }
+                    },
+                )
+            }.padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
+            color = Color.LightGray,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        return
+    }
+    val start = "%.${row.places}f".format(java.util.Locale.ROOT, v * row.scale)
+    var field by remember {
+        mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(start, androidx.compose.ui.text.TextRange(0, start.length)))
+    }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
+    BackHandler { typing = false }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.foundation.text.BasicTextField(
+            value = field,
+            onValueChange = { field = it },
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                color = Color.White,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            ),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
+                imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+            ),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = {
+                typed(row, field.text)?.let(onSet)
+                typing = false
+            }),
+            modifier = Modifier
+                .width(80.dp)
+                .background(Color(0xFF333333))
+                .padding(horizontal = 6.dp, vertical = 4.dp)
+                .focusRequester(focus)
+                .onFocusChanged {
+                    if (focused && !it.isFocused) typing = false
+                    focused = it.isFocused
+                },
+        )
+        if (row.unit.isNotBlank()) {
+            Text(row.unit.trim(), Modifier.padding(start = 4.dp), color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+}
+
+/** A value typed in `row`'s shown unit as the control takes it: over its
+ *  scale, held to its range, on its step; none for no number. */
+internal fun typed(row: RowInfo, text: String): Float? {
+    val shown = text.trim().replace(',', '.').replace('−', '-').toFloatOrNull() ?: return null
+    if (!shown.isFinite()) return null
+    val scale = if (row.scale == 0f) 1f else row.scale
+    return snap(row, (shown / scale).coerceIn(row.min, row.max))
+}
+
+internal fun snap(row: RowInfo, v: Float): Float {
     if (row.step <= 0f) return v
     val steps = Math.round((v - row.min) / row.step)
     return (row.min + steps * row.step).coerceIn(row.min, row.max)
@@ -601,7 +702,11 @@ private fun ViewGestures(
     model: EditorModel,
     handles: Pair<Int, List<ViewPoint>>? = null,
     brush: Pair<Int, Float>? = null,
+    heal: Float? = null,
+    patches: List<PatchInfo> = emptyList(),
 ) {
+    // The stroke of a patch under the finger, drawn as it goes (§5037).
+    var healing by remember { mutableStateOf<List<Offset>>(emptyList()) }
     var cursor by remember { mutableStateOf<Offset?>(null) }
     var box by remember { mutableStateOf(IntSize.Zero) }
     // Read by the pinch's detector, which is not made again as it changes.
@@ -630,23 +735,11 @@ private fun ViewGestures(
                 })
             }
             .pointerInput(Unit) {
-                // Fitted, a sideways swipe goes to the next or previous
-                // raw (§5014); zoomed, a drag moves the picture.
-                var swiped = 0f
-                var last = 0L
+                // Zoomed, a drag moves the picture; fitted, only a pinch
+                // does anything. Photos change through the gallery alone
+                // (§5036).
                 detectTransformGestures { centroid, pan, zoom, _ ->
-                    if (!zoomedNow.value && zoom == 1f) {
-                        val now = System.currentTimeMillis()
-                        if (now - last > 400) swiped = 0f
-                        last = now
-                        swiped += pan.x
-                        if (kotlin.math.abs(swiped) > 220f) {
-                            model.step(if (swiped < 0) 1 else -1)
-                            swiped = 0f
-                            last = now + 600
-                        }
-                        return@detectTransformGestures
-                    }
+                    if (!zoomedNow.value && zoom == 1f) return@detectTransformGestures
                     val focus = (centroid.x - box.width / 2f) to (centroid.y - box.height / 2f)
                     model.viewGesture(zoom, focus, pan.x to pan.y)
                 }
@@ -679,6 +772,41 @@ private fun ViewGestures(
                         // Ended however the gesture ends, as a handle's drag.
                         cursor = null
                         if (painting) model.endStroke()
+                    }
+                }
+            }
+            // A patch (§5037): one finger still makes a spot where it
+            // lifts, one that moves brushes a stroke; a second finger
+            // before it moves leaves the gesture to the pinch. The lift
+            // is consumed, so a tap here is no loupe's double tap.
+            .pointerInput(heal != null) {
+                if (heal == null) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var line = listOf(down.position)
+                    var moved = false
+                    var lifted = false
+                    try { while (true) {
+                        val event = awaitPointerEvent()
+                        if (!moved && event.changes.size > 1) return@awaitEachGesture
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) {
+                            change.consume()
+                            lifted = true
+                            break
+                        }
+                        val d = change.position - down.position
+                        if (!moved && d.x * d.x + d.y * d.y < viewConfiguration.touchSlop * viewConfiguration.touchSlop) continue
+                        moved = true
+                        change.consume()
+                        // A point every few pixels: the line, not every event.
+                        val last = line.last()
+                        val step = change.position - last
+                        if (step.x * step.x + step.y * step.y > 36f) line = line + change.position
+                        healing = line
+                    } } finally {
+                        healing = emptyList()
+                        if (lifted || moved) model.addPatch(line.map { it.x to it.y })
                     }
                 }
             }
@@ -718,6 +846,43 @@ private fun ViewGestures(
                 }
             },
     ) {
+        if (heal != null && (patches.isNotEmpty() || healing.isNotEmpty())) {
+            Canvas(Modifier.fillMaxSize()) {
+                // A spot is its circle; a stroke its outline, the two
+                // sides and the round ends, so the picture under it shows.
+                fun line(points: List<Offset>, radius: Float, color: Color, width: Float) {
+                    if (points.size == 1) {
+                        drawCircle(color, radius = radius, center = points[0], style = Stroke(width = width))
+                        return
+                    }
+                    val path = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(points[0].x, points[0].y)
+                        points.drop(1).forEach { lineTo(it.x, it.y) }
+                    }
+                    val round = Stroke(
+                        width = 2f * radius,
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                        join = androidx.compose.ui.graphics.StrokeJoin.Round,
+                    )
+                    drawIntoCanvas { canvas ->
+                        canvas.saveLayer(androidx.compose.ui.geometry.Rect(Offset.Zero, this@Canvas.size), androidx.compose.ui.graphics.Paint())
+                        drawPath(path, color, style = round.let { Stroke(it.width + 2f * width, cap = it.cap, join = it.join) })
+                        drawPath(path, Color.Black, style = round, blendMode = androidx.compose.ui.graphics.BlendMode.Clear)
+                        canvas.restore()
+                    }
+                }
+                patches.forEach { p ->
+                    val at = p.points.map { Offset(it.x, it.y) }
+                    val from = p.source.map { Offset(it.x, it.y) }
+                    if (from.isNotEmpty()) {
+                        drawLine(Color.White.copy(alpha = 0.6f), from[0], at[0], strokeWidth = 2f)
+                        line(from, p.radius, Color.White.copy(alpha = 0.5f), 2f)
+                    }
+                    line(at, p.radius, Color.White, 3f)
+                }
+                if (healing.isNotEmpty()) line(healing, heal / 2f, Color.White.copy(alpha = 0.7f), 3f)
+            }
+        }
         cursor?.let { c ->
             val size = brush?.second ?: 0f
             Canvas(Modifier.fillMaxSize()) {
@@ -765,10 +930,58 @@ private fun MasksPanel(state: EditorState, model: EditorModel) {
         )
         return
     }
-    TextButton(onClick = { model.deleteMask(index) }) { Text("Delete mask", color = Color(0xFFE57373)) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = { model.deleteMask(index) }) { Text("Delete mask", color = Color(0xFFE57373)) }
+        Spacer(Modifier.weight(1f))
+        // The hatching off, the effect judged alone; the mask stays chosen.
+        Text("Show mask", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+        Switch(
+            checked = state.maskHatched,
+            onCheckedChange = model::hatchMask,
+            modifier = Modifier.padding(start = 8.dp),
+        )
+    }
     if (state.masks.getOrNull(index)?.kind == "Brush") BrushControls(state, model)
     val target = remember(index) { model.maskTarget(index) }
     state.maskRows.forEach { row -> Control(row, target) }
+}
+
+/** The HEAL tab (§5037): Heal or Clone, the brush's size, and the
+ *  patches made; a tap on the picture heals a spot, a stroke a line. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HealPanel(state: EditorState, model: EditorModel) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("Heal", "Clone").forEach { m ->
+            FilterChip(selected = state.healMethod == m, onClick = { model.healMethod(m) }, label = { Text(m) })
+        }
+    }
+    Text(
+        if (state.healMethod == "Heal") "Tap a spot or brush over it: texture from nearby, its light kept."
+        else "Tap a spot or brush over it: copied as it is from nearby.",
+        Modifier.padding(vertical = 4.dp),
+        color = Color.Gray,
+        style = MaterialTheme.typography.bodySmall,
+    )
+    var size by remember { mutableFloatStateOf(state.healSize) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Size", Modifier.weight(1f), color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+        Text("${size.toInt()} px", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+    }
+    Slider(value = size, onValueChange = { size = it }, onValueChangeFinished = { model.healSize(size) }, valueRange = 16f..300f)
+    if (state.patches.isNotEmpty()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "${state.patches.size} patch${if (state.patches.size > 1) "es" else ""}. Undo takes the last off.",
+                Modifier.weight(1f),
+                color = Color.Gray,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            TextButton(onClick = { model.deletePatch(state.patches.last().index.toInt()) }) {
+                Text("Remove last", color = Color(0xFFE57373))
+            }
+        }
+    }
 }
 
 /** The message under the picture or over the gallery, with Undo after a
@@ -779,22 +992,6 @@ private fun Note(state: EditorState, model: EditorModel) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, Modifier.weight(1f), color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
         if (state.undoable != null) TextButton(onClick = model::untrash) { Text("Undo") }
-    }
-}
-
-/** The previous and next raws of the gallery, at the picture's sides. */
-@Composable
-private fun Arrows(state: EditorState, model: EditorModel) {
-    val at = state.entries.indexOfFirst { it.uri == state.current?.uri }
-    if (at < 0) return
-    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = { model.step(-1) }, enabled = at > 0 && state.busy == null) {
-            Text("‹", style = MaterialTheme.typography.headlineMedium)
-        }
-        Spacer(Modifier.weight(1f))
-        TextButton(onClick = { model.step(1) }, enabled = at < state.entries.size - 1 && state.busy == null) {
-            Text("›", style = MaterialTheme.typography.headlineMedium)
-        }
     }
 }
 

@@ -34,6 +34,7 @@ pub mod gallery;
 pub mod loupe;
 pub mod masks;
 pub mod panels;
+pub mod retouch;
 pub mod view;
 
 pub use controls::Controls;
@@ -192,9 +193,15 @@ impl Session {
         if self.developed.as_ref().is_none_or(|(s, _)| *s != steps) {
             self.developed = None;
             let mut kept = self.kept.lock().unwrap_or_else(|p| p.into_inner());
-            let made = develop_kept(&self.input, edit, &mut kept)?;
+            let (made, sources) =
+                develop_held(&self.input, edit, &mut kept, &NoHold).map_err(EngineError::Failed)?;
             drop(kept);
-            self.developed = Some((steps, made));
+            // The sources the develop chose kept in the edit, and the
+            // develop kept under the edit with them, which it is (§5037).
+            self.take_sources(&sources)?;
+            let mut with = edit.clone();
+            with.retouch.take_sources(&sources);
+            self.developed = Some((stages(&with, &purpose, &self.facts, None), made));
         }
         Ok(&self.developed.as_ref().expect("developed").1)
     }
@@ -473,6 +480,16 @@ impl Session {
         })
     }
 
+    /// The sources a develop chose for repair patches put in every state
+    /// that has the patch, never as a step (as the desktop's
+    /// `take_sources`, §724), and the sidecar saved.
+    fn take_sources(&mut self, sources: &[greycard_edit::retouch::Patch]) -> Result<()> {
+        if !sources.is_empty() && self.sidecar.take_sources(sources) {
+            self.save()?;
+        }
+        Ok(())
+    }
+
     /// Record `edit` as a step, under the words for what moved.
     fn record(&mut self, edit: Edit) -> Result<()> {
         let before = self.mono();
@@ -505,7 +522,9 @@ impl Session {
 /// it but resuming from what `kept` holds of earlier walks of the same
 /// input, and keeping this one's points there.
 fn develop_kept(input: &Input, edit: &Edit, kept: &mut Kept) -> Result<FinishInput> {
-    develop_held(input, edit, kept, &NoHold).map_err(EngineError::Failed)
+    develop_held(input, edit, kept, &NoHold)
+        .map(|(made, _)| made)
+        .map_err(EngineError::Failed)
 }
 
 /// [`develop_kept`] under `hold`, which may stop the walk before a stage.
@@ -514,7 +533,7 @@ pub(crate) fn develop_held(
     edit: &Edit,
     kept: &mut Kept,
     hold: &dyn greycard_engine::walk::Hold,
-) -> std::result::Result<FinishInput, String> {
+) -> std::result::Result<(FinishInput, Vec<greycard_edit::retouch::Patch>), String> {
     let facts = input.facts(0);
     let purpose = Purpose::Export(Box::default());
     let steps = stages(edit, &purpose, &facts, None);
@@ -528,10 +547,11 @@ pub(crate) fn develop_held(
         hold,
     )
     .map_err(|e| format!("{e:?}"))?;
-    Ok(FinishInput {
+    let made = FinishInput {
         camera: facts.camera(),
         ..walked.finish_input()
-    })
+    };
+    Ok((made, walked.sources))
 }
 
 /// Eight-bit RGB as RGBA, alpha 255.
@@ -667,10 +687,23 @@ impl Engine {
     /// until [`Self::detach_view`]; `width` by `height` pixels. What it
     /// found, for the app to say.
     pub fn attach_view(&self, window: u64, width: u32, height: u32) -> Result<String> {
-        // Safety: the app keeps the window's reference until the detach.
+        let mut gpu = self.gpu.lock().unwrap_or_else(|p| p.into_inner());
+        // The device kept from the window before, where there was one
+        // (§5036); a new one only where that fails.
+        if let Some(g) = gpu.as_mut() {
+            // Safety: the app keeps the window's reference until the detach.
+            let again = unsafe {
+                g.view
+                    .reattach(window as *mut std::ffi::c_void, width, height)
+            };
+            if again.is_ok() {
+                return Ok(g.view.adapter.clone());
+            }
+        }
+        // Safety: as above.
         let view = unsafe { view::View::on(window as *mut std::ffi::c_void, width, height) }?;
         let adapter = view.adapter.clone();
-        *self.gpu.lock().unwrap_or_else(|p| p.into_inner()) = Some(view::Gpu::new(view));
+        *gpu = Some(view::Gpu::new(view));
         Ok(adapter)
     }
 
@@ -682,7 +715,9 @@ impl Engine {
 
     /// The view's surface let go, before the app gives its window back.
     pub fn detach_view(&self) {
-        *self.gpu.lock().unwrap_or_else(|p| p.into_inner()) = None;
+        if let Some(g) = self.gpu.lock().unwrap_or_else(|p| p.into_inner()).as_mut() {
+            g.view.detach();
+        }
     }
 
     /// A pinch and a drag on the GPU view (§5012): the zoom times `scale`
@@ -760,14 +795,15 @@ impl Engine {
         let Some(done) = self.background.wait(generation, &steps) else {
             return Ok(None);
         };
-        let made = done.made.map_err(EngineError::Failed)?;
+        let (made, sources) = done.made.map_err(EngineError::Failed)?;
         self.with(|s| {
             // The develop serves the edit now where its steps are the
             // edit's, whichever generation asked for it.
             if s.steps_now() != done.steps {
                 return Ok(None);
             }
-            s.developed = Some((done.steps, made));
+            s.take_sources(&sources)?;
+            s.developed = Some((s.steps_now(), made));
             let edit = s.edit().clone();
             self.gpu_or(s, &edit, Session::picture_of).map(Some)
         })
@@ -869,6 +905,61 @@ impl Engine {
             s.generation = self.background.supersede(Some(s.steps_now()));
             s.show_mask = Some(index as usize);
             Ok(index)
+        })
+    }
+
+    /// A Heal or Clone patch (§5037) along `points`, pixels of the GPU
+    /// view (one for a spot), `radius` view pixels wide, recorded as a
+    /// step: its source the develop's to choose.
+    pub fn add_patch(
+        &self,
+        method: String,
+        points: Vec<ViewPoint>,
+        radius: f32,
+    ) -> Result<Picture> {
+        self.with(|s| {
+            let map = self.view_map()?;
+            let at = points
+                .iter()
+                .map(|p| {
+                    let (u, v) = map.to_source(p.x, p.y);
+                    [u, v]
+                })
+                .collect();
+            let patch = retouch::patch(s.edit(), &method, at, map.length_to_source(radius))
+                .ok_or_else(|| EngineError::Failed(format!("no {method} patch there")))?;
+            let edit = retouch::added(s.edit(), patch.clone());
+            let label = retouch::words(&patch, &edit);
+            if s.sidecar.record_as(edit, Some(label)) {
+                s.save()?;
+            }
+            s.generation = self.background.supersede(Some(s.steps_now()));
+            self.quick_on(s)
+        })
+    }
+
+    /// Patch `index` taken out, recorded as a step.
+    pub fn delete_patch(&self, index: u32) -> Result<Picture> {
+        self.with(|s| {
+            let edit = retouch::removed(s.edit(), index as usize)
+                .ok_or_else(|| EngineError::Failed(format!("no patch {index}")))?;
+            if s.sidecar.record_as(edit, Some("Patch removed".into())) {
+                s.save()?;
+            }
+            s.generation = self.background.supersede(Some(s.steps_now()));
+            self.quick_on(s)
+        })
+    }
+
+    /// The edit's Heal and Clone patches on the GPU view; none before a
+    /// draw on it.
+    pub fn patches(&self) -> Result<Vec<retouch::PatchInfo>> {
+        self.with(|s| {
+            let gpu = self.gpu.lock().unwrap_or_else(|p| p.into_inner());
+            Ok(gpu
+                .as_ref()
+                .and_then(|g| g.map())
+                .map_or(Vec::new(), |m| retouch::infos(s.edit(), m)))
         })
     }
 
@@ -1238,7 +1329,7 @@ impl Engine {
             return None;
         }
         let mut gpu = self.gpu.lock().unwrap_or_else(|p| p.into_inner());
-        let g = gpu.as_mut()?;
+        let g = gpu.as_mut().filter(|g| g.view.attached())?;
         // The full develop where it serves the edit, else the reduced
         // one, made where it is not kept (§5013).
         let exact = s.kept_for(edit);
