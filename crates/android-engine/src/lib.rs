@@ -153,11 +153,11 @@ fn failed(e: impl std::fmt::Debug) -> EngineError {
 
 /// The open frame.
 struct Session {
-    /// The raw, which the reduced develop reads again; the app keeps
-    /// it readable while the frame is open.
-    path: PathBuf,
     /// The source's name, for the export's metadata.
     name: String,
+    /// The first picture not yet made: its reduced develop leaves the
+    /// denoise out (§5047).
+    first: bool,
     frame: Arc<RawFrame>,
     metadata: RawMetadata,
     facts: Facts,
@@ -436,7 +436,18 @@ impl Session {
 
     /// The steps of `edit`'s reduced develop.
     fn reduced_steps(&self, edit: &Edit) -> Steps {
-        stages(edit, &Purpose::Reduced, &self.facts, None)
+        self.reduced_as(|| stages(edit, &Purpose::Reduced, &self.facts, None))
+    }
+
+    /// `f` as the reduced develop is walked now: with the profiled
+    /// denoise once the first picture is out (§5047), so a move shows
+    /// it; without it for the first, which comes sooner.
+    fn reduced_as<T>(&self, f: impl FnOnce() -> T) -> T {
+        if self.first {
+            f()
+        } else {
+            greycard_engine::mono::reduced_denoised(f)
+        }
     }
 
     /// The reduced develop `edit` finishes from: the kept one where its
@@ -445,8 +456,12 @@ impl Session {
         let steps = self.reduced_steps(edit);
         if self.reduced.as_ref().is_none_or(|(s, _)| *s != steps) {
             self.reduced = None;
-            let developed =
-                greycard_engine::reduced::develop(&self.path, edit, 0, None).map_err(failed)?;
+            // From the frame held open, not the file read again: the
+            // decode was 0.6 to 0.8 s of each reduced develop (§5047).
+            let input = self.input.clone();
+            let developed = self
+                .reduced_as(|| greycard_engine::reduced::develop_input(input, edit, 0, None))
+                .map_err(failed)?;
             if developed.mono.is_none() {
                 return Err(EngineError::NotMono);
             }
@@ -703,8 +718,8 @@ impl Engine {
         };
         let frame = Arc::new(frame);
         let session = Session {
-            path,
             name,
+            first: true,
             facts: Input::Raw(frame.clone()).facts(0),
             input: Input::Raw(frame.clone()),
             kept: Arc::new(Mutex::new(Kept::new())),
@@ -738,7 +753,11 @@ impl Engine {
     /// where a full one is wanted, which [`Self::picture`] then makes.
     /// What the app shows first at an open and back from the loupe.
     pub fn quick_picture(&self) -> Result<Picture> {
-        self.with(|s| self.quick_on(s))
+        self.with(|s| {
+            let p = self.quick_on(s);
+            s.first = false;
+            p
+        })
     }
 
     /// The app's GPU view on `window`, an `ANativeWindow` the app took

@@ -247,6 +247,18 @@ pub fn develop(
     develop_as(path, edit, turn, lenses, &Purpose::Reduced)
 }
 
+/// [`develop`] over a frame opened already, `input` as [`open`] gives
+/// it: the file is not read again. Monocard Pocket's reduced develop
+/// (its §5047), which holds the frame while it is open.
+pub fn develop_input(
+    input: Input,
+    edit: &Edit,
+    turn: u8,
+    lenses: Option<&greycard_lens::Database>,
+) -> Result<Developed, Why> {
+    walk_input(input, 0.0, edit, turn, lenses, &Purpose::Reduced, None)
+}
+
 /// [`develop`], with the fills kept on disk read through `fills`.
 pub fn develop_reading(
     path: &Path,
@@ -350,6 +362,19 @@ fn walk_reduced(
     let started = Instant::now();
     let input = open(path).map_err(|e| Why::Failed(format!("{e:#}")))?;
     let decode = started.elapsed().as_secs_f64();
+    walk_input(input, decode, edit, turn, lenses, purpose, fills)
+}
+
+/// [`walk_reduced`] from `input`, `decode` the seconds its read took.
+fn walk_input(
+    input: Input,
+    decode: f64,
+    edit: &Edit,
+    turn: u8,
+    lenses: Option<&greycard_lens::Database>,
+    purpose: &Purpose,
+    fills: Option<&FillReader>,
+) -> Result<Developed, Why> {
     let facts = input.facts(turn);
     let mut steps = stages(edit, purpose, &facts, lenses);
     // Nothing is kept for a walk after this one: a kept point holds its

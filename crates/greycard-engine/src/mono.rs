@@ -284,7 +284,29 @@ pub(crate) fn stages(
             s.skipped.push(("the JPEG deblock", Skip::Reduced));
         }
         if denoise.mode != DenoiseMode::Off {
-            s.skipped.push(("the denoise", Skip::Reduced));
+            if REDUCED_DENOISE.with(std::cell::Cell::get) {
+                // On the binned plane, its noise binned with it (`run`'s
+                // Reduce): a move shows the denoise (Monocard Pocket's
+                // §5047).
+                op(
+                    &mut s,
+                    Op::Denoise(Denoise {
+                        keep_grain: 0.0,
+                        raw_threshold: None,
+                        deblock: 0.0,
+                        ..denoise
+                    }),
+                );
+                op(
+                    &mut s,
+                    Op::Grain {
+                        strength: None,
+                        keep: denoise.keep_grain,
+                    },
+                );
+            } else {
+                s.skipped.push(("the denoise", Skip::Reduced));
+            }
         }
     } else {
         if let Some(strength) = deblock {
@@ -1082,6 +1104,22 @@ fn baseline(frame: &RawFrame) -> f32 {
     }
 }
 
+thread_local! {
+    static REDUCED_DENOISE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// `f` with the reduced develop's steps, on this thread, carrying the
+/// profiled denoise on the binned plane rather than skipping it. Off by
+/// default; Monocard Pocket's moves of a develop control (its §5047).
+pub fn reduced_denoised<T>(f: impl FnOnce() -> T) -> T {
+    REDUCED_DENOISE.with(|c| {
+        let was = c.replace(true);
+        let out = f();
+        c.set(was);
+        out
+    })
+}
+
 /// `op` on the plane.
 pub(crate) fn run(op: &Op, m: &mut Mono, on: On<'_>) -> Result<Ran, String> {
     match op {
@@ -1095,6 +1133,13 @@ pub(crate) fn run(op: &Op, m: &mut Mono, on: On<'_>) -> Result<Ran, String> {
         Op::Reduce(bin) => {
             m.set(greycard_render::mono::reduced(&m.plane, *bin));
             m.clip = Arc::new(greycard_render::mono::reduced(&m.clip, *bin));
+            // A mean of bin² pixels of independent noise: its variance
+            // over bin².
+            let n = (*bin * *bin) as f32;
+            m.noise = NoiseModel {
+                a: m.noise.a.map(|v| v / n),
+                b: m.noise.b.map(|v| v / n),
+            };
         }
         Op::RawWavelet(threshold) => {
             let t = threshold.unwrap_or_else(|| {

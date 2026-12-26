@@ -1245,3 +1245,47 @@ fn a_film_makes_its_plane() {
     assert_eq!(ran, ["film"]);
     assert!(Arc::ptr_eq(&brighter.base, &first.base));
 }
+
+#[test]
+fn the_reduced_develop_carries_the_profiled_denoise_when_asked() {
+    let input = Input::Raw(Arc::new(small()));
+    let on = mono(|m| {
+        m.denoise.mode = DenoiseMode::Profiled;
+        m.denoise.strength = 80.0;
+    });
+    let names = |e: &Edit| {
+        let s = stages(e, &Purpose::Reduced, &input.facts(0), None);
+        let ops: Vec<&str> = s
+            .steps
+            .iter()
+            .filter_map(|st| match st {
+                Step::Op(Stage::Mono(op)) => Some(op.name()),
+                _ => None,
+            })
+            .collect();
+        (ops.join(", "), s.skipped)
+    };
+    // By default the reduced develop leaves it out, as before.
+    let (ops, skipped) = names(&on);
+    assert!(!ops.contains("denoise"), "{ops}");
+    assert!(skipped.contains(&("the denoise", Skip::Reduced)));
+    // Asked, it is there and the picture is the denoised one.
+    let (ops, skipped) = reduced_denoised(|| names(&on));
+    assert!(ops.contains("denoise"), "{ops}");
+    assert!(!skipped.contains(&("the denoise", Skip::Reduced)));
+    let plane = |denoised: bool| {
+        let walk = || walked(&input, &on, &Purpose::Reduced, &mut Kept::new());
+        let w = if denoised {
+            reduced_denoised(walk)
+        } else {
+            walk()
+        };
+        let Buf::Plane(m) = w.buf else { panic!() };
+        m.plane.data.clone()
+    };
+    let (bare, clean) = (plane(false), plane(true));
+    assert_ne!(bare, clean);
+    // Off, asking changes nothing.
+    let off = mono(|_| {});
+    assert_eq!(names(&off).0, reduced_denoised(|| names(&off)).0);
+}
