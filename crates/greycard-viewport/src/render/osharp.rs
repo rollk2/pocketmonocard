@@ -253,7 +253,14 @@ impl OutputSharpen {
             sample_count: 1,
             dimension: gpu::TextureDimension::D2,
             format: FORMAT,
-            usage: gpu::TextureUsages::RENDER_ATTACHMENT | gpu::TextureUsages::TEXTURE_BINDING,
+            usage: gpu::TextureUsages::RENDER_ATTACHMENT
+                | gpu::TextureUsages::TEXTURE_BINDING
+                // The tests read the targets back (`osharp_targets_probe`).
+                | if cfg!(test) {
+                    gpu::TextureUsages::COPY_SRC
+                } else {
+                    gpu::TextureUsages::empty()
+                },
             view_formats: &[],
         })
     }
@@ -316,6 +323,16 @@ impl OutputSharpen {
             .into_iter()
             .map(|(w, h, _)| (w, h))
             .collect()
+    }
+
+    /// The last used targets, for the tests to read back.
+    #[cfg(test)]
+    pub(super) fn last(&self) -> Option<(gpu::Texture, gpu::Texture)> {
+        self.targets
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .first()
+            .cloned()
     }
 
     #[cfg(test)]

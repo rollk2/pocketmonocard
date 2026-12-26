@@ -641,7 +641,11 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     // them: the masks' takes scale the picture's, their additions sum
     // on top, each into its term (the local's `tone.w`).
     var osharp_scale = 1.0;
-    var osharp_add = array<f32, 4>(0.0, 0.0, 0.0, 0.0);
+    // Lanes of a vector, not an array: Adreno's compiler loses a store
+    // into a function's array at an index known only at run time in a
+    // loop (Monocard Pocket's §5048), so every term is set through
+    // `osharp_lane` and read by it.
+    var osharp_add = vec4<f32>(0.0);
     for (var k = 0u; k < count; k = k + 1u) {
         let l = locals[k];
         let m = mask_at(l, uv, sample);
@@ -657,7 +661,7 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
             osharp_scale = osharp_scale * max(1.0 + osharp_share, 0.0);
         } else {
             let term = clamp(i32(l.tone.w + 0.5), 0, 3);
-            osharp_add[term] = osharp_add[term] + osharp_share;
+            osharp_add = osharp_add + osharp_share * osharp_lane(term);
         }
         if (l.white0.w > 0.5) {
             wm0 = wm0 + w * (l.white0.xyz - p.w0.xyz);
@@ -869,37 +873,41 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
             let reach = i32(p.osharp_taps.z + 0.5);
             let lo = pt.y - osharp_edge(centre, vec2<i32>(0, -1), reach);
             let hi = pt.y + osharp_edge(centre, vec2<i32>(0, 1), reach);
-            var blurred = array<f32, 4>(0.0, 0.0, 0.0, 0.0);
+            // Each layer's lane set by name: Adreno's compiler drops a
+            // store into `blurred[b]` in a loop (§5048 of Monocard
+            // Pocket).
+            var blurred = vec4<f32>(0.0);
             let blurs = i32(p.osharp_taps.y + 0.5);
-            for (var b = 0; b < blurs; b = b + 1) {
-                blurred[b] = osharp_down(pt, lo, hi, b);
-            }
+            if (blurs > 0) { blurred.x = osharp_down(pt, lo, hi, 0); }
+            if (blurs > 1) { blurred.y = osharp_down(pt, lo, hi, 1); }
+            if (blurs > 2) { blurred.z = osharp_down(pt, lo, hi, 2); }
+            if (blurs > 3) { blurred.w = osharp_down(pt, lo, hi, 3); }
             // Each term's amount, as `Plan::amounts_at` makes them: the
             // picture's scaled by the takes, each held at the top, and
             // with terms of the masks' own their sum held there too,
             // every term scaled alike.
             let terms = i32(p.osharp_taps.w + 0.5);
-            var amounts = array<f32, 4>(0.0, 0.0, 0.0, 0.0);
-            amounts[0] = clamp(p.osharp.x * osharp_scale + osharp_add[0], 0.0, OSHARP_AMOUNT_MAX);
-            var sum = amounts[0];
+            var amounts = vec4<f32>(0.0);
+            amounts.x = clamp(p.osharp.x * osharp_scale + osharp_add.x, 0.0, OSHARP_AMOUNT_MAX);
+            var sum = amounts.x;
             for (var t = 1; t < terms; t = t + 1) {
-                amounts[t] = clamp(osharp_add[t], 0.0, OSHARP_AMOUNT_MAX);
-                sum = sum + amounts[t];
+                let a = clamp(dot(osharp_add, osharp_lane(t)), 0.0, OSHARP_AMOUNT_MAX);
+                amounts = amounts + a * osharp_lane(t);
+                sum = sum + a;
             }
             if (terms > 1 && sum > OSHARP_AMOUNT_MAX) {
-                let held = OSHARP_AMOUNT_MAX / sum;
-                for (var t = 0; t < terms; t = t + 1) {
-                    amounts[t] = amounts[t] * held;
-                }
+                // Past the terms there is nothing to scale.
+                amounts = amounts * (OSHARP_AMOUNT_MAX / sum);
             }
             var amount = 0.0;
             var delta = 0.0;
             for (var t = 0; t < terms; t = t + 1) {
-                let a = amounts[t];
+                let a = dot(amounts, osharp_lane(t));
                 let reads = i32(p.osharp_reads[t] + 0.5);
                 if (a > 0.0 && p.osharp_reads[t] > -0.5) {
                     amount = amount + a;
-                    delta = delta + a * osharp_soft(l - blurred[reads], p.osharp_threshold[t]);
+                    let b = dot(blurred, osharp_lane(reads));
+                    delta = delta + a * osharp_soft(l - b, p.osharp_threshold[t]);
                 }
             }
             if (amount > 0.0) {
@@ -1936,6 +1944,13 @@ fn osharp_edge(c: vec2<i32>, dir: vec2<i32>, reach: i32) -> f32 {
 // `lo` and `hi`, the last texels the first pass drew as picture, edge
 // pixels standing in for what is past it, as `output_sharpen::blur`
 // clamps.
+// Lane `i` of a vector of four as a vector of one 1 and three 0s: a
+// lane set or read by a run-time index without indexing (§5048 of
+// Monocard Pocket).
+fn osharp_lane(i: i32) -> vec4<f32> {
+    return vec4<f32>(f32(i == 0), f32(i == 1), f32(i == 2), f32(i == 3));
+}
+
 fn osharp_down(pt: vec2<f32>, lo: f32, hi: f32, layer: i32) -> f32 {
     let n = i32(p.osharp_n[layer] + 0.5);
     let sigma = p.osharp_sigma[layer];

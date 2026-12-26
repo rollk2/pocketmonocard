@@ -8669,3 +8669,318 @@ fn an_image_change_sends_each_read_back_once() {
     assert!(!in_flight, "the tap sent again for the same change");
     assert!(renderer.scopes.main.in_flight.is_some());
 }
+
+/// A probe for the Adreno (Monocard Pocket's §5048), not a test: the
+/// output sharpen's luminance and its blur across read back on the
+/// flat picture of `a_flat_picture_keeps_its_edges_in_the_viewport`'s
+/// first failing case, a row through the middle printed, the picture
+/// and the canvas's mark beside what they should be.
+#[test]
+#[ignore = "a probe, printed for a device to compare"]
+fn osharp_targets_probe() {
+    let Some((device, queue)) = device("the output sharpen's targets") else {
+        return;
+    };
+    let mut renderer = Renderer::new(&device, &queue);
+    let (vw, vh, zoom) = (141u32, 97u32, 0.37f32);
+    let w = ((vw as f32 * 0.8 / zoom) as usize).max(4);
+    let h = ((vh as f32 * 0.8 / zoom) as usize).max(4);
+    let image = WorkingImage {
+        width: w,
+        height: h,
+        data: vec![0.18; w * h * 3],
+    };
+    renderer.upload(&Halves::from_image(&image, None));
+    let mut edit = greycard_edit::Edit::default();
+    edit.output_sharpen.amount = 2.0;
+    edit.output_sharpen.radius = 3.0;
+    edit.output_sharpen.threshold = 0.0;
+    let view = View {
+        zoom,
+        center: (w as f32 / 2.0, h as f32 / 2.0),
+        plane: (w as f32, h as f32),
+        frame_size: (w as f32, h as f32),
+        ..View::with_look(&edit)
+    };
+    let target = renderer.render(vw, vh, &view).0;
+    let shown = renderer.read_back(&target).expect("read back");
+    let (lum, across) = renderer.osharp.last().expect("the sharpen's targets");
+    // A target's first layer, its texels' four bytes each a float.
+    let floats = |t: &gpu::Texture| -> (u32, u32, Vec<f32>) {
+        let img = renderer.read_back(t).expect("read back a target");
+        let v = img
+            .as_raw()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| f32::from_le_bytes(*b))
+            .collect();
+        (img.width(), img.height(), v)
+    };
+    let row = |name: &str, (tw, th, v): &(u32, u32, Vec<f32>)| {
+        let y = th / 2;
+        let line: Vec<String> = (0..*tw)
+            .map(|x| format!("{:.3}", v[(y * tw + x) as usize]))
+            .collect();
+        eprintln!("{name} {tw}x{th}, row {y}: {}", line.join(" "));
+        let col: Vec<String> = (0..*th)
+            .map(|yy| format!("{:.3}", v[(yy * tw + tw / 2) as usize]))
+            .collect();
+        eprintln!("{name} column {}: {}", tw / 2, col.join(" "));
+    };
+    row("luminance", &floats(&lum));
+    row("across", &floats(&across));
+    let y = vh / 2;
+    let line: Vec<String> = (0..vw)
+        .map(|x| shown.get_pixel(x, y)[0].to_string())
+        .collect();
+    eprintln!("shown row {y}: {}", line.join(" "));
+}
+
+/// The probe's second half (§5048): the last pass's own values, the
+/// shader cut to return them where it would sharpen, a variant each.
+#[test]
+#[ignore = "a probe, printed for a device to compare"]
+fn osharp_last_pass_probe() {
+    let Some((device, queue)) = device("the output sharpen's last pass") else {
+        return;
+    };
+    let source = include_str!("../viewport.wgsl");
+    let at = "            if (amount > 0.0) {\n                c = osharp_apply(c, l, delta, amount);\n            }";
+    assert!(source.contains(at), "the probe's anchor");
+    let variants = [
+        (
+            "blurred0 l amount/2",
+            "return vec4<f32>(clamp(blurred[0], 0.0, 1.0), clamp(l, 0.0, 1.0), amount / 2.0, 1.0);",
+        ),
+        (
+            "blurs/4 terms/4 reads0+0.5",
+            "return vec4<f32>(f32(blurs) / 4.0, f32(terms) / 4.0, clamp(p.osharp_reads[0] + 0.5, 0.0, 1.0), 1.0);",
+        ),
+        (
+            "n/8 sigma/8 step/4",
+            "return vec4<f32>(p.osharp_n[0] / 8.0, p.osharp_sigma[0] / 8.0, p.osharp_taps.x / 4.0, 1.0);",
+        ),
+        (
+            "lo-pt.y+8 /16, hi-pt.y /16, margin/16",
+            "return vec4<f32>((lo - pt.y + 8.0) / 16.0, (hi - pt.y) / 16.0, p.osharp_taps.z / 16.0, 1.0);",
+        ),
+        (
+            "down0 direct, tap at pt, weight(0)",
+            "return vec4<f32>(clamp(osharp_down(pt, lo, hi, 0), 0.0, 1.0), clamp(osharp_tap(pt, 0), 0.0, 1.0), osharp_weight(0.0, p.osharp_sigma[0]), 1.0);",
+        ),
+        (
+            "delta+0.5, soft(0.1,thr)*4, thr",
+            "return vec4<f32>(clamp(delta + 0.5, 0.0, 1.0), clamp(osharp_soft(0.1, p.osharp_threshold[0]) * 4.0, 0.0, 1.0), clamp(p.osharp_threshold[0], 0.0, 1.0), 1.0);",
+        ),
+    ];
+    let (vw, vh, zoom) = (141u32, 97u32, 0.37f32);
+    let w = ((vw as f32 * 0.8 / zoom) as usize).max(4);
+    let h = ((vh as f32 * 0.8 / zoom) as usize).max(4);
+    let image = WorkingImage {
+        width: w,
+        height: h,
+        data: vec![0.18; w * h * 3],
+    };
+    let mut edit = greycard_edit::Edit::default();
+    edit.output_sharpen.amount = 2.0;
+    edit.output_sharpen.radius = 3.0;
+    edit.output_sharpen.threshold = 0.0;
+    let view = View {
+        zoom,
+        center: (w as f32 / 2.0, h as f32 / 2.0),
+        plane: (w as f32, h as f32),
+        frame_size: (w as f32, h as f32),
+        ..View::with_look(&edit)
+    };
+    for (name, line) in variants {
+        let cut = source.replace(at, line);
+        let mut renderer = Renderer::with_shader(&device, &queue, &cut);
+        renderer.upload(&Halves::from_image(&image, None));
+        let target = renderer.render(vw, vh, &view).0;
+        let shown = renderer.read_back(&target).expect("read back");
+        let p = |x: u32, y: u32| shown.get_pixel(x, y).0;
+        eprintln!(
+            "{name}: centre {:?}, near the left edge {:?}, near the top {:?}",
+            p(vw / 2, vh / 2),
+            p(16, vh / 2),
+            p(vw / 2, 11)
+        );
+    }
+}
+
+/// The probe's third part (§5048): the last pass with two masks at
+/// radii of their own on a flat picture, where every blur is the
+/// picture's luminance.
+#[test]
+#[ignore = "a probe, printed for a device to compare"]
+fn osharp_layers_probe() {
+    let Some((device, queue)) = device("the output sharpen's layers") else {
+        return;
+    };
+    let source = include_str!("../viewport.wgsl");
+    let at = "            if (amount > 0.0) {\n                c = osharp_apply(c, l, delta, amount);\n            }";
+    assert!(source.contains(at), "the probe's anchor");
+    let variants = [
+        (
+            "blurred x y z",
+            "return vec4<f32>(clamp(blurred.x, 0.0, 1.0), clamp(blurred.y, 0.0, 1.0), clamp(blurred.z, 0.0, 1.0), 1.0);",
+        ),
+        (
+            "down 0 1 2",
+            "return vec4<f32>(clamp(osharp_down(pt, lo, hi, 0), 0.0, 1.0), clamp(osharp_down(pt, lo, hi, 1), 0.0, 1.0), clamp(osharp_down(pt, lo, hi, 2), 0.0, 1.0), 1.0);",
+        ),
+        (
+            "tap 0 1 2",
+            "return vec4<f32>(clamp(osharp_tap(pt, 0), 0.0, 1.0), clamp(osharp_tap(pt, 1), 0.0, 1.0), clamp(osharp_tap(pt, 2), 0.0, 1.0), 1.0);",
+        ),
+        (
+            "blurs/4 terms/4 l",
+            "return vec4<f32>(f32(blurs) / 4.0, f32(terms) / 4.0, clamp(l, 0.0, 1.0), 1.0);",
+        ),
+        (
+            "amounts x y z /2",
+            "return vec4<f32>(amounts.x / 2.0, amounts.y / 2.0, amounts.z / 2.0, 1.0);",
+        ),
+        (
+            "reads+1 /4",
+            "return vec4<f32>((p.osharp_reads.x + 1.0) / 4.0, (p.osharp_reads.y + 1.0) / 4.0, (p.osharp_reads.z + 1.0) / 4.0, 1.0);",
+        ),
+        (
+            "n /8",
+            "return vec4<f32>(p.osharp_n.x / 8.0, p.osharp_n.y / 8.0, p.osharp_n.z / 8.0, 1.0);",
+        ),
+        (
+            "delta+0.5 amount/2",
+            "return vec4<f32>(clamp(delta + 0.5, 0.0, 1.0), amount / 2.0, 0.0, 1.0);",
+        ),
+        (
+            "sigma const x y z /8",
+            "return vec4<f32>(p.osharp_sigma.x / 8.0, p.osharp_sigma.y / 8.0, p.osharp_sigma.z / 8.0, 1.0);",
+        ),
+        (
+            "sigma[blurs-1] /8, n[blurs-1] /16, step",
+            "return vec4<f32>(p.osharp_sigma[blurs - 1] / 8.0, p.osharp_n[blurs - 1] / 16.0, p.osharp_taps.x / 4.0, 1.0);",
+        ),
+        (
+            "weight(1,sz) weight(3,sz) weight(6,sz)",
+            "return vec4<f32>(osharp_weight(1.0, p.osharp_sigma.z), osharp_weight(3.0, p.osharp_sigma.z), osharp_weight(6.0, p.osharp_sigma.z), 1.0);",
+        ),
+        (
+            "n.z/16 exact, n.z>8, n.z>12",
+            "return vec4<f32>(p.osharp_n.z / 16.0, f32(p.osharp_n.z > 8.0), f32(p.osharp_n.z > 12.0), 1.0);",
+        ),
+        (
+            "layer 2's taps: kept/19, nan by bits/19, min+1 /2",
+            "var kept = 0.0; var nan = 0.0; var lowest = 9.0; for (var i = -9; i <= 9; i = i + 1) { let v = osharp_tap(vec2<f32>(pt.x, clamp(pt.y + f32(i), lo, hi)), 2); if (abs(v) <= 1e30) { kept = kept + 1.0; } if ((bitcast<u32>(v) & 0x7f800000u) == 0x7f800000u) { nan = nan + 1.0; } lowest = min(lowest, v); } return vec4<f32>(kept / 19.0, nan / 19.0, (lowest + 1.0) / 2.0, 1.0);",
+        ),
+        (
+            "A n=uniform.z",
+            "var acc2 = 0.0; var sum2 = 0.0; let nn = i32(p.osharp_n.z + 0.5); for (var i = -nn; i <= nn; i = i + 1) { let d = f32(i) * 1.0; let v = osharp_tap(vec2<f32>(pt.x, clamp(pt.y + d, lo, hi)), 2); if (abs(v) <= 1e30) { let w = osharp_weight(d, 3.0); acc2 = acc2 + w * v; sum2 = sum2 + w; } } return vec4<f32>(clamp(acc2 / sum2, 0.0, 1.0), 0.0, 0.0, 1.0);",
+        ),
+        (
+            "B sigma=uniform.z",
+            "var acc2 = 0.0; var sum2 = 0.0; let nn = 9; for (var i = -nn; i <= nn; i = i + 1) { let d = f32(i) * 1.0; let v = osharp_tap(vec2<f32>(pt.x, clamp(pt.y + d, lo, hi)), 2); if (abs(v) <= 1e30) { let w = osharp_weight(d, p.osharp_sigma.z); acc2 = acc2 + w * v; sum2 = sum2 + w; } } return vec4<f32>(clamp(acc2 / sum2, 0.0, 1.0), 0.0, 0.0, 1.0);",
+        ),
+        (
+            "C step=uniform",
+            "var acc2 = 0.0; var sum2 = 0.0; let nn = 9; for (var i = -nn; i <= nn; i = i + 1) { let d = f32(i) * p.osharp_taps.x; let v = osharp_tap(vec2<f32>(pt.x, clamp(pt.y + d, lo, hi)), 2); if (abs(v) <= 1e30) { let w = osharp_weight(d, 3.0); acc2 = acc2 + w * v; sum2 = sum2 + w; } } return vec4<f32>(clamp(acc2 / sum2, 0.0, 1.0), 0.0, 0.0, 1.0);",
+        ),
+        (
+            "D layer=blurs-1",
+            "var acc2 = 0.0; var sum2 = 0.0; let nn = 9; for (var i = -nn; i <= nn; i = i + 1) { let d = f32(i) * 1.0; let v = osharp_tap(vec2<f32>(pt.x, clamp(pt.y + d, lo, hi)), blurs - 1); if (abs(v) <= 1e30) { let w = osharp_weight(d, 3.0); acc2 = acc2 + w * v; sum2 = sum2 + w; } } return vec4<f32>(clamp(acc2 / sum2, 0.0, 1.0), 0.0, 0.0, 1.0);",
+        ),
+        (
+            "E all uniform const lanes",
+            "var acc2 = 0.0; var sum2 = 0.0; let nn = i32(p.osharp_n.z + 0.5); for (var i = -nn; i <= nn; i = i + 1) { let d = f32(i) * p.osharp_taps.x; let v = osharp_tap(vec2<f32>(pt.x, clamp(pt.y + d, lo, hi)), 2); if (abs(v) <= 1e30) { let w = osharp_weight(d, p.osharp_sigma.z); acc2 = acc2 + w * v; sum2 = sum2 + w; } } return vec4<f32>(clamp(acc2 / sum2, 0.0, 1.0), 0.0, 0.0, 1.0);",
+        ),
+        (
+            "F n dyn index",
+            "var acc2 = 0.0; var sum2 = 0.0; let nn = i32(p.osharp_n[blurs - 1] + 0.5); for (var i = -nn; i <= nn; i = i + 1) { let d = f32(i) * 1.0; let v = osharp_tap(vec2<f32>(pt.x, clamp(pt.y + d, lo, hi)), 2); if (abs(v) <= 1e30) { let w = osharp_weight(d, 3.0); acc2 = acc2 + w * v; sum2 = sum2 + w; } } return vec4<f32>(clamp(acc2 / sum2, 0.0, 1.0), 0.0, 0.0, 1.0);",
+        ),
+        (
+            "G down 2 alone",
+            "return vec4<f32>(clamp(osharp_down(pt, lo, hi, 2), 0.0, 1.0), 0.0, 0.0, 1.0);",
+        ),
+        (
+            "H down 1 then 2",
+            "let a1 = osharp_down(pt, lo, hi, 1); let a2 = osharp_down(pt, lo, hi, 2); return vec4<f32>(clamp(a1, 0.0, 1.0), clamp(a2, 0.0, 1.0), 0.0, 1.0);",
+        ),
+        (
+            "I down 2 then 0",
+            "let a2 = osharp_down(pt, lo, hi, 2); let a0 = osharp_down(pt, lo, hi, 0); return vec4<f32>(clamp(a2, 0.0, 1.0), clamp(a0, 0.0, 1.0), 0.0, 1.0);",
+        ),
+        (
+            "J down 2 sum2 parts",
+            "let a2 = osharp_down(pt, lo, hi, 2); return vec4<f32>(clamp(a2, 0.0, 1.0), f32(a2 != a2), f32(abs(a2) > 1e30), 1.0);",
+        ),
+        (
+            "K lane1 inline: kept/5 acc/5 sum/5",
+            "var k1 = 0.0; var a1 = 0.0; var s1 = 0.0; for (var i = -9; i <= 9; i = i + 1) { if (abs(i) > 2) { continue; } let d = f32(i) * p.osharp_taps.x; let v = osharp_tap(vec2<f32>(pt.x, clamp(pt.y + d, lo, hi)), 1); if (abs(v) <= 1e30) { k1 = k1 + 1.0; let w = osharp_weight(d, p.osharp_sigma.y); a1 = a1 + w * v; s1 = s1 + w; } } return vec4<f32>(k1 / 5.0, a1 / 5.0, s1 / 5.0, 1.0);",
+        ),
+        (
+            "M sigma.y*4 n.y/4 weight(1,sigma.y)",
+            "return vec4<f32>(p.osharp_sigma.y, f32(i32(p.osharp_n.y + 0.5)) / 4.0, osharp_weight(1.0, p.osharp_sigma.y), 1.0);",
+        ),
+        (
+            "lo, hi as pt.y offsets +16 /32",
+            "return vec4<f32>((lo - pt.y + 16.0) / 32.0, (hi - pt.y + 16.0) / 32.0, 0.0, 1.0);",
+        ),
+        (
+            "acc, sum of layer 2 /19",
+            "var acc2 = 0.0; var sum2 = 0.0; for (var i = -9; i <= 9; i = i + 1) { let d = f32(i); let v = osharp_tap(vec2<f32>(pt.x, clamp(pt.y + d, lo, hi)), 2); if (abs(v) <= 1e30) { let w = osharp_weight(d, 3.0); acc2 = acc2 + w * v; sum2 = sum2 + w; } } return vec4<f32>(acc2 / 19.0, sum2 / 19.0, clamp(acc2 / sum2, 0.0, 1.0), 1.0);",
+        ),
+    ];
+    let (vw, vh) = (40u32, 30u32);
+    let (w, h) = (60usize, 40usize);
+    let image = WorkingImage {
+        width: w,
+        height: h,
+        data: vec![0.18; w * h * 3],
+    };
+    let own: Vec<greycard_render::finish::Local> = [(3.0f32, Some(0.0f32)), (0.6, None)]
+        .iter()
+        .enumerate()
+        .map(|(i, &(r, t))| {
+            let mut look = Look::default();
+            look.detail.output_sharpen = 0.7;
+            look.detail.output_sharpen_radius = Some(r);
+            look.detail.output_sharpen_threshold = t;
+            let a = greycard_edit::Adjustment {
+                id: i as u64 + 1,
+                mask: Mask {
+                    components: vec![Component {
+                        shape: Shape::Linear {
+                            from: [-1.0, 0.0],
+                            to: [-2.0, 0.0],
+                        },
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                look,
+                ..Default::default()
+            };
+            greycard_render::finish::Local::of(&a, vec![None], None)
+        })
+        .collect();
+    let mut edit = greycard_edit::Edit::default();
+    edit.output_sharpen.amount = 1.5;
+    edit.output_sharpen.radius = 1.0;
+    let view = View {
+        zoom: 1.0,
+        center: (w as f32 / 2.0, h as f32 / 2.0),
+        plane: (w as f32, h as f32),
+        frame_size: (w as f32, h as f32),
+        locals: own,
+        ..View::with_look(&edit)
+    };
+    for (name, line) in variants {
+        let cut = source.replace(at, line);
+        let mut renderer = Renderer::with_shader(&device, &queue, &cut);
+        renderer.upload(&Halves::from_image(&image, None));
+        let target = renderer.render(vw, vh, &view).0;
+        let shown = renderer.read_back(&target).expect("read back");
+        eprintln!("{name}: centre {:?}", shown.get_pixel(vw / 2, vh / 2).0);
+    }
+}
