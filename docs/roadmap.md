@@ -925,9 +925,8 @@ open again under their edit (§5002 to §5049).
 
 #### Next
 
-- [ ] A batch of 20 photos or more imported with the screen off,
-      tried against the camera, and the newest-first list seen on it.
-      Waits on the camera at hand (§5049)
+- [ ] A batch with the screen off on battery, the phone left to doze:
+      on the charger 24 DNGs came in whole (§5049)
 - [ ] The stock viewport's last three tests on Adreno: two output
       sharpen cases with two masks at their own radii, the second of
       a run of blurs over the array texture lost by the compiler, and

@@ -29,3 +29,16 @@ To try when the camera is at hand: twenty photos or more chosen, the
 screen turned off with the power button at the first file, on again
 after the notification says it is done; every file imported, the
 ledger holding each, the notification gone.
+
+## Tried against the camera
+
+Later the same day, with the camera on, from the debug app: the camera
+screen listed 432 photos, R0001174 first and down by number, both
+stores read, as §5040 wants. Twenty-four DNGs chosen, Import, and the
+screen turned off three seconds in (`KEYCODE_SLEEP`, the phone asleep
+throughout by `dumpsys power`). The notification counted on, about
+three files every fifteen seconds, and was gone at 16:22:37, some two
+minutes for 900 MB: all twenty-four in DCIM/Monocard Pocket at their
+sizes, no error in the log. The phone was on its charger, where
+Android does not doze; a batch on battery, the phone left long enough
+to doze, is not tried yet.

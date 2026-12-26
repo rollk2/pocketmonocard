@@ -63,8 +63,8 @@ installs over earlier releases and keeps your edits.
 ### Limits
 
 - Tested on one RICOH GR IV Monochrome, firmware 1.11, and one Android
-  17 phone. The newest-first list and the retried file were not tried
-  against the camera for this release.
+  17 phone. A batch of 24 raws imported whole with the screen off, the
+  phone on its charger; on battery it is not tried yet.
 - Ricoh does not publish the camera's Bluetooth and Wi-Fi interfaces;
   the app relies on the community's reading of them and on what GR
   WORLD was seen to do. The app writes three values to the camera over
