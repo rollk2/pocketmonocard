@@ -445,6 +445,7 @@ fun Editor(model: EditorModel) {
                         "crop" -> FramePanel(moduleRows, model)
                         "local" -> MasksPanel(state, model)
                         "heal" -> HealPanel(state, model)
+                        "film" -> FilmPanel(state.filmLooks, state.film, model)
                         else -> ModuleRows(moduleRows, folds, current, live, model.global, onPick = { params[module.name] = it })
                     }
                 }

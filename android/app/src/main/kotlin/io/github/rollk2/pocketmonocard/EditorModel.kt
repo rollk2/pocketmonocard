@@ -25,6 +25,8 @@ import io.github.rollk2.pocketmonocard.engine.MaskInfo
 import io.github.rollk2.pocketmonocard.engine.ModuleInfo
 import io.github.rollk2.pocketmonocard.engine.AppliedInfo
 import io.github.rollk2.pocketmonocard.engine.Borders
+import io.github.rollk2.pocketmonocard.engine.FilmLook
+import io.github.rollk2.pocketmonocard.engine.FilmState
 import io.github.rollk2.pocketmonocard.engine.PatchInfo
 import io.github.rollk2.pocketmonocard.engine.Picture
 import io.github.rollk2.pocketmonocard.engine.Point
@@ -58,6 +60,9 @@ data class EditorState(
     val openModule: String? = null,
     /** The modules that change the picture, in the develop's order. */
     val applied: List<AppliedInfo> = emptyList(),
+    /** The Film module's looks and the open photo's (§5046). */
+    val filmLooks: List<FilmLook> = emptyList(),
+    val film: FilmState? = null,
     /** An edit copied (§5043): its file's name and the modules it sets. */
     val copied: Copied? = null,
     /** Modules of that list hidden to compare, the edit kept. */
@@ -471,6 +476,86 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
         masksTab(kind == "local")
         healTab(kind == "heal")
         frameTab(kind == "crop")
+        if (kind == "film") loadFilm()
+    }
+
+    /** The looks and the open photo's look read again. */
+    private fun loadFilm() {
+        viewModelScope.launch {
+            val got = withContext(engineThread) { runCatching { engine.filmLooks() to engine.film() } }
+            got.getOrNull()?.let { (looks, film) -> _state.update { it.copy(filmLooks = looks, film = film) } }
+        }
+    }
+
+    private var filmNext: FilmState? = null
+    private var filmBusy = false
+
+    /** A look chosen, or its strength let go: one step (§5046). */
+    fun setFilm(look: String?, strength: Float) {
+        filmNext = null
+        _state.update { it.copy(film = FilmState(look, strength)) }
+        step(then = ::full) { engine.setFilm(look, strength, true) }
+    }
+
+    /** The strength on the move: the newest drawn, nothing recorded. */
+    fun previewFilm(look: String?, strength: Float) {
+        _state.update { it.copy(film = FilmState(look, strength)) }
+        filmNext = FilmState(look, strength)
+        if (filmBusy) return
+        filmBusy = true
+        viewModelScope.launch {
+            while (true) {
+                val n = filmNext ?: break
+                filmNext = null
+                val p = withContext(engineThread) { runCatching { engine.setFilm(n.look, n.strength, false) } }
+                p.getOrNull()?.let { show(it, null, null) }
+            }
+            filmBusy = false
+        }
+    }
+
+    /** A `.cube` or HaldCLUT chosen, kept as a look under its file's name. */
+    fun importLut(uri: Uri) {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val note = withContext(engineThread) {
+                runCatching {
+                    val name = displayName(uri)?.replace('/', '_') ?: "Imported.cube"
+                    val dir = File(app.cacheDir, "lut").apply { deleteRecursively(); mkdirs() }
+                    val file = File(dir, name)
+                    app.contentResolver.openInputStream(uri)!!.use { i -> file.outputStream().use { i.copyTo(it) } }
+                    try { engine.importLut(file.path) } finally { dir.deleteRecursively() }
+                }
+            }
+            _state.update { it.copy(message = note.fold({ n -> n }, { e -> "Cannot import: ${e.message}" })) }
+            loadFilm()
+        }
+    }
+
+    /** Look `name` written as a `.cube` to `uri`. */
+    fun exportCube(name: String, uri: Uri) {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val done = withContext(engineThread) {
+                runCatching {
+                    val file = File(app.cacheDir, "look.cube").apply { delete() }
+                    try {
+                        engine.exportCube(name, file.path)
+                        app.contentResolver.openOutputStream(uri, "wt")!!.use { o -> file.inputStream().use { it.copyTo(o) } }
+                    } finally { file.delete() }
+                }
+            }
+            _state.update { it.copy(message = done.fold({ "$name written as a .cube" }, { e -> "Cannot export: ${e.message}" })) }
+        }
+    }
+
+    /** Imported look `name` deleted. */
+    fun deleteLook(name: String) {
+        viewModelScope.launch {
+            val done = withContext(engineThread) { runCatching { engine.deleteLook(name) } }
+            _state.update { it.copy(message = done.fold({ "$name deleted" }, { e -> "Cannot delete: ${e.message}" })) }
+            loadFilm()
+        }
     }
 
     /** The open module closed: kept as one step, or taken back. */

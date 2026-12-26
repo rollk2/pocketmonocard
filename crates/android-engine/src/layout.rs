@@ -35,6 +35,8 @@ pub enum Kind {
     Crop,
     Local,
     Heal,
+    /// The looks, the film's and those imported (§5046).
+    Film,
 }
 
 impl Kind {
@@ -44,6 +46,7 @@ impl Kind {
             Kind::Crop => "crop",
             Kind::Local => "local",
             Kind::Heal => "heal",
+            Kind::Film => "film",
         }
     }
 }
@@ -205,6 +208,13 @@ pub const MODULES: &[Module] = &[
         title: "Heal",
         group: "RETOUCH",
         kind: Kind::Heal,
+        items: &[],
+    },
+    Module {
+        name: "film",
+        title: "Film",
+        group: "LOOK",
+        kind: Kind::Film,
         items: &[],
     },
     Module {
@@ -387,6 +397,8 @@ fn changed(name: &str, edit: &Edit, start: &Edit) -> Vec<String> {
         .map(|r| match r.kind.as_str() {
             "slider" => format!("{} {}", r.label, shown(&r)),
             "toggle" => format!("{} {}", r.label, if r.on { "on" } else { "off" }),
+            // A choice the edit's values match no option of: its own.
+            "choice" if r.current.is_empty() => format!("{} custom", r.label),
             "choice" => format!("{} {}", r.label, r.current),
             _ => format!("{} edited", r.label),
         })
@@ -423,6 +435,19 @@ pub fn summary(name: &str, edit: &Edit, start: &Edit) -> Option<String> {
                     w.push("Cropped".into());
                 }
                 w
+            }
+        }
+        Kind::Film => {
+            let look = |e: &Edit| {
+                e.mono
+                    .as_deref()
+                    .map(|m| (m.look.name.clone(), m.look.strength))
+            };
+            match (look(edit), look(start)) {
+                (now, then) if now == then => Vec::new(),
+                (Some((name, _)), _) if name.is_empty() => vec!["None".into()],
+                (Some((name, strength)), _) => vec![format!("{name} {:.0} %", strength * 100.0)],
+                _ => Vec::new(),
             }
         }
         Kind::Rows => changed(name, edit, start),
@@ -485,6 +510,9 @@ pub fn transfer(
                 ..edit.clone()
             };
         }
+        // A look is taken off and put on by its definition, which the
+        // engine holds (`Engine::transfer`, §5046).
+        Kind::Film => return edit.clone(),
         Kind::Rows => {}
     }
     let mut from = rows(name, source);

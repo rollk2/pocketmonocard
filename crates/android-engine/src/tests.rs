@@ -983,3 +983,111 @@ fn a_heal_patch_takes_its_source_and_the_develop_stays_kept() {
         .unwrap();
     remove_dir_retry(&dir);
 }
+
+#[test]
+fn a_cube_is_kept_as_a_look_listed_exported_and_deleted() {
+    let dir = scratch("film");
+    let sub = |n: &str| dir.join(n).to_string_lossy().into_owned();
+    let dirs = || Dirs {
+        config: sub("config"),
+        cache: sub("cache"),
+        data: sub("data"),
+        edits: sub("edits"),
+    };
+    let engine = Engine::new(dirs()).unwrap();
+    // A warm, contrasty LUT of two nodes an axis.
+    let cube = dir.join("Warm.cube");
+    let mut text = String::from("TITLE \"Warm\"\nLUT_3D_SIZE 2\n");
+    for i in 0..8 {
+        let [r, g, b] = [i % 2, i / 2 % 2, i / 4].map(|v| v as f32);
+        let y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        text.push_str(&format!(
+            "{} {} {}\n",
+            y.min(1.0),
+            (y * 0.95).min(1.0),
+            (y * 0.85).min(1.0)
+        ));
+    }
+    std::fs::write(&cube, text).unwrap();
+    let note = engine.import_lut(cube.to_string_lossy().into()).unwrap();
+    assert!(note.contains("Warm"), "{note}");
+    let again = engine.import_lut(cube.to_string_lossy().into()).unwrap();
+    assert!(again.contains("Warm 2"), "{again}");
+    let imported: Vec<String> = engine
+        .film_looks()
+        .into_iter()
+        .filter(|l| l.imported)
+        .map(|l| l.name)
+        .collect();
+    assert_eq!(imported, ["Warm", "Warm 2"]);
+    // Kept across starts.
+    drop(engine);
+    let engine = Engine::new(dirs()).unwrap();
+    assert_eq!(engine.film_looks().iter().filter(|l| l.imported).count(), 2);
+    // Written as a 33-node cube, never over a file.
+    let out = dir.join("out.cube");
+    engine
+        .export_cube("Warm".into(), out.to_string_lossy().into())
+        .unwrap();
+    let written = std::fs::read_to_string(&out).unwrap();
+    assert!(written.contains("LUT_3D_SIZE 33"));
+    assert_eq!(
+        written
+            .lines()
+            .filter(|l| l.split_whitespace().count() == 3
+                && l.starts_with(|c: char| c.is_ascii_digit()))
+            .count(),
+        33 * 33 * 33
+    );
+    // A built-in look stays; an imported one goes.
+    let street = street(&looks::builtin());
+    assert!(engine.delete_look(street).is_err());
+    engine.delete_look("Warm 2".into()).unwrap();
+    assert_eq!(engine.film_looks().iter().filter(|l| l.imported).count(), 1);
+    remove_dir_retry(&dir);
+}
+
+#[test]
+fn the_film_module_puts_a_look_on_takes_it_off_and_says_it() {
+    let dir = scratch("film-transfer");
+    let sub = |n: &str| dir.join(n).to_string_lossy().into_owned();
+    let engine = Engine::new(Dirs {
+        config: sub("config"),
+        cache: sub("cache"),
+        data: sub("data"),
+        edits: sub("edits"),
+    })
+    .unwrap();
+    let known = engine.known();
+    let street = known.iter().find(|l| l.name == "Street").unwrap();
+    let start = Edit {
+        mono: Some(Box::new(mono_core::MonoEdit::default())),
+        ..Edit::default()
+    };
+    let looked = Edit {
+        mono: Some(Box::new(looks::apply(
+            &mono_core::MonoEdit::default(),
+            street,
+            0.8,
+        ))),
+        ..Edit::default()
+    };
+    let applied = layout::applied(&looked, &start);
+    let film = applied
+        .iter()
+        .find(|a| a.name == "film")
+        .expect("film listed");
+    assert_eq!(film.summary, "Street 80 %");
+    // Taken off: back to the start's tools.
+    let off = engine.transfer("film", &looked, &start, (1.0, 1.0), None);
+    assert_eq!(off.mono.as_deref().unwrap().look.name, "");
+    assert_eq!(
+        off.mono.as_deref().unwrap().basic,
+        start.mono.as_deref().unwrap().basic
+    );
+    // Pasted: the look at its strength.
+    let on = engine.transfer("film", &start, &looked, (1.0, 1.0), None);
+    assert_eq!(on.mono.as_deref().unwrap().look.name, "Street");
+    assert_eq!(on.mono.as_deref().unwrap().look.strength, 0.8);
+    remove_dir_retry(&dir);
+}

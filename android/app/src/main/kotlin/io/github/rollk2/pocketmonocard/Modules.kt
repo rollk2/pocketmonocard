@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,6 +57,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.rollk2.pocketmonocard.engine.AppliedInfo
+import io.github.rollk2.pocketmonocard.engine.FilmLook
+import io.github.rollk2.pocketmonocard.engine.FilmState
 import io.github.rollk2.pocketmonocard.engine.ModuleInfo
 import io.github.rollk2.pocketmonocard.engine.RowInfo
 import io.github.rollk2.pocketmonocard.engine.Value
@@ -394,6 +397,9 @@ internal fun ModuleRows(
             onValueChangeFinished = { target.set(row.id, Value.Number(live.value?.second ?: v)) },
             valueRange = row.min..row.max,
             enabled = row.enabled,
+            // A thumb at either end sits on the screen's edge, where
+            // Android's Back gesture would take the drag (§5046).
+            modifier = Modifier.systemGestureExclusion(),
         )
     }
 }
@@ -540,6 +546,57 @@ private fun DrawScope.moduleGlyph(name: String, color: Color) {
             line(0.42f, 0.38f, 0.42f, 0.8f); line(0.58f, 0.38f, 0.58f, 0.8f)
         }
         else -> drawCircle(color, w * 0.35f, c, style = s)
+    }
+}
+
+/** The Film module (§5046): the looks, built in and imported, the
+ *  chosen one's strength, a LUT imported, a look exported as a `.cube`. */
+@Composable
+internal fun FilmPanel(looks: List<FilmLook>, film: FilmState?, model: EditorModel) {
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri -> uri?.let(model::importLut) }
+    val save = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { uri -> val name = film?.look; if (uri != null && name != null) model.exportCube(name, uri) }
+    val look = film?.look
+    val strength = film?.strength ?: 1f
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Strength", Modifier.weight(1f), color = if (look != null) Color.LightGray else Color.DarkGray, style = MaterialTheme.typography.bodySmall)
+        Text("%.0f %%".format(strength * 100), color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+    }
+    Slider(
+        value = strength,
+        onValueChange = { model.previewFilm(look, Math.round(it * 100) / 100f) },
+        onValueChangeFinished = { model.setFilm(look, film?.strength ?: 1f) },
+        enabled = look != null,
+        modifier = Modifier.systemGestureExclusion(),
+    )
+    Row {
+        TextButton(onClick = { pick.launch(arrayOf("*/*")) }) { Text("Import .cube") }
+        TextButton(onClick = { look?.let { save.launch("$it.cube") } }, enabled = look != null) { Text("Export .cube") }
+    }
+    val rows = listOf<FilmLook?>(null) + looks
+    rows.forEach { l ->
+        val on = l?.name == look
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable { model.setFilm(l?.name, if (l == null) 1f else strength) }
+                .padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(l?.name ?: "None", color = if (on) Amber else Color.White, style = MaterialTheme.typography.bodyMedium)
+                l?.description?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, color = Color.Gray, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (l?.imported == true) {
+                Text("imported", Modifier.padding(horizontal = 6.dp), color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                TextButton(onClick = { model.deleteLook(l.name) }) { Text("✕", color = Color(0xFFE57373)) }
+            }
+        }
     }
 }
 

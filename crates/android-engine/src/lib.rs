@@ -25,6 +25,7 @@ use greycard_engine::walk::{Input, Kept, NoHold, NoModels, plan, walk};
 use greycard_render::export;
 use mono_core::MonoEdit;
 use mono_look::looks::{self, Look};
+use mono_look::lut;
 
 pub mod background;
 pub mod controls;
@@ -96,6 +97,22 @@ pub struct Picture {
     pub canvas: Vec<f32>,
     /// The canvas's grey, 0 black to 1 white, as the screen shows it.
     pub canvas_level: f32,
+}
+
+/// A look the Film module lists (§5046).
+#[derive(uniffi::Record, Debug, Clone)]
+pub struct FilmLook {
+    pub name: String,
+    pub description: String,
+    /// Imported here, not built in: it can be deleted.
+    pub imported: bool,
+}
+
+/// The open frame's look and its strength, 0 to 1.
+#[derive(uniffi::Record, Debug, Clone)]
+pub struct FilmState {
+    pub look: Option<String>,
+    pub strength: f32,
 }
 
 #[derive(uniffi::Record, Debug, Clone)]
@@ -606,7 +623,10 @@ fn rgba(rgb: &[u8]) -> Vec<u8> {
 #[derive(uniffi::Object)]
 pub struct Engine {
     edits: PathBuf,
-    looks: Vec<Look>,
+    /// The built-in looks and those imported (§5046).
+    looks: std::sync::RwLock<Vec<Look>>,
+    /// Where the imported looks are kept.
+    looks_dir: PathBuf,
     open: Mutex<Option<Session>>,
     background: background::Background,
     /// The app's GPU view, while its surface is up (§5011).
@@ -632,9 +652,13 @@ impl Engine {
             unsafe { std::env::set_var(name, dir) };
         }
         std::fs::create_dir_all(&dirs.edits).map_err(failed)?;
+        let looks_dir = PathBuf::from(&dirs.data).join("looks");
+        let mut known = looks::builtin();
+        known.extend(looks::load(&looks_dir).0);
         Ok(Arc::new(Self {
             edits: PathBuf::from(dirs.edits),
-            looks: looks::builtin(),
+            looks: std::sync::RwLock::new(known),
+            looks_dir,
             open: Mutex::new(None),
             gpu: Mutex::new(None),
             // The full develop's pool beside the app's: half the cores,
@@ -651,7 +675,7 @@ impl Engine {
 
     /// The built-in looks, by name.
     pub fn looks(&self) -> Vec<LookInfo> {
-        self.looks
+        self.known()
             .iter()
             .map(|l| LookInfo {
                 name: l.name.clone(),
@@ -704,7 +728,7 @@ impl Engine {
         };
         let mut session = session;
         session.generation = self.background.supersede(Some(session.steps_now()));
-        let info = session.info(&self.looks);
+        let info = session.info(&self.known());
         *self.session() = Some(session);
         Ok(info)
     }
@@ -852,7 +876,7 @@ impl Engine {
     /// The open frame under `controls`, nothing recorded: for a slider
     /// on the move, which [`Self::set`] records when it is let go.
     pub fn preview(&self, controls: Controls) -> Result<Picture> {
-        let looks = &self.looks;
+        let looks = &self.known();
         self.with(|s| match s.under(&controls, looks) {
             Some(edit) => s.picture_of(&edit),
             None => s.picture(),
@@ -862,7 +886,7 @@ impl Engine {
     /// The open frame under `controls`, recorded as a step of its edit
     /// when they change it.
     pub fn set(&self, controls: Controls) -> Result<Picture> {
-        let looks = &self.looks;
+        let looks = &self.known();
         self.with(|s| {
             if let Some(edit) = s.under(&controls, looks) {
                 s.record(edit)?;
@@ -1344,7 +1368,7 @@ impl Engine {
             let camera = s.facts.camera();
             let mut edit = s.edit().clone();
             for n in &names {
-                edit = layout::transfer(n, &edit, &s.start, size, camera);
+                edit = self.transfer(n, &edit, &s.start, size, camera);
             }
             self.gpu_or(s, &edit, Session::quick_of)
         })
@@ -1353,7 +1377,7 @@ impl Engine {
     /// Module `name` taken off the picture, back as at the start: one step.
     pub fn remove_module(&self, name: String) -> Result<Picture> {
         self.with(|s| {
-            let edit = layout::transfer(&name, s.edit(), &s.start, s.size(), s.facts.camera());
+            let edit = self.transfer(&name, s.edit(), &s.start, s.size(), s.facts.camera());
             if edit != *s.edit() {
                 if s.sidecar
                     .record_as(edit, Some(format!("{} removed", title_of(&name))))
@@ -1364,6 +1388,95 @@ impl Engine {
             }
             self.quick_on(s)
         })
+    }
+
+    /// The looks the Film module offers (§5046): the built-in ones,
+    /// then those imported.
+    pub fn film_looks(&self) -> Vec<FilmLook> {
+        let builtin: Vec<String> = looks::builtin().into_iter().map(|l| l.name).collect();
+        self.known()
+            .into_iter()
+            .map(|l| FilmLook {
+                imported: !builtin.contains(&l.name),
+                name: l.name,
+                description: l.description,
+            })
+            .collect()
+    }
+
+    /// The open frame's look, of those known, and its strength.
+    pub fn film(&self) -> Result<FilmState> {
+        let known = self.known();
+        self.with(|s| {
+            let c = Controls::of(&s.mono(), &known);
+            Ok(FilmState {
+                look: c.look,
+                strength: c.look_strength,
+            })
+        })
+    }
+
+    /// The open frame with look `look` (none for none) at `strength`:
+    /// recorded with `record`, else a preview of a slider on the move.
+    pub fn set_film(&self, look: Option<String>, strength: f32, record: bool) -> Result<Picture> {
+        let known = self.known();
+        let controls = self.with(|s| {
+            Ok(Controls {
+                look,
+                look_strength: strength,
+                ..Controls::of(&s.mono(), &known)
+            })
+        })?;
+        if record {
+            self.set(controls)
+        } else {
+            self.preview(controls)
+        }
+    }
+
+    /// The `.cube` or HaldCLUT at `path` kept as a look (§5046), named by
+    /// its file, " 2" and on after a name taken. What the import says.
+    pub fn import_lut(&self, path: String) -> Result<String> {
+        let mut imported = lut::import_file(Path::new(&path)).map_err(failed)?;
+        let base = imported.look.name.clone();
+        let mut n = 1;
+        while looks::free(&self.looks_dir, &imported.look.name).is_err() {
+            n += 1;
+            imported.look.name = format!("{base} {n}");
+        }
+        looks::save(&self.looks_dir, &imported.look).map_err(failed)?;
+        self.looks
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(imported.look.clone());
+        Ok(imported.note())
+    }
+
+    /// Imported look `name` let go: its file removed. A built-in one
+    /// stays.
+    pub fn delete_look(&self, name: String) -> Result<()> {
+        if looks::builtin().iter().any(|l| l.name == name) {
+            return Err(EngineError::Failed(format!("{name} is built in")));
+        }
+        looks::delete(&self.looks_dir, &name).map_err(failed)?;
+        self.looks
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .retain(|l| l.name != name);
+        Ok(())
+    }
+
+    /// Look `name` at full strength over a fresh edit, as a 3D `.cube`
+    /// at `out` (§5046).
+    pub fn export_cube(&self, name: String, out: String) -> Result<()> {
+        let known = self.known();
+        let look = known
+            .iter()
+            .find(|l| l.name == name)
+            .ok_or_else(|| EngineError::Failed(format!("no look {name}")))?;
+        let e = looks::apply(&mono_core::MonoEdit::default(), look, 1.0);
+        std::fs::write(&out, lut::cube_3d(&e, &name)).map_err(failed)?;
+        Ok(())
     }
 
     /// The open frame's edit, to paste on others (§5043).
@@ -1377,7 +1490,7 @@ impl Engine {
         let source = Edit::from_json(&edit).map_err(|e| EngineError::Failed(e.to_string()))?;
         self.with(|s| {
             let edit = names.iter().fold(s.edit().clone(), |e, name| {
-                layout::transfer(name, &e, &source, s.size(), s.facts.camera())
+                self.transfer(name, &e, &source, s.size(), s.facts.camera())
             });
             if edit == *s.edit() {
                 return Ok(false);
@@ -1500,7 +1613,7 @@ impl Engine {
 
     /// What the app shows of the open frame now.
     pub fn info(&self) -> Result<FrameInfo> {
-        let looks = &self.looks;
+        let looks = &self.known();
         self.with(|s| Ok(s.info(looks)))
     }
 
@@ -1564,6 +1677,45 @@ pub struct BorderRatio {
 }
 
 impl Engine {
+    fn known(&self) -> Vec<Look> {
+        self.looks.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// `edit` with module `name` set as it is in `source`
+    /// (`layout::transfer`); the Film module's look taken off and put on
+    /// by the looks known (§5046).
+    fn transfer(
+        &self,
+        name: &str,
+        edit: &Edit,
+        source: &Edit,
+        size: (f32, f32),
+        camera: Option<greycard_edit::geometry::Crop>,
+    ) -> Edit {
+        if name != "film" {
+            return layout::transfer(name, edit, source, size, camera);
+        }
+        let (Some(m), Some(src)) = (edit.mono.as_deref(), source.mono.as_deref()) else {
+            return edit.clone();
+        };
+        if m.look.name == src.look.name && m.look.strength == src.look.strength {
+            return edit.clone();
+        }
+        let known = self.known();
+        let bare = looks::remove(m, &known);
+        let mono = match known.iter().find(|l| l.name == src.look.name) {
+            Some(look) => looks::apply(&bare, look, src.look.strength),
+            None => mono_core::MonoEdit {
+                look: src.look.clone(),
+                ..bare
+            },
+        };
+        Edit {
+            mono: Some(Box::new(mono)),
+            ..edit.clone()
+        }
+    }
+
     fn export_with(
         &self,
         out: String,
