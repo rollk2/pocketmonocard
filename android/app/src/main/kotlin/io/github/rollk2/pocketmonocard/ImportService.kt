@@ -124,7 +124,7 @@ class ImportService : Service() {
                 Importer.update { it.copy(failed = it.failed + "The camera's Wi-Fi went away: stopped before ${p.file}") }
                 break
             }
-            val result = runCatching {
+            val attempt = {
                 CameraLink.download(p, temp, stop = { Importer.stopAsked }) { got ->
                     Importer.update { it.copy(bytes = got) }
                 }
@@ -137,6 +137,19 @@ class ImportService : Service() {
                         ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
                 }.getOrNull() ?: p.file
                 ledger.record(PhotoKey.of(batch.camera, p), p.store, to.volume, to.relativePath + written)
+            }
+            var result = runCatching { attempt() }
+            // A transfer cut short (the radio dozing a moment with the
+            // screen off, §5049) is tried once more while the camera is
+            // still joined; the camera's own refusal and a card gone are
+            // not.
+            val again = result.exceptionOrNull()?.let {
+                it is java.io.IOException && it !is CameraError
+            } == true
+            if (again && !Importer.stopAsked && CameraLink.state.value is CameraLink.State.On) {
+                temp.delete()
+                Thread.sleep(2000)
+                result = runCatching { attempt() }
             }
             temp.delete()
             if (Importer.stopAsked && result.isFailure) break

@@ -812,3 +812,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§5045. The Grain module](notes/5045-the-grain-module.md) (2026-12-26)
 - [§5046. The Film module](notes/5046-the-film-module.md) (2026-12-26)
 - [§5047. Speed: the first picture, and the denoise on the move](notes/5047-speed-the-first-picture-and-the-denoise-on-the-move.md) (2026-12-26)
+- [§5049. A batch with the screen off](notes/5049-a-batch-with-the-screen-off.md) (2026-12-26)
