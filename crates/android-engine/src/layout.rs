@@ -1,21 +1,22 @@
-//! The editor's tabs (§5038), by how a picture is worked on rather than
-//! by the engine's stage: the frame, the light, the curve, the detail,
-//! the masks, the repairs, the finish, and the rest. Each control is the
-//! develop's own (`panels`, `expand`, `frame`), set by its id as before;
-//! a tab only places it and may name it so it reads on its own. Moving a
-//! control changes neither what it does nor what an edit means.
+//! The editor's modules (§5039), as Snapseed has them: tiles grouped by
+//! the kind of result, each opened full screen over the picture. A
+//! module places the develop's own controls (`panels`, `expand`,
+//! `frame`), set by their ids as before, and may name one so it reads
+//! on its own; moving a control into a module changes neither what it
+//! does nor what an edit means (§5038).
 //!
 //! Copyright (C) 2026 rollk2. GPL-3.0-or-later.
 
 use std::collections::HashMap;
 
 use greycard_edit::Edit;
+use greycard_edit::geometry::Crop;
 
-use crate::panels::{self, PanelInfo, RowInfo};
+use crate::panels::{self, RowInfo, Value};
 
-/// What a tab holds, in order.
+/// What a module holds, in order.
 pub enum Item {
-    /// A control by id, with a name of the tab's own or its own.
+    /// A control by id, with a name of the module's own or its own.
     Row(&'static str, Option<&'static str>),
     /// A section shut until opened, everything after it to the next
     /// section in it.
@@ -26,22 +27,84 @@ pub enum Item {
 
 use Item::{Fold, Heading, Row};
 
-/// The tabs the app draws from rows; `local` and `heal` are drawn by the
-/// app alone.
-pub const FRAME: &str = "frame";
-pub const LOCAL: &str = "local";
-pub const HEAL: &str = "heal";
+/// How a module is drawn: from its rows, or with a tool of the app's
+/// on the picture as well.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Rows,
+    Crop,
+    Local,
+    Heal,
+}
 
-pub const TABS: [(&str, &str, &[Item]); 8] = [
-    (
-        FRAME,
-        "FRAME",
-        &[Row("frame.aspect", None), Row("frame.angle", None)],
-    ),
-    (
-        "light",
-        "LIGHT",
-        &[
+impl Kind {
+    fn name(self) -> &'static str {
+        match self {
+            Kind::Rows => "rows",
+            Kind::Crop => "crop",
+            Kind::Local => "local",
+            Kind::Heal => "heal",
+        }
+    }
+}
+
+pub struct Module {
+    pub name: &'static str,
+    pub title: &'static str,
+    pub group: &'static str,
+    pub kind: Kind,
+    pub items: &'static [Item],
+}
+
+/// A module as the app lists it.
+#[derive(uniffi::Record, Debug, Clone, PartialEq)]
+pub struct ModuleInfo {
+    pub name: String,
+    pub title: String,
+    /// The tiles' group: FRAME, LIGHT, TEXTURE, RETOUCH, LOOK, MORE.
+    pub group: String,
+    /// `rows`, or `crop`, `local`, `heal` for a tool on the picture.
+    pub kind: String,
+}
+
+/// A module that changes the open picture, with a line of its values.
+#[derive(uniffi::Record, Debug, Clone, PartialEq)]
+pub struct AppliedInfo {
+    pub name: String,
+    pub title: String,
+    pub summary: String,
+}
+
+/// The modules, in the tiles' order.
+pub const MODULES: &[Module] = &[
+    Module {
+        name: "crop",
+        title: "Crop",
+        group: "FRAME",
+        kind: Kind::Crop,
+        items: &[Row("frame.aspect", None), Row("frame.angle", None)],
+    },
+    Module {
+        name: "borders",
+        title: "Borders",
+        group: "FRAME",
+        kind: Kind::Rows,
+        items: &[
+            Row("expand.ratio", None),
+            Row("expand.all", None),
+            Row("expand.top", None),
+            Row("expand.bottom", None),
+            Row("expand.left", None),
+            Row("expand.right", None),
+            Row("expand.level", Some("Canvas")),
+        ],
+    },
+    Module {
+        name: "light",
+        title: "Light",
+        group: "LIGHT",
+        kind: Kind::Rows,
+        items: &[
             Row("basic.exposure", None),
             Row("basic.contrast", None),
             Row("basic.whites", None),
@@ -63,11 +126,13 @@ pub const TABS: [(&str, &str, &[Item]); 8] = [
             Row("guide.contrast", None),
             Row("guide.exposure", None),
         ],
-    ),
-    (
-        "curve",
-        "CURVE",
-        &[
+    },
+    Module {
+        name: "curve",
+        title: "Curve",
+        group: "LIGHT",
+        kind: Kind::Rows,
+        items: &[
             Row("curve.preset", None),
             Row("curve", None),
             Fold("fold.levels", "Levels"),
@@ -76,11 +141,25 @@ pub const TABS: [(&str, &str, &[Item]); 8] = [
             Row("curve.out-black", None),
             Row("curve.out-white", None),
         ],
-    ),
-    (
-        "detail",
-        "DETAIL",
-        &[
+    },
+    Module {
+        name: "vignette",
+        title: "Vignette",
+        group: "LIGHT",
+        kind: Kind::Rows,
+        items: &[
+            Row("vignette.amount", None),
+            Row("vignette.midpoint", None),
+            Row("vignette.feather", None),
+            Row("vignette.roundness", None),
+        ],
+    },
+    Module {
+        name: "detail",
+        title: "Detail",
+        group: "TEXTURE",
+        kind: Kind::Rows,
+        items: &[
             Row("diffuse.preset", None),
             Row("diffuse.strength", Some("Sharpen strength")),
             Heading("heading.local", "Local contrast"),
@@ -101,35 +180,37 @@ pub const TABS: [(&str, &str, &[Item]); 8] = [
             Row("eq.structure", None),
             Row("eq.scales", None),
         ],
-    ),
-    (LOCAL, "LOCAL", &[]),
-    (HEAL, "HEAL", &[]),
-    (
-        "finish",
-        "FINISH",
-        &[
-            Heading("heading.vignette", "Vignette"),
-            Row("vignette.amount", None),
-            Row("vignette.midpoint", None),
-            Row("vignette.feather", None),
-            Row("vignette.roundness", None),
-            Heading("heading.solarize", "Solarize"),
+    },
+    Module {
+        name: "local",
+        title: "Local",
+        group: "RETOUCH",
+        kind: Kind::Local,
+        items: &[],
+    },
+    Module {
+        name: "heal",
+        title: "Heal",
+        group: "RETOUCH",
+        kind: Kind::Heal,
+        items: &[],
+    },
+    Module {
+        name: "solarize",
+        title: "Solarize",
+        group: "LOOK",
+        kind: Kind::Rows,
+        items: &[
             Row("solarize.kind", None),
             Row("solarize.strength", Some("Solarize strength")),
-            Heading("heading.borders", "Borders"),
-            Row("expand.ratio", None),
-            Row("expand.all", None),
-            Row("expand.top", None),
-            Row("expand.bottom", None),
-            Row("expand.left", None),
-            Row("expand.right", None),
-            Row("expand.level", None),
         ],
-    ),
-    (
-        "advanced",
-        "ADVANCED",
-        &[
+    },
+    Module {
+        name: "advanced",
+        title: "Advanced",
+        group: "MORE",
+        kind: Kind::Rows,
+        items: &[
             Fold("fold.display", "Display transform"),
             Row("display.transform", Some("Transform")),
             Row("display.contrast", Some("Transform contrast")),
@@ -144,14 +225,30 @@ pub const TABS: [(&str, &str, &[Item]); 8] = [
             Row("denoise.raw-auto", None),
             Row("denoise.raw", None),
         ],
-    ),
+    },
 ];
 
-pub fn tabs() -> Vec<PanelInfo> {
-    TABS.iter()
-        .map(|(name, title, _)| PanelInfo {
-            name: (*name).into(),
-            title: (*title).into(),
+/// The modules in the order the develop applies them: the raw's and the
+/// repairs first, the light and the curve, the masks, the frame, then
+/// the finish (vignette, solarize, grain, the print's colour) and the
+/// borders last.
+pub const ORDER: &[&str] = &[
+    "advanced", "heal", "detail", "light", "curve", "local", "film", "crop", "vignette",
+    "solarize", "grain", "toning", "borders",
+];
+
+pub fn module(name: &str) -> Option<&'static Module> {
+    MODULES.iter().find(|m| m.name == name)
+}
+
+pub fn modules() -> Vec<ModuleInfo> {
+    MODULES
+        .iter()
+        .map(|m| ModuleInfo {
+            name: m.name.into(),
+            title: m.title.into(),
+            group: m.group.into(),
+            kind: m.kind.name().into(),
         })
         .collect()
 }
@@ -192,15 +289,16 @@ fn title(kind: &str, id: &str, label: &str) -> RowInfo {
     }
 }
 
-/// Tab `name`'s rows over `edit`: its controls the develop has, named as
-/// the tab names them, and its sections, one with nothing under it left
-/// out. None for a tab of the app's own or not known.
+/// Module `name`'s rows over `edit`: its controls the develop has, named
+/// as the module names them, and its sections, one with nothing under it
+/// left out. None for a module of the app's own or not known.
 pub fn rows(name: &str, edit: &Edit) -> Vec<RowInfo> {
-    let Some((_, _, items)) = TABS.iter().find(|(n, _, _)| *n == name) else {
+    let Some(m) = module(name) else {
         return Vec::new();
     };
     let all = controls(edit);
-    let placed: Vec<RowInfo> = items
+    let placed: Vec<RowInfo> = m
+        .items
         .iter()
         .filter_map(|item| match item {
             Row(id, label) => all.get(*id).map(|r| RowInfo {
@@ -220,19 +318,192 @@ pub fn rows(name: &str, edit: &Edit) -> Vec<RowInfo> {
         .collect()
 }
 
+/// Whether two readings of a control hold the same setting.
+fn same(a: &RowInfo, b: &RowInfo) -> bool {
+    match a.kind.as_str() {
+        "slider" => (a.value - b.value).abs() <= a.step.abs().max(1e-6) * 0.5,
+        "toggle" => a.on == b.on,
+        "choice" => a.current == b.current,
+        "curve" => a.points == b.points,
+        "scales" => a.values == b.values,
+        _ => true,
+    }
+}
+
+/// A slider's value as the app shows it, signed where it goes both ways.
+pub fn shown(r: &RowInfo) -> String {
+    let v = r.value * r.scale;
+    let sign = if r.min < 0.0 && v > 0.0 { "+" } else { "" };
+    format!("{sign}{v:.*}{}", r.places as usize, r.unit)
+}
+
+/// The controls of module `name` set otherwise in `edit` than in `start`,
+/// as "Label value".
+fn changed(name: &str, edit: &Edit, start: &Edit) -> Vec<String> {
+    let before: HashMap<String, RowInfo> = rows(name, start)
+        .into_iter()
+        .map(|r| (r.id.clone(), r))
+        .collect();
+    rows(name, edit)
+        .into_iter()
+        .filter(|r| before.get(&r.id).is_some_and(|b| !same(r, b)))
+        .map(|r| match r.kind.as_str() {
+            "slider" => format!("{} {}", r.label, shown(&r)),
+            "toggle" => format!("{} {}", r.label, if r.on { "on" } else { "off" }),
+            "choice" => format!("{} {}", r.label, r.current),
+            _ => format!("{} edited", r.label),
+        })
+        .collect()
+}
+
+/// The line a module that changes `edit` from `start` is listed with;
+/// none for one that changes nothing.
+pub fn summary(name: &str, edit: &Edit, start: &Edit) -> Option<String> {
+    let m = module(name)?;
+    let words: Vec<String> = match m.kind {
+        Kind::Local => {
+            let n = edit.adjustments.len();
+            if edit.adjustments != start.adjustments {
+                vec![format!("{n} mask{}", if n == 1 { "" } else { "s" })]
+            } else {
+                Vec::new()
+            }
+        }
+        Kind::Heal => {
+            let n = edit.retouch.patches.len();
+            if edit.retouch != start.retouch {
+                vec![format!("{n} patch{}", if n == 1 { "" } else { "es" })]
+            } else {
+                Vec::new()
+            }
+        }
+        Kind::Crop => {
+            if edit.geometry == start.geometry {
+                Vec::new()
+            } else {
+                let mut w = changed(name, edit, start);
+                if edit.geometry.crop != start.geometry.crop && w.is_empty() {
+                    w.push("Cropped".into());
+                }
+                w
+            }
+        }
+        Kind::Rows => changed(name, edit, start),
+    };
+    if words.is_empty() {
+        return None;
+    }
+    let mut line = words.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
+    if words.len() > 3 {
+        line.push_str(", …");
+    }
+    Some(line)
+}
+
+/// The modules that change `edit` from `start`, in the develop's order.
+pub fn applied(edit: &Edit, start: &Edit) -> Vec<AppliedInfo> {
+    ORDER
+        .iter()
+        .filter_map(|n| {
+            let m = module(n)?;
+            Some(AppliedInfo {
+                name: m.name.into(),
+                title: m.title.into(),
+                summary: summary(n, edit, start)?,
+            })
+        })
+        .collect()
+}
+
+/// `edit` with module `name` set as it is in `source`: its controls
+/// one by one by id (the choices and switches first, which may free a
+/// slider), its masks, its patches, or its geometry. What a removed
+/// module is (`source` the start), and what a pasted one is.
+pub fn transfer(
+    name: &str,
+    edit: &Edit,
+    source: &Edit,
+    size: (f32, f32),
+    camera: Option<Crop>,
+) -> Edit {
+    let Some(m) = module(name) else {
+        return edit.clone();
+    };
+    match m.kind {
+        Kind::Local => {
+            return Edit {
+                adjustments: source.adjustments.clone(),
+                ..edit.clone()
+            };
+        }
+        Kind::Heal => {
+            return Edit {
+                retouch: source.retouch.clone(),
+                ..edit.clone()
+            };
+        }
+        Kind::Crop => {
+            return Edit {
+                geometry: source.geometry.clone(),
+                ..edit.clone()
+            };
+        }
+        Kind::Rows => {}
+    }
+    let mut from = rows(name, source);
+    let rank = |r: &RowInfo| match r.kind.as_str() {
+        "choice" => 0,
+        "toggle" => 1,
+        _ => 2,
+    };
+    from.sort_by_key(rank);
+    let mut out = edit.clone();
+    for r in from {
+        let mono = out.mono.as_deref().cloned().unwrap_or_default();
+        let next = match r.kind.as_str() {
+            "slider" | "toggle" | "choice" => {
+                let value = match r.kind.as_str() {
+                    "slider" => Value::Number { value: r.value },
+                    "toggle" => Value::Switch { on: r.on },
+                    _ => Value::Choice {
+                        name: r.current.clone(),
+                    },
+                };
+                if crate::frame::owns(&r.id) {
+                    out = crate::frame::applied(&out, &r.id, &value, size, camera).unwrap_or(out);
+                    continue;
+                }
+                if crate::expand::owns(&r.id) {
+                    crate::expand::applied(&mono, &r.id, &value)
+                } else {
+                    panels::applied(&mono, &r.id, &value)
+                }
+            }
+            "curve" => panels::with_curve(&mono, &r.points),
+            "scales" => panels::with_scales(&mono, &r.values),
+            _ => None,
+        };
+        if let Some(mono) = next {
+            out.mono = Some(Box::new(mono));
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     /// Every control the develop's panels, the expand and the frame have
-    /// is in one tab, once; and every control a tab names is one of them.
+    /// is in one module, once; and every control a module names is one
+    /// of them.
     #[test]
     fn every_control_is_placed_once() {
         let edit = Edit::default();
         let all = controls(&edit);
         let mut seen: HashMap<&str, usize> = HashMap::new();
-        for (_, _, items) in &TABS {
-            for item in *items {
+        for m in MODULES {
+            for item in m.items {
                 if let Row(id, _) = item {
                     assert!(all.contains_key(*id), "{id} is no control");
                     *seen.entry(id).or_default() += 1;
@@ -247,10 +518,19 @@ mod tests {
                 seen.get(id.as_str())
             );
         }
+        // Every module is in the develop's order once.
+        for m in MODULES {
+            assert_eq!(
+                ORDER.iter().filter(|n| **n == m.name).count(),
+                1,
+                "{}",
+                m.name
+            );
+        }
     }
 
     #[test]
-    fn a_tab_names_its_controls_and_keeps_their_values() {
+    fn a_module_names_its_controls_and_keeps_their_values() {
         let edit = Edit::default();
         let detail = rows("detail", &edit);
         let strength: Vec<&str> = detail
@@ -259,9 +539,8 @@ mod tests {
             .map(|r| r.label.as_str())
             .collect();
         assert_eq!(strength, ["Sharpen strength", "Denoise strength"]);
-        // No two controls of a tab read alike.
-        for (name, _, _) in &TABS {
-            let rows = rows(name, &edit);
+        for m in MODULES {
+            let rows = rows(m.name, &edit);
             let mut labels: Vec<&str> = rows
                 .iter()
                 .filter(|r| r.kind != "fold" && r.kind != "heading")
@@ -270,9 +549,8 @@ mod tests {
             labels.sort();
             let n = labels.len();
             labels.dedup();
-            assert_eq!(labels.len(), n, "{name} has two controls named alike");
+            assert_eq!(labels.len(), n, "{} has two controls named alike", m.name);
         }
-        // The light's exposure is BASIC's, value and range.
         let mono = mono_core::MonoEdit::default();
         let basic = panels::rows("mono-basic", &mono);
         let a = basic.iter().find(|r| r.id == "basic.exposure").unwrap();
@@ -281,12 +559,65 @@ mod tests {
             .find(|r| r.id == "basic.exposure")
             .unwrap();
         assert_eq!(*a, b);
-        assert!(rows(LOCAL, &edit).is_empty() && rows("nothing", &edit).is_empty());
-        assert_eq!(
-            tabs().iter().map(|t| t.title.as_str()).collect::<Vec<_>>(),
-            [
-                "FRAME", "LIGHT", "CURVE", "DETAIL", "LOCAL", "HEAL", "FINISH", "ADVANCED"
-            ]
+        assert!(rows("local", &edit).is_empty() && rows("nothing", &edit).is_empty());
+        let groups: Vec<&str> = MODULES.iter().map(|m| m.group).collect();
+        assert_eq!(groups.first(), Some(&"FRAME"));
+        assert_eq!(groups.last(), Some(&"MORE"));
+    }
+
+    fn set(edit: &Edit, id: &str, value: Value) -> Edit {
+        let mono = edit.mono.as_deref().cloned().unwrap_or_default();
+        Edit {
+            mono: Some(Box::new(panels::applied(&mono, id, &value).unwrap())),
+            ..edit.clone()
+        }
+    }
+
+    #[test]
+    fn the_modules_applied_are_listed_in_the_develops_order_and_removed() {
+        let start = Edit {
+            mono: Some(Box::default()),
+            ..Edit::default()
+        };
+        assert!(applied(&start, &start).is_empty());
+        let edit = set(&start, "vignette.amount", Value::Number { value: -0.6 });
+        let edit = set(&edit, "basic.exposure", Value::Number { value: 0.35 });
+        let edit = set(&edit, "basic.contrast", Value::Number { value: 12.0 });
+        let edit = set(
+            &edit,
+            "denoise.mode",
+            Value::Choice {
+                name: "Wavelet".into(),
+            },
         );
+        let list = applied(&edit, &start);
+        let names: Vec<&str> = list.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(names, ["detail", "light", "vignette"]);
+        let light = &list[1].summary;
+        assert!(light.starts_with("Exposure +0.35"), "{light}");
+        assert!(light.contains("Contrast"), "{light}");
+        assert!(
+            list[0].summary.contains("Denoise Wavelet"),
+            "{}",
+            list[0].summary
+        );
+        // Removed: back to the start, the others kept.
+        let size = (6000.0, 4000.0);
+        let without = transfer("light", &edit, &start, size, None);
+        let names: Vec<String> = applied(&without, &start)
+            .into_iter()
+            .map(|a| a.name)
+            .collect();
+        assert_eq!(names, ["detail", "vignette"]);
+        let none = transfer("detail", &without, &start, size, None);
+        let none = transfer("vignette", &none, &start, size, None);
+        assert_eq!(none.mono, start.mono);
+        // Pasted: a module of one edit onto another.
+        let pasted = transfer("light", &start, &edit, size, None);
+        let names: Vec<String> = applied(&pasted, &start)
+            .into_iter()
+            .map(|a| a.name)
+            .collect();
+        assert_eq!(names, ["light"]);
     }
 }

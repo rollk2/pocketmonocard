@@ -172,6 +172,11 @@ struct Session {
     moving: Option<(Edit, Edit)>,
     /// A brush stroke under a finger (§5016): its mask, and the stroke.
     stroke: Option<(u32, greycard_edit::brush::Stroke)>,
+    /// The edit a fresh open starts from: what a module removed goes
+    /// back to, and what a module is listed against (§5039).
+    start: Edit,
+    /// The module open, and the edit it opened on.
+    module: Option<(String, Edit)>,
     /// The FRAME tab up (§5038): the view shows the whole picture, the
     /// crop drawn over it by the app.
     framing: bool,
@@ -186,6 +191,12 @@ struct Session {
 impl Session {
     fn edit(&self) -> &Edit {
         self.sidecar.current()
+    }
+
+    /// The full develop's size, turned, which a crop's fractions are of.
+    fn size(&self) -> (f32, f32) {
+        let (w, h) = self.facts.full();
+        (w as f32, h as f32)
     }
 
     fn mono(&self) -> MonoEdit {
@@ -688,6 +699,8 @@ impl Engine {
             loupe_input: None,
             framing: false,
             frame_from: None,
+            start: start.clone(),
+            module: None,
         };
         let mut session = session;
         session.generation = self.background.supersede(Some(session.steps_now()));
@@ -1258,8 +1271,99 @@ impl Engine {
     }
 
     /// The develop's panels, in pipeline order.
-    pub fn panels(&self) -> Vec<PanelInfo> {
-        layout::tabs()
+    /// The editor's modules, in the tiles' order (§5039).
+    pub fn modules(&self) -> Vec<layout::ModuleInfo> {
+        layout::modules()
+    }
+
+    /// The modules that change the open picture from its start, in the
+    /// order the develop applies them, each with a line of its values.
+    pub fn applied_modules(&self) -> Result<Vec<layout::AppliedInfo>> {
+        self.with(|s| Ok(layout::applied(s.edit(), &s.start)))
+    }
+
+    /// Module `name` opened: what it is taken back to, compared with,
+    /// and folded from into one step.
+    pub fn module_begin(&self, name: String) -> Result<()> {
+        self.with(|s| {
+            s.module = Some((name, s.edit().clone()));
+            Ok(())
+        })
+    }
+
+    /// The picture without the open module's change while `on` (a press
+    /// held on it), else as it is.
+    pub fn module_compare(&self, on: bool) -> Result<Picture> {
+        self.with(|s| {
+            let edit = match (&s.module, on) {
+                (Some((_, before)), true) => before.clone(),
+                _ => s.edit().clone(),
+            };
+            self.gpu_or(s, &edit, Session::quick_of)
+        })
+    }
+
+    /// The open module closed: kept as one step (its steps since it
+    /// opened folded into one), or taken back to how it opened.
+    pub fn module_done(&self, keep: bool) -> Result<Picture> {
+        self.with(|s| {
+            let Some((name, before)) = s.module.take() else {
+                return self.quick_on(s);
+            };
+            let after = s.edit().clone();
+            if after != before {
+                // Back to the state the module opened on, when the
+                // history still holds it.
+                let mut back = 0;
+                while s.edit() != &before && s.sidecar.position() > 0 && back < 64 {
+                    s.sidecar.undo();
+                    back += 1;
+                }
+                if s.edit() != &before {
+                    // Gone from the history (too many steps): recorded.
+                    let target = if keep { after.clone() } else { before.clone() };
+                    s.sidecar
+                        .record_as(target, Some(format!("{} closed", title_of(&name))));
+                } else if keep {
+                    let label = layout::summary(&name, &after, &before)
+                        .map_or_else(|| title_of(&name), |w| format!("{}: {w}", title_of(&name)));
+                    s.sidecar.record_as(after, Some(label));
+                }
+                s.save()?;
+                s.generation = self.background.supersede(Some(s.steps_now()));
+            }
+            self.quick_on(s)
+        })
+    }
+
+    /// The picture with modules `names` as at the start, to compare, the
+    /// edit kept as it is; none named, the picture as it is.
+    pub fn hide_modules(&self, names: Vec<String>) -> Result<Picture> {
+        self.with(|s| {
+            let size = s.size();
+            let camera = s.facts.camera();
+            let mut edit = s.edit().clone();
+            for n in &names {
+                edit = layout::transfer(n, &edit, &s.start, size, camera);
+            }
+            self.gpu_or(s, &edit, Session::quick_of)
+        })
+    }
+
+    /// Module `name` taken off the picture, back as at the start: one step.
+    pub fn remove_module(&self, name: String) -> Result<Picture> {
+        self.with(|s| {
+            let edit = layout::transfer(&name, s.edit(), &s.start, s.size(), s.facts.camera());
+            if edit != *s.edit() {
+                if s.sidecar
+                    .record_as(edit, Some(format!("{} removed", title_of(&name))))
+                {
+                    s.save()?;
+                }
+                s.generation = self.background.supersede(Some(s.steps_now()));
+            }
+            self.quick_on(s)
+        })
     }
 
     /// Panel `name`'s controls over the open frame's edit.
@@ -1585,3 +1689,8 @@ pub fn sidecar_path(edits: &Path, key: &str) -> PathBuf {
 
 #[cfg(test)]
 mod tests;
+
+/// A module's title by name, the name itself for one not known.
+fn title_of(name: &str) -> String {
+    layout::module(name).map_or_else(|| name.to_string(), |m| m.title.to_string())
+}

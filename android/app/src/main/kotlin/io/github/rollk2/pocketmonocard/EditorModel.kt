@@ -22,7 +22,8 @@ import io.github.rollk2.pocketmonocard.engine.Dirs
 import io.github.rollk2.pocketmonocard.engine.Engine
 import io.github.rollk2.pocketmonocard.engine.FrameInfo
 import io.github.rollk2.pocketmonocard.engine.MaskInfo
-import io.github.rollk2.pocketmonocard.engine.PanelInfo
+import io.github.rollk2.pocketmonocard.engine.ModuleInfo
+import io.github.rollk2.pocketmonocard.engine.AppliedInfo
 import io.github.rollk2.pocketmonocard.engine.PatchInfo
 import io.github.rollk2.pocketmonocard.engine.Picture
 import io.github.rollk2.pocketmonocard.engine.Point
@@ -50,7 +51,16 @@ data class EditorState(
     /** The loupe's region at 1:1 (§5005), and whether it is the one shown. */
     val loupe: Bitmap? = null,
     val loupeOn: Boolean = false,
-    val panels: List<PanelInfo> = emptyList(),
+    /** The editor's modules, in the tiles' order (§5039). */
+    val panels: List<ModuleInfo> = emptyList(),
+    /** The module open full screen, none at rest. */
+    val openModule: String? = null,
+    /** The modules that change the picture, in the develop's order. */
+    val applied: List<AppliedInfo> = emptyList(),
+    /** Modules of that list hidden to compare, the edit kept. */
+    val hidden: Set<String> = emptySet(),
+    /** A press held on the picture: shown without the module's change. */
+    val comparing: Boolean = false,
     val rows: Map<String, List<RowInfo>> = emptyMap(),
     val busy: String? = null,
     /** The gallery on show, not the editor. */
@@ -215,7 +225,7 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         viewModelScope.launch {
-            val panels = withContext(engineThread) { engine.panels() }
+            val panels = withContext(engineThread) { engine.modules() }
             _state.update { it.copy(panels = panels) }
             launch {
                 for (first in paints) {
@@ -415,6 +425,7 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
     /** The MASKS tab shown or left: the chosen mask hatched on the view
      *  while it is. */
     fun masksTab(on: Boolean) {
+        if (on == _state.value.masksTab && !on) return
         _state.update { it.copy(masksTab = on) }
         viewModelScope.launch {
             val p = withContext(engineThread) {
@@ -439,6 +450,72 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
             }
             if (p != null) show(p, null, null)
         }
+    }
+
+    /** Module `name` opened full screen (§5039): what ✗ takes back to
+     *  and a held press compares with is the edit now; its tool on the
+     *  picture, for the crop, the masks and the repairs. */
+    fun openModule(name: String) {
+        val kind = _state.value.panels.firstOrNull { it.name == name }?.kind ?: return
+        _state.update { it.copy(openModule = name, comparing = false) }
+        viewModelScope.launch { withContext(engineThread) { runCatching { engine.moduleBegin(name) } } }
+        masksTab(kind == "local")
+        healTab(kind == "heal")
+        frameTab(kind == "crop")
+    }
+
+    /** The open module closed: kept as one step, or taken back. */
+    fun closeModule(keep: Boolean) {
+        if (_state.value.openModule == null) return
+        masksTab(false)
+        healTab(false)
+        frameTab(false)
+        _state.update { it.copy(openModule = null, comparing = false) }
+        step(then = ::full) { engine.moduleDone(keep) }
+    }
+
+    /** A press held on the picture: without the module's change. */
+    fun compare(on: Boolean) {
+        if (_state.value.comparing == on) return
+        _state.update { it.copy(comparing = on) }
+        viewModelScope.launch {
+            val p = withContext(engineThread) { runCatching { engine.moduleCompare(on) }.getOrNull() }
+            p?.let { show(it, null, null) }
+        }
+    }
+
+    /** The modules applied read again, nothing hidden. */
+    fun loadApplied() {
+        viewModelScope.launch {
+            val list = withContext(engineThread) { runCatching { engine.appliedModules() }.getOrDefault(emptyList()) }
+            _state.update { it.copy(applied = list) }
+        }
+    }
+
+    /** Module `name` hidden to compare, or shown again. */
+    fun toggleHidden(name: String) {
+        val hidden = _state.value.hidden.let { if (name in it) it - name else it + name }
+        showHidden(hidden)
+    }
+
+    /** Nothing hidden any more: the picture as it is. */
+    fun unhideAll() {
+        if (_state.value.hidden.isNotEmpty()) showHidden(emptySet())
+    }
+
+    private fun showHidden(hidden: Set<String>) {
+        _state.update { it.copy(hidden = hidden) }
+        viewModelScope.launch {
+            val p = withContext(engineThread) { runCatching { engine.hideModules(hidden.toList()) }.getOrNull() }
+            p?.let { show(it, null, null) }
+        }
+    }
+
+    /** Module `name` taken off the picture: one step. */
+    fun removeModule(name: String) {
+        _state.update { it.copy(hidden = it.hidden - name) }
+        step(then = ::full) { engine.removeModule(name) }
+        loadApplied()
     }
 
     /** The FRAME tab shown or left (§5038): shown, the view draws the
@@ -549,7 +626,7 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun rowsNow(): Map<String, List<RowInfo>> =
-        _state.value.panels.ifEmpty { engine.panels() }.associate { it.name to engine.rows(it.name) }
+        _state.value.panels.ifEmpty { engine.modules() }.associate { it.name to engine.rows(it.name) }
 
     /** The gallery read again from the phone's media. */
     fun loadGallery() {

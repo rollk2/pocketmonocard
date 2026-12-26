@@ -98,7 +98,16 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         debugOpen(intent)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = Amber,
+                    onPrimary = Color.Black,
+                    secondaryContainer = Amber,
+                    onSecondaryContainer = Color.Black,
+                    background = Color.Black,
+                    surface = Color(0xFF121212),
+                ),
+            ) {
                 Editor(model)
             }
         }
@@ -238,35 +247,44 @@ fun Editor(model: EditorModel) {
         }
         return
     }
+    // The editor by modules (§5039): at rest the picture alone, Tools,
+    // Export and More below; a module full screen with ✗ and ✓.
+    val module = state.openModule?.let { n -> state.panels.firstOrNull { it.name == n } }
+    var tools by remember { mutableStateOf(false) }
+    var appliedSheet by remember { mutableStateOf(false) }
+    val params = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
+    val folds = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
+    val live = remember { mutableStateOf<Pair<String, Float>?>(null) }
+    val hint = hintSeen()
+    val context = LocalContext.current
+    BackHandler(enabled = module != null) { model.closeModule(false) }
+    val moduleRows = module?.let { state.rows[it.name] }.orEmpty()
+    val moduleParams = parameters(moduleRows, folds)
+    val current = module?.let { m ->
+        moduleParams.firstOrNull { it.id == params[m.name] } ?: moduleParams.firstOrNull { it.enabled } ?: moduleParams.firstOrNull()
+    }
+    // A value moved and landed: the live one let go.
+    androidx.compose.runtime.LaunchedEffect(current?.id, current?.value) {
+        if (live.value?.first == current?.id && live.value?.second == current?.value) live.value = null
+    }
     Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // Back, Undo, Redo, Export; the rest in the menu (§5038).
-            TextButton(onClick = model::toGallery) { Text("‹ Back") }
-            Spacer(Modifier.weight(1f))
-            val info = state.info
-            TextButton(onClick = model::undo, enabled = info?.canUndo == true) { Text("Undo") }
-            TextButton(onClick = model::redo, enabled = info?.canRedo == true) { Text("Redo") }
-            TextButton(onClick = model::export, enabled = info != null && state.busy == null) { Text("Export") }
-            Overflow {
-                state.name?.let { name ->
-                    androidx.compose.material3.DropdownMenuItem(text = { Text(name, color = Color.Gray) }, onClick = {}, enabled = false)
-                }
-                if (state.picture != null || state.onView) {
-                    androidx.compose.material3.DropdownMenuItem(
-                        text = { Text(if (state.loupeOn) "Fit to screen" else "View at 100 %") },
-                        onClick = { it(); if (state.loupeOn) model.fit() else model.loupeAt(0.5f, 0.5f) },
-                        enabled = state.busy == null,
-                    )
-                }
-                state.current?.let { entry ->
-                    androidx.compose.material3.DropdownMenuItem(
-                        text = { Text("Delete photo", color = Color(0xFFE57373)) },
-                        onClick = { it(); model.askTrash(entry) },
-                    )
-                }
+        if (module == null) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = model::toGallery) { Text("‹ Back") }
+                Text(
+                    state.name ?: "",
+                    Modifier.weight(1f).padding(horizontal = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.Gray,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+                val info = state.info
+                TextButton(onClick = model::undo, enabled = info?.canUndo == true) { Text("Undo") }
+                TextButton(onClick = model::redo, enabled = info?.canRedo == true) { Text("Redo") }
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -277,6 +295,15 @@ fun Editor(model: EditorModel) {
             }
             when {
                 loupe != null && state.loupeOn -> LoupePicture(loupe, onFit = model::fit)
+                module != null && module.kind == "rows" -> ModuleGestures(
+                    moduleParams,
+                    current,
+                    live,
+                    model.global,
+                    onPick = { params[module.name] = it },
+                    onCompare = model::compare,
+                    onUsed = { if (!hint.value) { hint.value = true; markHintSeen(context) } },
+                )
                 state.onView -> ViewGestures(
                     state.viewSize,
                     state.zoomed,
@@ -297,6 +324,15 @@ fun Editor(model: EditorModel) {
                 }
                 state.busy == null -> Button(onClick = { pick.launch(RAW_TYPES) }) { Text("Open a DNG") }
             }
+            if (module != null && module.kind == "rows") {
+                Box(Modifier.align(Alignment.TopCenter)) {
+                    val pill = current?.let { r ->
+                        val v = live.value?.takeIf { it.first == r.id }?.second ?: r.value
+                        "${r.label} ${signed(r, v)}"
+                    } ?: if (state.comparing) "" else module.title
+                    ModulePill(if (state.comparing) "Before" else pill, hint = !hint.value && current != null)
+                }
+            }
             state.busy?.let {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator()
@@ -305,7 +341,73 @@ fun Editor(model: EditorModel) {
             }
         }
         Note(state, model)
-        if (state.info != null) Tools(state, model)
+        if (state.info != null) {
+            if (module == null) {
+                val line = listOfNotNull(
+                    "100 %, the region alone".takeIf { state.loupeOn },
+                    "reduced, the full develop follows".takeIf { !state.exact },
+                ).joinToString(" · ")
+                if (line.isNotEmpty()) {
+                    Text(line, Modifier.padding(horizontal = 16.dp), color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceAround,
+                ) {
+                    TextButton(onClick = { tools = true }) { Text("Tools", style = MaterialTheme.typography.titleMedium) }
+                    TextButton(onClick = model::export, enabled = state.busy == null) {
+                        Text("Export", style = MaterialTheme.typography.titleMedium)
+                    }
+                    Overflow {
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text("Modules applied") },
+                            onClick = { it(); model.loadApplied(); appliedSheet = true },
+                        )
+                        if (state.picture != null || state.onView) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(if (state.loupeOn) "Fit to screen" else "View at 100 %") },
+                                onClick = { it(); if (state.loupeOn) model.fit() else model.loupeAt(0.5f, 0.5f) },
+                                enabled = state.busy == null,
+                            )
+                        }
+                        state.current?.let { entry ->
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("Delete photo", color = Color(0xFFE57373)) },
+                                onClick = { it(); model.askTrash(entry) },
+                            )
+                        }
+                    }
+                }
+            } else {
+                ModuleArea {
+                    when (module.kind) {
+                        "crop" -> FramePanel(moduleRows, model)
+                        "local" -> MasksPanel(state, model)
+                        "heal" -> HealPanel(state, model)
+                        else -> ModuleRows(moduleRows, folds, current, live, model.global, onPick = { params[module.name] = it })
+                    }
+                }
+                ModuleBar(
+                    module.title,
+                    onCancel = { live.value = null; model.closeModule(false) },
+                    onKeep = { live.value = null; model.closeModule(true) },
+                )
+            }
+        }
+    }
+    if (tools) {
+        ToolsSheet(state.panels, onPick = { tools = false; model.openModule(it) }, onClose = { tools = false })
+    }
+    if (appliedSheet) {
+        AppliedSheet(
+            state.applied,
+            state.hidden,
+            onOpen = { appliedSheet = false; model.unhideAll(); model.openModule(it) },
+            onHide = model::toggleHidden,
+            onRemove = model::removeModule,
+            onClose = { appliedSheet = false; model.unhideAll() },
+        )
     }
 }
 
@@ -325,7 +427,7 @@ private fun frameExclusion(frame: List<Float>?): Modifier {
 /** The ⋮ menu: what a bar holds that is seldom wanted (§5038). Each
  *  item is handed the menu's close. */
 @Composable
-private fun Overflow(items: @Composable androidx.compose.foundation.layout.ColumnScope.(close: () -> Unit) -> Unit) {
+internal fun Overflow(items: @Composable androidx.compose.foundation.layout.ColumnScope.(close: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         TextButton(onClick = { open = true }) { Text("⋮", style = MaterialTheme.typography.titleLarge) }
@@ -375,64 +477,10 @@ private fun ZoomablePicture(bitmap: android.graphics.Bitmap, onLoupe: (Float, Fl
     )
 }
 
-/** The develop's panels as tabs, each control drawn from its row. */
-@Composable
-private fun Tools(state: EditorState, model: EditorModel) {
-    // The tabs by how a picture is worked on (§5038); the editor opens
-    // on LIGHT, so the crop's frame is not over every picture opened.
-    val tabs = state.panels
-    if (tabs.isEmpty()) return
-    var tab by remember { mutableIntStateOf(-1) }
-    val at = if (tab < 0) tabs.indexOfFirst { it.name == "light" }.coerceAtLeast(0) else tab.coerceIn(0, tabs.size - 1)
-    val name = tabs[at].name
-    val onMasks = name == "local"
-    val onHeal = name == "heal"
-    val onFrame = name == "frame"
-    LaunchedEffect(onMasks) { model.masksTab(onMasks) }
-    LaunchedEffect(onHeal) { model.healTab(onHeal) }
-    LaunchedEffect(onFrame) { model.frameTab(onFrame) }
-    val debug = (LocalContext.current.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
-    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-        SecondaryScrollableTabRow(selectedTabIndex = at, edgePadding = 8.dp) {
-            tabs.forEachIndexed { i, p ->
-                Tab(selected = at == i, onClick = { tab = i }, text = { Text(p.title) })
-            }
-        }
-        Column(
-            Modifier
-                .fillMaxWidth()
-                // One height whatever the tab: a picture that changed size
-                // with the tab would move under the masks' handles (§5015).
-                .height(260.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-        ) {
-            val rows = state.rows[name].orEmpty()
-            when {
-                onMasks -> MasksPanel(state, model)
-                onHeal -> HealPanel(state, model)
-                onFrame -> FramePanel(rows, model)
-                else -> Sections(rows, model.global)
-            }
-        }
-        // The timings and the GPU for the debug build; what a tester
-        // needs to know, for every build.
-        val line = listOfNotNull(
-            state.seconds?.takeIf { debug }?.let { "preview in %.2f s".format(it) },
-            "GPU".takeIf { debug && state.onView },
-            "100 %, the region alone".takeIf { state.loupeOn },
-            "reduced, the full develop follows".takeIf { !state.exact },
-        ).joinToString(" · ")
-        if (line.isNotEmpty()) {
-            Text(line, Modifier.padding(horizontal = 16.dp), color = Color.Gray, style = MaterialTheme.typography.labelSmall)
-        }
-    }
-}
-
 /** A tab's rows: a heading is always open, a fold shut until tapped,
  *  what follows either belonging to it until the next. */
 @Composable
-private fun Sections(rows: List<RowInfo>, target: Target) {
+internal fun Sections(rows: List<RowInfo>, target: Target) {
     val open = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
     var shown = true
     rows.forEach { row ->
@@ -468,7 +516,7 @@ private fun Sections(rows: List<RowInfo>, target: Target) {
  *  and the straighten, whose move shows a finer grid. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FramePanel(rows: List<RowInfo>, model: EditorModel) {
+internal fun FramePanel(rows: List<RowInfo>, model: EditorModel) {
     rows.firstOrNull { it.id == "frame.aspect" }?.let { row ->
         Text(row.label, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -517,12 +565,12 @@ private fun FramePanel(rows: List<RowInfo>, model: EditorModel) {
 }
 
 /** A slider's number as the desktop shows it. */
-private fun shown(row: RowInfo, v: Float): String =
+internal fun shown(row: RowInfo, v: Float): String =
     "%.${row.places}f".format(v * row.scale) + row.unit
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Control(row: RowInfo, target: Target) {
+internal fun Control(row: RowInfo, target: Target) {
     when (row.kind) {
         "fold", "heading" -> Text(
             row.label.uppercase(),
@@ -586,7 +634,7 @@ private fun Control(row: RowInfo, target: Target) {
  *  shown, Done sets it as one step and anything else lets it go; a double
  *  tap puts the control back at its default. */
 @Composable
-private fun SliderNumber(row: RowInfo, v: Float, onSet: (Float) -> Unit) {
+internal fun SliderNumber(row: RowInfo, v: Float, onSet: (Float) -> Unit) {
     var typing by remember(row.id) { mutableStateOf(false) }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     if (!typing) {
@@ -805,7 +853,7 @@ private fun GpuView(model: EditorModel) {
  *  zoomed, and puts the loupe on the point tapped when not, the picture
  *  `size` and centred in the view. */
 @Composable
-private fun ViewGestures(
+internal fun ViewGestures(
     size: Pair<Int, Int>,
     zoomed: Boolean,
     model: EditorModel,
@@ -1114,7 +1162,7 @@ private fun Float.pow2() = this * this
  *  controls, Monocard's (§5015). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MasksPanel(state: EditorState, model: EditorModel) {
+internal fun MasksPanel(state: EditorState, model: EditorModel) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         state.masks.forEach { m ->
             FilterChip(
@@ -1157,7 +1205,7 @@ private fun MasksPanel(state: EditorState, model: EditorModel) {
  *  patches made; a tap on the picture heals a spot, a stroke a line. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun HealPanel(state: EditorState, model: EditorModel) {
+internal fun HealPanel(state: EditorState, model: EditorModel) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf("Heal", "Clone").forEach { m ->
             FilterChip(selected = state.healMethod == m, onClick = { model.healMethod(m) }, label = { Text(m) })
