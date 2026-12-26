@@ -73,7 +73,7 @@ fun About(onBack: () -> Unit) {
             Text(
                 "Free software under the GNU General Public License, version 3 or later; " +
                     "the app as a whole is under version 3, as it carries code that states no " +
-                    "\"or later\". Built on Monocard by Stéphane Busso, itself built on " +
+                    "\"or later\" (the toner baths, from NegPy; the film's curves, from spektrafilm). Built on Monocard by Stéphane Busso, itself built on " +
                     "Greycard by Jess Olmstead; not published or endorsed by either.",
                 Modifier.padding(top = 12.dp),
                 color = Color.LightGray,

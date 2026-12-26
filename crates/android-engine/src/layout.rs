@@ -196,6 +196,30 @@ pub const MODULES: &[Module] = &[
         items: &[],
     },
     Module {
+        name: "toning",
+        title: "Toning",
+        group: "LOOK",
+        kind: Kind::Rows,
+        items: &[
+            Row("toning.preset", Some("Preset")),
+            Heading("heading.split", "Split toning"),
+            Row("toning.hue", None),
+            Row("toning.amount", None),
+            Row("toning.high-hue", None),
+            Row("toning.high-amount", None),
+            Row("toning.low-hue", None),
+            Row("toning.low-amount", None),
+            Row("toning.balance", None),
+            Fold("fold.baths", "Toner baths"),
+            Row("toning.selenium", None),
+            Row("toning.sepia", None),
+            Row("toning.gold", None),
+            Row("toning.blue", None),
+            Row("toning.copper", None),
+            Row("toning.vanadium", None),
+        ],
+    },
+    Module {
         name: "solarize",
         title: "Solarize",
         group: "LOOK",
@@ -259,6 +283,7 @@ fn controls(edit: &Edit) -> HashMap<String, RowInfo> {
     let mono = edit.mono.as_deref().cloned().unwrap_or_default();
     panels::DEVELOP
         .iter()
+        .chain(panels::FINISH.iter().map(|(p, _)| p))
         .flat_map(|p| panels::rows(p, &mono))
         .chain(crate::expand::rows(&mono))
         .chain(crate::frame::rows(&edit.geometry))

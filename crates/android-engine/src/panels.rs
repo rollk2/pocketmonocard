@@ -26,6 +26,10 @@ pub const DEVELOP: [&str; 5] = [
     "mono-advanced",
 ];
 
+/// The print's panel, for its toning alone (§5044): the paper is not
+/// offered.
+pub const FINISH: [(&str, &str); 1] = [("mono-print", "toning.")];
+
 /// The kinds of row the app draws.
 const DRAWN: [&str; 7] = [
     "slider", "toggle", "choice", "curve", "scales", "fold", "heading",
@@ -118,13 +122,15 @@ fn folds(name: &str) -> BTreeSet<String> {
 /// Panel `name`'s controls over `edit`, those the app draws; a section
 /// title with nothing under it left out.
 pub fn rows(name: &str, edit: &MonoEdit) -> Vec<RowInfo> {
-    if !DEVELOP.contains(&name) {
+    let only = FINISH.iter().find(|(p, _)| *p == name).map(|(_, ids)| *ids);
+    if !DEVELOP.contains(&name) && only.is_none() {
         return Vec::new();
     }
     let state = MonoUiState::default();
     let drawn: Vec<RowInfo> = panel::rows(name, edit, &state, &folds(name))
         .into_iter()
         .filter(|r| DRAWN.contains(&r.kind) && EDIT_IDS.contains(r.id))
+        .filter(|r| only.is_none_or(|ids| r.id.starts_with(ids)))
         .map(|r| {
             let mut options: Vec<String> = r.options.iter().map(|o| o.to_string()).collect();
             if r.id == DENOISE {
