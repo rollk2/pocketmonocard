@@ -6,6 +6,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -154,6 +155,19 @@ fun Editor(model: EditorModel) {
             permission.launch(read)
         }
     }
+    // JPEGs made for a share: Android's share sheet (§5041).
+    LaunchedEffect(state.share) {
+        val uris = state.share ?: return@LaunchedEffect
+        val send = if (uris.size == 1) {
+            Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
+        } else {
+            Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+        }
+        send.type = "image/jpeg"
+        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        app.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        model.shared()
+    }
     LaunchedEffect(state.trash) {
         state.trash?.let { trash.launch(IntentSenderRequest.Builder(it).build()) }
     }
@@ -208,7 +222,18 @@ fun Editor(model: EditorModel) {
     }
     if (state.inGallery) {
         Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (state.selected.isNotEmpty()) {
+                // Photos chosen (§5041): what can be done to them.
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = model::clearSelection) { Text("✕") }
+                    Text("${state.selected.size} selected", Modifier.weight(1f), color = Color.White)
+                    TextButton(onClick = { model.share() }, enabled = state.batch == null) { Text("Share") }
+                    TextButton(
+                        onClick = { state.entries.firstOrNull { it.uri.toString() in state.selected }?.let(model::askTrash); model.clearSelection() },
+                        enabled = state.selected.size == 1 && state.batch == null,
+                    ) { Text("Delete", color = Color(0xFFE57373)) }
+                }
+            } else Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "Monocard Pocket",
                     Modifier.weight(1f).padding(start = 12.dp),
@@ -224,6 +249,12 @@ fun Editor(model: EditorModel) {
                 }
             }
             Note(state, model)
+            state.batch?.let {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Text(it, Modifier.padding(start = 10.dp), color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                }
+            }
             // A batch importing while the app does something else, or
             // after the camera screen was left: shown, and a tap goes back.
             if (imports.running) {
@@ -236,7 +267,16 @@ fun Editor(model: EditorModel) {
             }
             when {
                 state.entries.isNotEmpty() ->
-                    GalleryGrid(state.entries, state.edited, app, galleryScroll, onOpen = model::openEntry, onDelete = model::askTrash)
+                    GalleryGrid(
+                        state.entries,
+                        state.edited,
+                        app,
+                        galleryScroll,
+                        // A long press chooses; chosen ones, a tap does too.
+                        onOpen = { if (state.selected.isEmpty()) model.openEntry(it) else model.select(it) },
+                        onDelete = model::select,
+                        selected = state.selected,
+                    )
                 state.galleryLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }

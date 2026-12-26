@@ -805,3 +805,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§5038. Tabs by how a picture is worked, and FRAME](notes/5038-tabs-by-how-a-picture-is-worked-and-frame.md) (2026-12-24)
 - [§5039. The editor by modules](notes/5039-the-editor-by-modules.md) (2026-12-26)
 - [§5040. The camera's photos newest first](notes/5040-the-cameras-photos-newest-first.md) (2026-12-26)
+- [§5041. Share from the gallery](notes/5041-share-from-the-gallery.md) (2026-12-26)

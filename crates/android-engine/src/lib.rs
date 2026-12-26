@@ -1479,6 +1479,68 @@ impl Engine {
     /// The open frame at full size as a JPEG at `out`, with the raw's
     /// metadata and the edit in its XMP, as the editor's export writes it.
     pub fn export(&self, out: String) -> Result<ExportInfo> {
+        self.export_with(out, None)
+    }
+
+    /// The open frame as [`Self::export`] makes it, for a share (§5041):
+    /// with `borders` in place of the edit's own where given, the edit
+    /// left as it is.
+    pub fn export_shared(&self, out: String, borders: Option<Borders>) -> Result<ExportInfo> {
+        self.export_with(out, borders.map(|b| b.expand()))
+    }
+
+    /// The ratios the borders take, by name, width over height; "None"
+    /// for sides of their own.
+    pub fn border_ratios(&self) -> Vec<BorderRatio> {
+        expand::RATIOS
+            .iter()
+            .map(|(name, value)| BorderRatio {
+                name: (*name).into(),
+                value: *value,
+            })
+            .collect()
+    }
+}
+
+/// Borders for a share (§5041): a ratio (0 for none) or sides, in
+/// shares of the picture's long side, and the canvas's grey, 0 black to
+/// 1 white, as the Borders module sets them.
+#[derive(uniffi::Record, Debug, Clone, PartialEq)]
+pub struct Borders {
+    pub ratio: f32,
+    pub top: f32,
+    pub bottom: f32,
+    pub left: f32,
+    pub right: f32,
+    pub level: f32,
+}
+
+impl Borders {
+    fn expand(&self) -> mono_core::edit::Expand {
+        mono_core::edit::Expand {
+            ratio: self.ratio,
+            top: self.top,
+            bottom: self.bottom,
+            left: self.left,
+            right: self.right,
+            level: self.level,
+        }
+        .held()
+    }
+}
+
+#[derive(uniffi::Record, Debug, Clone, PartialEq)]
+pub struct BorderRatio {
+    pub name: String,
+    pub value: f32,
+}
+
+impl Engine {
+    fn export_with(
+        &self,
+        out: String,
+        borders: Option<mono_core::edit::Expand>,
+    ) -> Result<ExportInfo> {
         self.with(|s| {
             let started = Instant::now();
             let edit = s.edit().clone();
@@ -1486,9 +1548,11 @@ impl Engine {
             let made = s.developed(&edit)?;
             let mut rendered =
                 finish::finish_file(&WorkingImage::new(0, 0), &edit, made, &settings)?;
-            // The expand canvas last, round the finished picture (§5035).
-            if let Some(m) = edit.mono.as_deref() {
-                expand::rendered(&mut rendered, &m.expand, settings.for_edit(&edit).space);
+            // The expand canvas last, round the finished picture (§5035);
+            // a share's borders in its place.
+            let canvas = borders.or_else(|| edit.mono.as_deref().map(|m| m.expand));
+            if let Some(canvas) = canvas {
+                expand::rendered(&mut rendered, &canvas, settings.for_edit(&edit).space);
             }
             let origin = export::Origin {
                 source_name: Some(s.name.clone()),
@@ -1508,7 +1572,10 @@ impl Engine {
             })
         })
     }
+}
 
+#[uniffi::export]
+impl Engine {
     /// Whether the document `key` names has an edit of its own here.
     pub fn has_edit(&self, key: String) -> bool {
         sidecar_path(&self.edits, &key).exists()

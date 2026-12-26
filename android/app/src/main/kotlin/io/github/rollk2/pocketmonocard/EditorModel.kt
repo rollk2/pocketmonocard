@@ -24,6 +24,7 @@ import io.github.rollk2.pocketmonocard.engine.FrameInfo
 import io.github.rollk2.pocketmonocard.engine.MaskInfo
 import io.github.rollk2.pocketmonocard.engine.ModuleInfo
 import io.github.rollk2.pocketmonocard.engine.AppliedInfo
+import io.github.rollk2.pocketmonocard.engine.Borders
 import io.github.rollk2.pocketmonocard.engine.PatchInfo
 import io.github.rollk2.pocketmonocard.engine.Picture
 import io.github.rollk2.pocketmonocard.engine.Point
@@ -66,6 +67,12 @@ data class EditorState(
     /** The gallery on show, not the editor. */
     val inGallery: Boolean = true,
     val entries: List<Entry> = emptyList(),
+    /** Photos chosen in the gallery (§5041), by their address. */
+    val selected: Set<String> = emptySet(),
+    /** A batch over chosen photos at work: what it is at. */
+    val batch: String? = null,
+    /** JPEGs made for a share, for the share sheet. */
+    val share: List<Uri>? = null,
     /** The keys of the entries with an edit of their own. */
     val edited: Set<String> = emptySet(),
     val galleryLoading: Boolean = false,
@@ -651,6 +658,66 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A raw picked from the files, not the gallery. */
+    /** A photo chosen in the gallery, or let go. */
+    fun select(entry: Entry) {
+        val key = entry.uri.toString()
+        _state.update { it.copy(selected = if (key in it.selected) it.selected - key else it.selected + key) }
+    }
+
+    fun clearSelection() = _state.update { it.copy(selected = emptySet()) }
+
+    /** The chosen photos, in the gallery's order. */
+    private fun chosen(): List<Entry> = _state.value.let { s -> s.entries.filter { it.uri.toString() in s.selected } }
+
+    /** Each chosen photo opened in turn and `each` done to it, the
+     *  frame let go after; what `each` answers, of those that worked. */
+    private suspend fun <T> overChosen(verb: String, each: (Entry, Int) -> T): Pair<List<T>, List<String>> {
+        val app = getApplication<Application>()
+        val list = chosen()
+        val done = mutableListOf<T>()
+        val failed = mutableListOf<String>()
+        _state.update { it.copy(current = null, info = null, picture = null, onView = false) }
+        withContext(engineThread) {
+            for ((i, e) in list.withIndex()) {
+                _state.update { it.copy(batch = "$verb ${i + 1} of ${list.size}: ${e.name}") }
+                runCatching {
+                    openUri(app, e.uri, e.name)
+                    each(e, i)
+                }.fold({ done += it }, { failed += "${e.name}: ${it.message}" })
+            }
+            runCatching { engine.closeFrame() }
+            release()
+        }
+        _state.update { it.copy(batch = null) }
+        return done to failed
+    }
+
+    /** The chosen photos exported as JPEGs under their edits and handed
+     *  to the share sheet (§5041); with `borders`, those in place of the
+     *  edits' own, the edits left as they are (§5042). */
+    fun share(borders: Borders? = null) {
+        val app = getApplication<Application>()
+        val dir = File(app.cacheDir, "share").apply { deleteRecursively(); mkdirs() }
+        viewModelScope.launch {
+            val (files, failed) = overChosen("Exporting") { e, _ ->
+                val out = File(dir, e.name.substringBeforeLast('.') + "-pm.jpg")
+                engine.exportShared(out.path, borders)
+                out
+            }
+            val uris = files.map { androidx.core.content.FileProvider.getUriForFile(app, "${app.packageName}.share", it) }
+            _state.update {
+                it.copy(
+                    share = uris.takeIf { u -> u.isNotEmpty() },
+                    selected = emptySet(),
+                    message = failed.takeIf { f -> f.isNotEmpty() }?.joinToString("\n", prefix = "Not exported: "),
+                )
+            }
+        }
+    }
+
+    /** The share sheet was shown. */
+    fun shared() = _state.update { it.copy(share = null) }
+
     fun openPicked(uri: Uri) {
         _state.update { it.copy(current = null) }
         open(uri)

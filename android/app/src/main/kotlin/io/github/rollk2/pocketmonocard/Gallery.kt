@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.foundation.border
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -148,6 +149,7 @@ fun GalleryGrid(
     scroll: androidx.compose.foundation.lazy.grid.LazyGridState,
     onOpen: (Entry) -> Unit,
     onDelete: (Entry) -> Unit,
+    selected: Set<String> = emptySet(),
 ) {
     LazyVerticalGrid(GridCells.Adaptive(112.dp), Modifier.fillMaxSize(), state = scroll) {
         items(entries, key = { it.uri.toString() }) { entry ->
@@ -165,6 +167,14 @@ fun GalleryGrid(
             ) {
                 bitmap?.let {
                     Image(it.asImageBitmap(), entry.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                }
+                if (entry.uri.toString() in selected) {
+                    // Chosen (§5041): an amber frame and a tick.
+                    Box(Modifier.fillMaxSize().border(3.dp, Amber))
+                    Box(
+                        Modifier.align(Alignment.BottomEnd).padding(6.dp).size(22.dp).background(Amber, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("✓", color = Color.Black, style = MaterialTheme.typography.labelMedium) }
                 }
                 if (entry.uri.toString() in edited) {
                     // Edited here: a dot in the corner.
