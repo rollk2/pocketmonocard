@@ -916,38 +916,22 @@ touches.
 ### Android (Monocard Pocket)
 
 On the phone, GR IV Monochrome raws imported from the camera over its
-Wi-Fi open from the gallery developed, are framed, straightened and
-healed, follow Monocard's RAW panels in tabs by how a picture is
-worked, gradients and brush on the GPU, undo, export a JPEG to the
-chosen folder, and open again under their edit (§5002 to §5038).
+Wi-Fi open from the gallery developed and are worked in modules, one
+full screen at a time: framed, straightened, healed, Monocard's RAW
+panels, toning, grain and film looks from .cube LUTs, gradients and
+brush on the GPU; undo; export a JPEG to the chosen folder or share
+from the gallery with borders; an edit copied to other photos; and
+open again under their edit (§5002 to §5049).
 
-#### 0.5.0: the editor by modules
+#### Next
 
-On the phone, a photo opens alone on the screen; Tools opens its
-modules by kind of result, each full screen with ✗ and ✓, the
-modules applied listed under More; photos are shared from the
-gallery, edits copied from one photo to others, and toning, grain and
-film looks are in the app.
-
-- [ ] The editor by modules, as Snapseed has it, in place of the tabs:
-      Tools, a module full screen, the modules applied (§5039)
-- [ ] The camera's photos newest first, both stores merged
-- [ ] Share from the gallery: photos chosen, exported, Android's share
-      sheet
-- [ ] Borders at share time, on the shared files alone
-- [ ] Copy an edit, paste it on photos chosen in the gallery, by module
-- [ ] Toning: Monocard's split toning and toner baths, no paper or
-      print
-- [ ] Grain, from Monocard's FILM panel
-- [ ] Film looks from .cube LUTs: imported, kept, applied with a
-      strength, exported
-- [ ] A quicker first picture on open, and the profiled denoise seen
-      while a develop control moves (§5036)
-- [ ] The stock viewport's nine tests that fail on Adreno, eight of
-      them the output sharpen: its targets read back on the phone
-      against the CPU's, run-time indexes and NaN tests ruled out
-      (§5003, §5029)
-- [ ] A batch of 20 photos or more imported with the screen off
+- [ ] A batch of 20 photos or more imported with the screen off,
+      tried against the camera, and the newest-first list seen on it.
+      Waits on the camera at hand (§5049)
+- [ ] The stock viewport's last three tests on Adreno: two output
+      sharpen cases with two masks at their own radii, the second of
+      a run of blurs over the array texture lost by the compiler, and
+      a texture turn 2 levels off (§5048)
 
 #### Postponed
 
