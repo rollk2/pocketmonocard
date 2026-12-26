@@ -220,6 +220,15 @@ fun Editor(model: EditorModel) {
     state.choosing?.takeIf { state.trash == null }?.let { entry ->
         TrashChoice(entry, onChoose = { model.trash(entry, it) }, onCancel = model::cancelTrash)
     }
+    var shareAsk by remember { mutableStateOf(false) }
+    if (shareAsk) {
+        ShareDialog(
+            state.selected.size,
+            remember { model.borderRatios() },
+            onShare = { shareAsk = false; model.share(it) },
+            onCancel = { shareAsk = false },
+        )
+    }
     if (state.inGallery) {
         Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
             if (state.selected.isNotEmpty()) {
@@ -227,7 +236,7 @@ fun Editor(model: EditorModel) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = model::clearSelection) { Text("✕") }
                     Text("${state.selected.size} selected", Modifier.weight(1f), color = Color.White)
-                    TextButton(onClick = { model.share() }, enabled = state.batch == null) { Text("Share") }
+                    TextButton(onClick = { shareAsk = true }, enabled = state.batch == null) { Text("Share") }
                     TextButton(
                         onClick = { state.entries.firstOrNull { it.uri.toString() in state.selected }?.let(model::askTrash); model.clearSelection() },
                         enabled = state.selected.size == 1 && state.batch == null,

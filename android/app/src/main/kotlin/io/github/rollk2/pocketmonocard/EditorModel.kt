@@ -715,6 +715,9 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The ratios the borders take, for the share's borders. */
+    fun borderRatios() = engine.borderRatios()
+
     /** The share sheet was shown. */
     fun shared() = _state.update { it.copy(share = null) }
 
