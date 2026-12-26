@@ -184,6 +184,7 @@ fun CameraScreen(onBack: () -> Unit, onSettings: () -> Unit) {
     // Once on the camera's network: what it is, then its photos, store
     // by store, each with its /info.
     var reads by remember { mutableStateOf(0) }
+    val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     LaunchedEffect(link, reads) {
         if (link !is CameraLink.State.On) return@LaunchedEffect
         listing = "Reading its photos…"
@@ -198,14 +199,15 @@ fun CameraScreen(onBack: () -> Unit, onSettings: () -> Unit) {
                     .getOrThrow()
                 info = i
                 imported = Ledger.of(app).imported(i.camera)
-                withContext(Dispatchers.Main) { photos.clear() }
-                for (store in i.stores) {
-                    val files = CameraLink.list(store.name)
-                    for ((n, f) in files.withIndex()) {
-                        listing = "Reading ${store.name}: ${n + 1} of ${files.size}"
-                        val p = CameraLink.photo(store.name, f.first, f.second)
-                        withContext(Dispatchers.Main) { photos += p }
-                    }
+                withContext(Dispatchers.Main) { photos.clear(); grid.scrollToItem(0) }
+                // Both stores' names first, then each /info newest first by
+                // folder and number, so the newest come first (§5040).
+                val files = i.stores.flatMap { store -> CameraLink.list(store.name).map { Triple(store.name, it.first, it.second) } }
+                    .sortedWith(compareByDescending<Triple<String, String, String>> { it.second }.thenByDescending { fileNumber(it.third) })
+                for ((n, f) in files.withIndex()) {
+                    listing = "Reading ${n + 1} of ${files.size}"
+                    val p = CameraLink.photo(f.first, f.second, f.third)
+                    withContext(Dispatchers.Main) { photos += p }
                 }
             }
         }
@@ -221,7 +223,7 @@ fun CameraScreen(onBack: () -> Unit, onSettings: () -> Unit) {
     fun twins(p: CameraPhoto) = photos.filter { isTwin(it) && it.store == p.store && it.dir == p.dir && it.base == p.base }
     val camera = info?.camera
     fun isImported(p: CameraPhoto) = camera != null && PhotoKey.of(camera, p) in imported
-    val shown = photos.filter { !isTwin(it) && (showAll || !isImported(it)) }
+    val shown = photos.filter { !isTwin(it) && (showAll || !isImported(it)) }.sortedWith(newestFirst)
 
     Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -317,7 +319,7 @@ fun CameraScreen(onBack: () -> Unit, onSettings: () -> Unit) {
                 enabled = chosen.isNotEmpty() && !progress.running && camera != null,
             ) { Text("Import") }
         }
-        LazyVerticalGrid(GridCells.Adaptive(112.dp), Modifier.fillMaxSize()) {
+        LazyVerticalGrid(GridCells.Adaptive(112.dp), Modifier.fillMaxSize(), state = grid) {
             items(shown, key = { it.id() }) { p ->
                 CameraTile(p, chosen = p.id() in chosen, imported = isImported(p)) {
                     if (p.id() in chosen) chosen -= p.id() else chosen += p.id()
@@ -442,3 +444,18 @@ internal fun PairCamera(onPaired: () -> Unit, startOpen: Boolean = false) {
     said?.let { Text(it, color = Color.LightGray, style = MaterialTheme.typography.bodySmall) }
 }
 
+/** The number in a camera file's name (R0001234.DNG), 0 for none. */
+internal fun fileNumber(name: String): Long = name.filter(Char::isDigit).toLongOrNull() ?: 0L
+
+/** Newest first (§5040): by the capture's date and time where the
+ *  camera gives it, else by folder and file number, both descending. */
+internal val newestFirst: Comparator<CameraPhoto> =
+    compareByDescending<CameraPhoto> { takenKey(it.taken) }
+        .thenByDescending { it.dir }
+        .thenByDescending { fileNumber(it.file) }
+
+/** The capture's date and time as digits that sort as time does
+ *  (year first, as the camera writes it), none where it gives none or
+ *  another order. */
+internal fun takenKey(taken: String): String? =
+    taken.filter(Char::isDigit).takeIf { it.length >= 12 && (it.startsWith("19") || it.startsWith("20")) }
