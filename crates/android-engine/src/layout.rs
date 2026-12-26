@@ -182,6 +182,18 @@ pub const MODULES: &[Module] = &[
         ],
     },
     Module {
+        name: "grain",
+        title: "Grain",
+        group: "TEXTURE",
+        kind: Kind::Rows,
+        items: &[
+            Row("grain.amount", Some("Grain amount")),
+            Row("grain.size", Some("Grain size")),
+            Row("grain.roughness", None),
+            Row("grain.iso", None),
+        ],
+    },
+    Module {
         name: "local",
         title: "Local",
         group: "RETOUCH",

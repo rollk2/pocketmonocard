@@ -26,9 +26,10 @@ pub const DEVELOP: [&str; 5] = [
     "mono-advanced",
 ];
 
-/// The print's panel, for its toning alone (§5044): the paper is not
-/// offered.
-pub const FINISH: [(&str, &str); 1] = [("mono-print", "toning.")];
+/// The film's and the print's panels, for their grain and their toning
+/// alone (§5044, §5045): the film's stock and development and the
+/// paper are not offered.
+pub const FINISH: [(&str, &str); 2] = [("mono-film", "grain."), ("mono-print", "toning.")];
 
 /// The kinds of row the app draws.
 const DRAWN: [&str; 7] = [
