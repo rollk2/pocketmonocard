@@ -58,6 +58,8 @@ data class EditorState(
     val openModule: String? = null,
     /** The modules that change the picture, in the develop's order. */
     val applied: List<AppliedInfo> = emptyList(),
+    /** An edit copied (§5043): its file's name and the modules it sets. */
+    val copied: Copied? = null,
     /** Modules of that list hidden to compare, the edit kept. */
     val hidden: Set<String> = emptySet(),
     /** A press held on the picture: shown without the module's change. */
@@ -492,6 +494,40 @@ class EditorModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The modules applied read again, nothing hidden. */
+    /** The open photo's edit kept to paste on others (§5043). */
+    fun copyEdit() {
+        viewModelScope.launch {
+            val got = withContext(engineThread) {
+                runCatching { Copied(_state.value.name ?: "photo", engine.copyEdit(), engine.appliedModules()) }
+            }
+            _state.update {
+                got.fold(
+                    { c -> it.copy(copied = c, message = "Edit copied: ${c.modules.size} module${if (c.modules.size == 1) "" else "s"}") },
+                    { e -> it.copy(message = "Cannot copy the edit: ${e.message}") },
+                )
+            }
+        }
+    }
+
+    /** Modules `names` of the copied edit set on each chosen photo, one
+     *  step on each (§5043). */
+    fun paste(names: List<String>) {
+        val c = _state.value.copied ?: return
+        viewModelScope.launch {
+            val list = chosen()
+            val (done, failed) = overChosen("Pasting") { e, _ -> e.uri.toString().takeIf { engine.pasteEdit(c.edit, names) } }
+            val changed = done.filterNotNull()
+            _state.update {
+                it.copy(
+                    selected = emptySet(),
+                    edited = it.edited + changed,
+                    message = "Pasted on ${changed.size} of ${list.size}" +
+                        if (failed.isEmpty()) "" else "; failed: " + failed.joinToString("; "),
+                )
+            }
+        }
+    }
+
     fun loadApplied() {
         viewModelScope.launch {
             val list = withContext(engineThread) { runCatching { engine.appliedModules() }.getOrDefault(emptyList()) }
@@ -1150,3 +1186,6 @@ object Engines {
             ).also { engine = it }
         }
 }
+
+/** An edit copied to paste: whence, as JSON, and its modules. */
+data class Copied(val from: String, val edit: String, val modules: List<AppliedInfo>)

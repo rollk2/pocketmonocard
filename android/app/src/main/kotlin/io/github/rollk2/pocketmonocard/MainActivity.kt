@@ -221,6 +221,10 @@ fun Editor(model: EditorModel) {
         TrashChoice(entry, onChoose = { model.trash(entry, it) }, onCancel = model::cancelTrash)
     }
     var shareAsk by remember { mutableStateOf(false) }
+    var pasteAsk by remember { mutableStateOf(false) }
+    state.copied?.takeIf { pasteAsk }?.let { c ->
+        PasteDialog(c, state.selected.size, onPaste = { pasteAsk = false; model.paste(it) }, onCancel = { pasteAsk = false })
+    }
     if (shareAsk) {
         ShareDialog(
             state.selected.size,
@@ -236,6 +240,9 @@ fun Editor(model: EditorModel) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = model::clearSelection) { Text("✕") }
                     Text("${state.selected.size} selected", Modifier.weight(1f), color = Color.White)
+                    if (state.copied != null) {
+                        TextButton(onClick = { pasteAsk = true }, enabled = state.batch == null) { Text("Paste") }
+                    }
                     TextButton(onClick = { shareAsk = true }, enabled = state.batch == null) { Text("Share") }
                     TextButton(
                         onClick = { state.entries.firstOrNull { it.uri.toString() in state.selected }?.let(model::askTrash); model.clearSelection() },
@@ -412,6 +419,10 @@ fun Editor(model: EditorModel) {
                         androidx.compose.material3.DropdownMenuItem(
                             text = { Text("Modules applied") },
                             onClick = { it(); model.loadApplied(); appliedSheet = true },
+                        )
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text("Copy edit") },
+                            onClick = { it(); model.copyEdit() },
                         )
                         if (state.picture != null || state.onView) {
                             androidx.compose.material3.DropdownMenuItem(

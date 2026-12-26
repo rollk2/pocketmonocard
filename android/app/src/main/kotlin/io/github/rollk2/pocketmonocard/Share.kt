@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -101,6 +102,41 @@ fun ShareDialog(count: Int, ratios: List<BorderRatio>, onShare: (Borders?) -> Un
                     else Borders(0f, s[0], s[1], s[2], s[3], level),
                 )
             }) { Text("Share") }
+        },
+        dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
+    )
+}
+
+/** Before a paste (§5043): which modules of the copied edit, all at
+ *  first but Crop and Heal, which belong to the photo they were made on. */
+@Composable
+fun PasteDialog(copied: Copied, count: Int, onPaste: (List<String>) -> Unit, onCancel: () -> Unit) {
+    val names = copied.modules.map { it.name }
+    var picked by remember { mutableStateOf(names.filter { it != "crop" && it != "heal" }.toSet()) }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text("Paste edit on $count photo${if (count == 1) "" else "s"}") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("From ${copied.from}. One undo step on each.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                if (names.isEmpty()) Text("The copied edit changes nothing.", Modifier.padding(top = 8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = picked.size == names.size && names.isNotEmpty(), onCheckedChange = { picked = if (it) names.toSet() else emptySet() })
+                    Text("All")
+                }
+                copied.modules.forEach { m ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = m.name in picked, onCheckedChange = { picked = if (it) picked + m.name else picked - m.name })
+                        Column {
+                            Text(m.title)
+                            Text(m.summary, color = Color.Gray, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onPaste(names.filter { it in picked }) }, enabled = picked.isNotEmpty()) { Text("Paste") }
         },
         dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
     )

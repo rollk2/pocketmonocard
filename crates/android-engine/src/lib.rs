@@ -1366,6 +1366,34 @@ impl Engine {
         })
     }
 
+    /// The open frame's edit, to paste on others (§5043).
+    pub fn copy_edit(&self) -> Result<String> {
+        self.with(|s| Ok(s.edit().to_json()))
+    }
+
+    /// Modules `names` of `edit` set on the open frame's edit, as one
+    /// step, saved; nothing developed. Whether it changed anything.
+    pub fn paste_edit(&self, edit: String, names: Vec<String>) -> Result<bool> {
+        let source = Edit::from_json(&edit).map_err(|e| EngineError::Failed(e.to_string()))?;
+        self.with(|s| {
+            let edit = names.iter().fold(s.edit().clone(), |e, name| {
+                layout::transfer(name, &e, &source, s.size(), s.facts.camera())
+            });
+            if edit == *s.edit() {
+                return Ok(false);
+            }
+            let label = names
+                .iter()
+                .map(|n| title_of(n))
+                .collect::<Vec<_>>()
+                .join(", ");
+            if s.sidecar.record_as(edit, Some(format!("Pasted {label}"))) {
+                s.save()?;
+            }
+            Ok(true)
+        })
+    }
+
     /// Panel `name`'s controls over the open frame's edit.
     pub fn rows(&self, name: String) -> Result<Vec<RowInfo>> {
         self.with(|s| Ok(layout::rows(&name, s.edit())))

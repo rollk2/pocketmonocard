@@ -807,3 +807,4 @@ in its section; the roadmap and the changelog only point at it.
 - [§5040. The camera's photos newest first](notes/5040-the-cameras-photos-newest-first.md) (2026-12-26)
 - [§5041. Share from the gallery](notes/5041-share-from-the-gallery.md) (2026-12-26)
 - [§5042. Borders at share time](notes/5042-borders-at-share-time.md) (2026-12-26)
+- [§5043. Copy and paste an edit](notes/5043-copy-and-paste-an-edit.md) (2026-12-26)
