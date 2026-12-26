@@ -921,22 +921,48 @@ healed, follow Monocard's RAW panels in tabs by how a picture is
 worked, gradients and brush on the GPU, undo, export a JPEG to the
 chosen folder, and open again under their edit (§5002 to §5038).
 
+#### 0.5.0: the editor by modules
+
+On the phone, a photo opens alone on the screen; Tools opens its
+modules by kind of result, each full screen with ✗ and ✓, the
+modules applied listed under More; photos are shared from the
+gallery, edits copied from one photo to others, and toning, grain and
+film looks are in the app.
+
+- [ ] The editor by modules, as Snapseed has it, in place of the tabs:
+      Tools, a module full screen, the modules applied (§5039)
+- [ ] The camera's photos newest first, both stores merged
+- [ ] Share from the gallery: photos chosen, exported, Android's share
+      sheet
+- [ ] Borders at share time, on the shared files alone
+- [ ] Copy an edit, paste it on photos chosen in the gallery, by module
+- [ ] Toning: Monocard's split toning and toner baths, no paper or
+      print
+- [ ] Grain, from Monocard's FILM panel
+- [ ] Film looks from .cube LUTs: imported, kept, applied with a
+      strength, exported
+- [ ] A quicker first picture on open, and the profiled denoise seen
+      while a develop control moves (§5036)
 - [ ] The stock viewport's nine tests that fail on Adreno, eight of
       them the output sharpen: its targets read back on the phone
       against the CPU's, run-time indexes and NaN tests ruled out
       (§5003, §5029)
-- [ ] Color raws developed in grey through a filter, as Monocard does,
-      not refused: 221 GR III DNGs on the phone (§5006)
-- [ ] The crash reported to Qualcomm: the report is ready in
-      testdata/android/qualcomm-report, waiting on the user to send it
-      (§5003, §5029)
-- [ ] The demosaic under the engine's own layout on Adreno, for color
-      raws (§5003)
-- [ ] The profiled denoise seen while a develop control moves, and a
-      quicker first picture on open: both the engine's develop, waiting
-      on the user's go for a change to its structure (§5036)
-- [ ] Grain in FINISH, from Monocard's FILM panel, which the app leaves
-      out: waiting on the user (§5038)
+- [ ] A batch of 20 photos or more imported with the screen off
+
+#### Postponed
+
+- [ ] GR III and GR IIIx: color raws developed in grey through a
+      filter, as Monocard does, not refused (221 GR III DNGs on the
+      phone, §5006); the demosaic under the engine's own layout on
+      Adreno (§5003); the camera link with a GR III or IIIx
+- [ ] GR Mod Film: the firmware's version shown, updates offered,
+      recipes tied to a firmware version, film looks exported to its
+      format
+- [ ] The Play Store, once a v1 is validated: a privacy policy, the
+      listing, the GPL source link, the name checked, a developer
+      account
+
+The crash report to Qualcomm (§5003, §5029) is dropped.
 
 ---
 
